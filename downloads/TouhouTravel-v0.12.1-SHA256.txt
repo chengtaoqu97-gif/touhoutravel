@@ -1,0 +1,2 @@
+224bae9e51b32bf0a3f6ca6fe15e1b0452ef59439dd56ab007be2e66f45f67b4  TouhouTravel-v0.12.1.apk
+4a7a79d7542d8e889eb3abe10fba5e782471e823cca90eed0a37e382f4e32b84  TouhouTravel-v0.12.1-Web.zip
