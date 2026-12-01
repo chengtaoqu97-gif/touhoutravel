@@ -24,7 +24,8 @@ const scenes=[
 ];
 const materials=[
  ['米色普通蘑菇','食材','健康鲜美，适合炖火锅。','#decba1'],['红色帽蘑菇','炼药材料','赤红的菌盖，常用于调制药剂。','#ed8b70'],['蓝色帽蘑菇','炼药材料','湖蓝色菌盖，可用作炼药原料。','#8fc7ec'],['彩虹色奇幻蘑菇','稀有炼药材料','菌盖闪着虹光的珍稀蘑菇。','#c4a6e5'],['苹果','林间果实','枝头成熟的夏日苹果。','#e99b88'],['梨','林间果实','清甜多汁的树生果实。','#c3d17f']];
-let chosen=0,device=matchMedia('(pointer:coarse)').matches?'mobile':'desktop',opened='',inGame=false,gameBound=null,engine=null,starting=null,intent=0,cacheReady=false;
+const androidApp = /TouhouTravelAndroid\//.test(navigator.userAgent);
+let chosen=0,device=(androidApp||matchMedia('(pointer:coarse)').matches)?'mobile':'desktop',opened='',inGame=false,gameBound=null,engine=null,starting=null,intent=0,cacheReady=androidApp;
 const get=(k,f)=>{try{return JSON.parse(localStorage.getItem('gx-'+k))??f}catch{return f}};
 const save=(k,v)=>{try{localStorage.setItem('gx-'+k,JSON.stringify(v))}catch{}};
 let quality=get('quality','auto'),sensitivity=get('sensitivity',1);
@@ -188,4 +189,20 @@ $('#flightSpeed').onclick=()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)resetDrive();if(inGame)gameBound?.('pause',document.hidden||dlg.open);updateAmbient()});
 
 
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if (androidApp) {
+ let nativePaused = false;
+ window.touhouNativePause = paused => {
+  nativePaused = paused;
+  if (paused) { resetDrive(); CombatHUD.reset(); }
+  if (inGame) gameBound?.('pause', paused || document.hidden || dlg.open);
+ };
+ window.touhouNativeBack = () => {
+  if (dlg.open) { close(); return true; }
+  if (inGame) { leave(); return true; }
+  return false;
+ };
+ document.addEventListener('visibilitychange', () => {
+  if (nativePaused && inGame) gameBound?.('pause', true);
+ });
+}
+if (!androidApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});

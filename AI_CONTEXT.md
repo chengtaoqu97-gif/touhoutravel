@@ -47,6 +47,10 @@ docs/                      美术模块及参数
 
 首次克隆可用棱晶标记和程序化扫帚运行，原版角色和动作可在 `godot/rider/local_assets/` 接入。Web 导出文件由 `build_web.py` 生成，素材许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。`combat_smoke.gd` 与 `audio_smoke.gd` 可在无外部角色素材的版本运行。`flight_smoke.gd` 和 `ground_gaits.gd` 检查原模型和动作，需先添加相应资源。
 
+## 网页与 Android 发布
+
+GitHub Pages 从 `gh-pages` 的根目录发布。每次先使用 `python3 build_web.py` 生成 `dist/`，再将其中的内容同步到发布分支。Android 打包说明见 [android/README.md](android/README.md)，发布包使用相同的 WebGL 资源。
+
 ## v0.12 八卦炉与恋符
 
 - `scripts/combat/marisa_combat.gd` 将掌心炉口、相机准星、灵力和技能时钟接到步行及骑乘。每次进入从 4.00 P 开始。普通激光结束或取消后冷却 7 秒。恋符在施放时扣 1.00 P 并开始 4 秒冷却，分为 0.8 秒蓄力和 3.2 秒洪流。
