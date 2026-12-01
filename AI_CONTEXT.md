@@ -49,7 +49,7 @@ docs/                      美术模块及参数
 
 ## 网页与 Android 发布
 
-GitHub Pages 从 `gh-pages` 的根目录发布。每次先使用 `python3 build_web.py` 生成 `dist/`，再将其中的内容同步到发布分支。Android 打包说明见 [android/README.md](android/README.md)，发布包使用相同的 WebGL 资源。
+GitHub Pages 从 `gh-pages` 的根目录发布。每次先使用 `python3 build_web.py` 生成 `dist/`，再将其中的内容同步到发布分支。Android 打包说明见 [android/README.md](android/README.md)，发布包使用相同的 WebGL 资源，安装包、网页压缩包和 SHA-256 文件由发布分支的 `downloads/` 目录提供。
 
 ## v0.12 八卦炉与恋符
 

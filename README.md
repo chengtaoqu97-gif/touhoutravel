@@ -5,8 +5,8 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 ## 立即游玩与下载
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
-- **Android** 支持 Android 8.0 及以上，需启用最新可用的 Android System WebView。APK 自带关卡资源，安装后可离线玩。[下载 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/latest/download/TouhouTravel-v0.12.0.apk)
-- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/latest)
+- **Android** 支持 Android 8.0 及以上，需启用最新可用的 Android System WebView。APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.12.0.apk)
+- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.12.0)
 
 ## 运行
 
