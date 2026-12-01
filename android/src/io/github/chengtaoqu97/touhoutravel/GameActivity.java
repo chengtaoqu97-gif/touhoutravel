@@ -36,7 +36,6 @@ public final class GameActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        hideSystemBars();
         try {
             web = new WebView(this);
         } catch (RuntimeException missingWebView) {
@@ -53,10 +52,16 @@ public final class GameActivity extends Activity {
         settings.setSupportMultipleWindows(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setTextZoom(100);
-        settings.setUserAgentString(settings.getUserAgentString() + " TouhouTravelAndroid/0.12.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " TouhouTravelAndroid/0.12.1");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new LocalGameClient());
         setContentView(web);
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                hideSystemBars();
+            }
+        });
         web.loadUrl(ENTRY);
     }
 
@@ -71,14 +76,17 @@ public final class GameActivity extends Activity {
     }
 
     private void hideSystemBars() {
+        // A window may receive focus callbacks before the activity has attached content.
+        View decor = getWindow().peekDecorView();
+        if (decor == null || !decor.isAttachedToWindow()) return;
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController controller = getWindow().getInsetsController();
+            WindowInsetsController controller = decor.getWindowInsetsController();
             if (controller != null) {
                 controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 controller.hide(WindowInsets.Type.systemBars());
             }
         } else {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         }
     }

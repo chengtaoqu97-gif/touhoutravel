@@ -51,6 +51,11 @@ docs/                      美术模块及参数
 
 GitHub Pages 从 `gh-pages` 的根目录发布。每次先使用 `python3 build_web.py` 生成 `dist/`，再将其中的内容同步到发布分支。Android 打包说明见 [android/README.md](android/README.md)，发布包使用相同的 WebGL 资源，安装包、网页压缩包和 SHA-256 文件由发布分支的 `downloads/` 目录提供。
 
+## v0.12.1 发布修复
+
+- GitHub Pages 和 APK 打包时接入带贴图的魔理莎与扫帚。先将获准分发的模型及 UV 贴图放入 `godot/rider/local_assets/`，再导出并运行 `tests/flight_smoke.gd` 验证实际角色骨架和表情。
+- 将网页资源和缓存版本同步切换至 `v12.1`。Android 的全屏设置在视图附着后才执行，使用原签名升级，保留旧应用数据。
+
 ## v0.12 八卦炉与恋符
 
 - `scripts/combat/marisa_combat.gd` 将掌心炉口、相机准星、灵力和技能时钟接到步行及骑乘。每次进入从 4.00 P 开始。普通激光结束或取消后冷却 7 秒。恋符在施放时扣 1.00 P 并开始 4 秒冷却，分为 0.8 秒蓄力和 3.2 秒洪流。

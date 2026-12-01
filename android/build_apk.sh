@@ -8,13 +8,13 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${TOUHOU_SIGNING_ALIAS:=touhoutravel}"
 : "${ANDROID_BUILD_TOOLS:=$ANDROID_SDK_ROOT/build-tools/35.0.0}"
 android_jar="$ANDROID_SDK_ROOT/platforms/android-35/android.jar"
-out="$(realpath -m "${1:-$repo_root/TouhouTravel-v0.12.0.apk}")"
+out="$(realpath -m "${1:-$repo_root/TouhouTravel-v0.12.1.apk}")"
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch/classes" "$scratch/dex" "$scratch/assets/game" "$(dirname "$out")"
 cp -a "$repo_root/dist/." "$scratch/assets/game/"
-test -s "$scratch/assets/game/world/summer-v12.pck"
+test -s "$scratch/assets/game/world/summer-v12.1.pck"
 cp "$repo_root/LICENSE" "$repo_root/THIRD_PARTY.md" "$scratch/assets/"
 cp -a "$repo_root/licenses" "$scratch/assets/"
 

@@ -5,8 +5,8 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 ## 立即游玩与下载
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
-- **Android** 支持 Android 8.0 及以上，需启用最新可用的 Android System WebView。APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.12.0.apk)
-- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.12.0)
+- **Android** 支持 Android 8.0 及以上，需启用最新可用的 Android System WebView。APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.12.1.apk)
+- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.12.1)
 
 ## 运行
 
@@ -24,6 +24,8 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 - 抵达博丽神社后，飞到拜殿东侧居所，在缘侧互动拜访灵梦。飞行手记会记录这次拜访。
 
 ## 可选角色素材
+
+GitHub Pages 与 Android 发布包内置配布版魔理莎。自行从源码导出时可按下列方式接入角色模型。
 
 将已获许可的 `marisa.glb`、`marisa_broom.glb` 和配套 UV 贴图放到 `godot/rider/local_assets/`，由 Godot 自动导入。模型沿用 v0.12 工程的骨骼及表情形态。可将已适配的 `walk.tres` 和 `run.tres` 放到该目录的 `gaits/` 子目录，或运行 `python3 bake_ground_gaits.py walk.vmd run.vmd` 从本地 VMD 烘焙。烘焙需要 NumPy 和 SciPy，走路压缩包需先解出 VMD。
 
