@@ -1,0 +1,292 @@
+shader_type spatial;
+render_mode cull_back;
+#include "res://shaders/meadow_pigment.gdshaderinc"
+
+#include "res://shaders/rider_contact.gdshaderinc"
+#include "res://shaders/hemisphere.gdshaderinc"
+global uniform float genso_daylight;
+uniform sampler2D height_atlas : filter_nearest, repeat_disable;
+uniform sampler2D slope_atlas : filter_linear, repeat_disable;
+uniform sampler2D brush_atlas : repeat_enable, filter_linear_mipmap;
+uniform sampler2D grass_tile : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D earth_tile : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D gravel_tile : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D sand_tile : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D surface_relief : filter_linear_mipmap, repeat_disable;
+uniform sampler2D geology_atlas : filter_linear_mipmap, repeat_enable;
+uniform float shrine_floor = 38.0;
+uniform bool low_cost = false;
+uniform float relief_strength : hint_range(0.0, 2.0) = 1.15;
+uniform float geology_strength : hint_range(0.0, 1.0) = 0.76;
+
+varying vec3 world_point;
+varying vec3 bounce_tint;
+varying vec3 far_strata;
+varying vec4 biome;       // signed route validity, forest, courtyard, rocky slope
+varying vec2 rock_normal;
+varying float horizon_distance;
+
+vec2 atlas_uv(vec2 world_xz) {
+	return clamp((world_xz - vec2(-8500.0, -5700.0)) / vec2(12000.0, 10000.0), vec2(0.), vec2(1.));
+}
+
+vec2 field_texel(ivec2 i) {
+	vec3 sample_value = texelFetch(height_atlas, min(i, ivec2(2048)), 0).rgb;
+	return vec2(-64.0 + dot(sample_value.rg, vec2(65280.0, 255.0)) * (2048.0 / 65535.0), sample_value.b * 12.0);
+}
+
+vec2 height_and_band(vec2 uv) {
+	vec2 grid = uv * 2048.0;
+	ivec2 corner = ivec2(floor(grid));
+	vec2 cell = fract(grid);
+	// Decode both bytes before interpolating. This also works on low-precision
+	// mobile filtering hardware at 8-bit carries in the elevation field.
+	return mix(mix(field_texel(corner), field_texel(corner + ivec2(1, 0)), cell.x),
+	           mix(field_texel(corner + ivec2(0, 1)), field_texel(corner + ivec2(1, 1)), cell.x), cell.y);
+}
+
+float terrace_height(vec2 p, float atlas_h) {
+	vec2 q = p - vec2(2040.0, 630.0);
+	float stair_cut = (1.-smoothstep(4.,10.,abs(q.x))) * (1.-smoothstep(54.,81.,q.y));
+	float base = shrine_floor - clamp(q.y - 30.0, 0., 24.) * .4 * stair_cut - .085;
+	float pond = length((q - vec2(11., -17.)) / vec2(5.3, 3.8));
+	base -= (1.0 - smoothstep(.60, 1.15, pond)) * 1.3;
+	float distance_to_edge = length(max(abs(q - vec2(3., -9.)) - vec2(49., 57.), vec2(0.)));
+	return mix(atlas_h, base, 1.0 - smoothstep(0., 41., distance_to_edge));
+}
+
+// Macro strata are band-limited; distant mobile tiles evaluate exactly the
+// same three world projections per vertex and interpolate the result.
+vec3 slate_projections(vec3 p, vec3 n, vec2 offset, float mip) {
+	vec3 weights=n*n; weights*=weights;
+	weights/=max(.001,dot(weights,vec3(1.)));
+	vec2 scale=vec2(1./641.,1./312.);
+	return textureLod(geology_atlas,p.xz*scale+offset,mip).rgb*weights.y
+		+textureLod(geology_atlas,p.zy*scale+offset+.23,mip).rgb*weights.x
+		+textureLod(geology_atlas,p.xy*scale+offset-.17,mip).rgb*weights.z;
+}
+
+void vertex() {
+	vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.)).xz;
+	vec2 uv = atlas_uv(p);
+	vec2 terrain = height_and_band(uv);
+	vec2 local = p - vec2(2040., 630.);
+	vec2 slope = textureLod(slope_atlas, (uv*1024.+.5)/1025., 0.).rg * 2. - 1.;
+	vec3 normal = vec3(slope.x, sqrt(max(.0001, 1.-dot(slope,slope))), slope.y);
+	float y = terrain.x;
+	vec2 edge = clamp(p,vec2(-8500.,-5700.),vec2(3500.,4300.));
+	horizon_distance = length(p-edge);
+	if (horizon_distance > .0) {
+		float relief = (sin(p.x*.0013+p.y*.0005)*sin(p.y*.0015-p.x*.00048)*.54
+		             + sin(p.x*.00062-p.y*.00092)*.46);
+		float grade = smoothstep(0.,2350.,horizon_distance);
+		y = max(-3.,mix(y,287.+relief*378.,grade));
+		normal = normalize(mix(normal,vec3(.22*cos(p.x*.0016),1.,.19*sin(p.y*.0018)),grade));
+	}
+	if (abs(local.x - 3.) < 91. && abs(local.y + 9.) < 99.) {
+		y = terrace_height(p, terrain.x);
+		vec2 step_x = vec2(.42, 0.);
+		vec2 step_z = step_x.yx;
+		float dx = terrace_height(p + step_x, terrain.x - normal.x/normal.y*.42);
+		float dz = terrace_height(p + step_z, terrain.x - normal.z/normal.y*.42);
+		normal = normalize(vec3(y-dx,.42,y-dz));
+	}
+	VERTEX.y += y;
+	NORMAL = normal;
+	world_point = vec3(p.x, VERTEX.y, p.y);
+	bounce_tint=hemisphere_fill(normal,world_point,genso_daylight,vec3(1.));
+	far_strata=vec3(.5);
+	if (low_cost && distance(world_point,CAMERA_POSITION_WORLD)>250.) {
+		vec2 macro_uv=p/874.+.067*vec2(sin(p.y*.0021),sin(p.x*.0017));
+		vec2 shift=textureLod(brush_atlas,macro_uv,2.).bg*.12;
+		far_strata=slate_projections(world_point,normal,shift,2.);
+	}
+	rock_normal = normal.xz;
+	float forest = 1.-smoothstep(.53,1.18,length((p-vec2(-3200.,1100.))/vec2(1700.,1150.)));
+	float yard = (1.-smoothstep(43.,49.,abs(local.x-3.)))
+	            * (1.-smoothstep(49.,56.,abs(local.y+7.)));
+	biome = vec4(terrain.y, forest, yard, 1.-normal.y);
+}
+
+vec3 micro_relief(vec2 uv, vec2 tile, vec2 footprint_x, vec2 footprint_y) {
+	// Each 256px tile has a 128px repeat gutter in its 512px slot.
+	// Take source derivatives before wrapping to avoid a seam in mip selection.
+	vec2 location = vec2(.125) + tile*.5 + fract(uv)*.25;
+	return textureGrad(surface_relief, location, footprint_x*.25, footprint_y*.25).rgb;
+}
+
+void fragment() {
+	vec3 wp = world_point;
+	// The reflected, below-water viewpoint only sees the exposed mountains.
+	if (CAMERA_POSITION_WORLD.y < 0. && wp.y < .02) { discard; }
+	vec2 p = wp.xz;
+	float eye_dist = distance(wp, CAMERA_POSITION_WORLD);
+	float off_atlas = smoothstep(0.,2400.,horizon_distance);
+	// Warp an independent kilometre-scale paint field to break repeated motifs.
+	vec3 regions = texture(brush_atlas, p / 874.0 + .067*vec2(sin(p.y*.0021),sin(p.x*.0017))).rgb;
+	vec3 brush = texture(brush_atlas, p / 209.0 + vec2(.27,.38)).rgb;
+	float crowns = brush.g * .62 + regions.b * .38;
+	float slope = biome.w;
+	float woodland = biome.y*(.59+.41*smoothstep(.20,.72,regions.r*.69+brush.g*.31));
+	float alpine = smoothstep(660., 1140., wp.y + brush.r * 170.);
+	float crag = smoothstep(.095, .36, slope + (brush.r-.5)*.11);
+	float forest_belt = smoothstep(.16,.48,regions.r*.67 + brush.r*.33)
+	                    * (1.-smoothstep(645., 945., wp.y)) * (1.-smoothstep(.10,.29,slope));
+	float forest_cover = max(woodland*.96, forest_belt*.82);
+	float tree_cover = forest_cover * smoothstep(78., 260., eye_dist);
+	// Summer herb meadows occupy warm open slopes. Cool dark cedar stands
+	// sit behind them, with old purple-brown humus beneath the canopy.
+	float eastern_meadow = 1.-smoothstep(.38,1.65,length((p-vec2(1250.,980.))/vec2(4700.,2500.)));
+	float meadow = smoothstep(.28,.69,regions.r*.58 + brush.r*.42 + eastern_meadow*.16)
+	             * (1.-smoothstep(720.,1250.,wp.y));
+	float high_grass = smoothstep(250.,900.,wp.y)*(1.-alpine);
+	float meadow_tone = dot(brush.rg,vec2(.48,.52));
+	vec3 grass_base = meadow_pigment(meadow_tone,biome.y);
+	vec3 sunbleached = mix(vec3(.434,.427,.325),vec3(.618,.589,.450),crowns);
+	vec3 upland = mix(grass_base,sunbleached,clamp(meadow*.38+high_grass*.37,0.,1.));
+	vec3 forest_color = mix(vec3(.251,.286,.248),vec3(.370,.401,.321),crowns);
+	vec3 cover = mix(upland,forest_color,tree_cover*(1.-.45*meadow));
+	float heath = 1.-smoothstep(.49,1.18,length((p-vec2(-4310.,-290.))/vec2(2200.,1130.)));
+	heath *= smoothstep(.41,.72,crowns)*(1.-smoothstep(.06,.21,slope));
+	heath *= smoothstep(4.,42.,wp.y)*(1.-smoothstep(350.,680.,wp.y));
+	cover = mix(cover, mix(vec3(.370,.352,.323),vec3(.482,.457,.412),brush.g), heath*.48);
+	float path = 0.;
+	// Salt-free river and lake shore: the dry transition follows the same
+	// absolute water datum as the mesh, independent of the camera or tide tint.
+	float bank_height = wp.y + (brush.r-.5)*.46;
+	float beach = 1.-smoothstep(.22, 1.35, bank_height);
+	float shore_bank = (1.-smoothstep(3.,58.,wp.y))*eastern_meadow;
+	float wet = (1.-smoothstep(.05, .64, wp.y + (brush.g-.5)*.43))*beach;
+	vec3 sand = mix(vec3(.505,.498,.445),vec3(.695,.674,.592),brush.b);
+	vec3 soil = mix(vec3(.412,.392,.341),vec3(.355,.349,.310),woodland)*(.89+.23*brush.b);
+	vec2 uv = p * .33 + (brush.rg-.5)*.48;
+	vec2 footprint_x = dFdx(uv);
+	vec2 footprint_y = dFdy(uv);
+	float nearby = 1.-smoothstep(low_cost ? 56. : 103., low_cost ? 130. : 235., eye_dist);
+	if (nearby > .001) {
+		vec3 grass = texture(grass_tile, uv).rgb;
+		if (!low_cost) {
+			vec2 rotated_field = mat2(vec2(.66,-.54),vec2(.54,.66))*uv*.61+.38;
+			float blend = .22+.18*smoothstep(.22,.70,brush.g);
+			grass = mix(grass, texture(grass_tile, rotated_field).rgb,blend);
+		}
+		// The source tile contributes brush values; hue comes from the
+		// world pigment field also sampled when building the grass patches.
+		float dry = meadow * .18 + shore_bank * .11;
+		float grass_value = dot(grass,vec3(.25,.59,.16));
+		vec3 earth = texture(earth_tile,uv*.93+.21).rgb;
+		float earth_value = dot(earth,vec3(.29,.55,.16));
+		grass = grass_base * (.81 + grass_value*.44);
+		grass += vec3(.053,.044,.016)*dry;
+		grass = mix(grass, vec3(.34,.345,.285)*(.80+earth_value*.42),woodland*.20);
+		if (beach > .002) {
+			float sand_value = dot(texture(sand_tile,uv*1.29).rgb,vec3(.29,.55,.16));
+			sand *= .75+.46*sand_value;
+		}
+		soil *= .72+.68*earth_value;
+		cover = mix(cover, grass, nearby);
+	}
+	sand = mix(sand, sand*vec3(.69,.79,.84)+vec3(.014,.027,.026), wet*.9);
+	cover = mix(cover, sand, beach);
+	if (biome.x < 10.1) {
+		float signed_offset = (texture(slope_atlas, (atlas_uv(p)*1024.+.5)/1025.).b-.5)*80.;
+		float range_mask = 1.-smoothstep(8.0,10.1,biome.x);
+		float softness = max(.63, min(6.,eye_dist*.00095));
+		// Brush-shaped margins reveal earthen streaks between moss and grass.
+		float edge_wear = mix(.0, (crowns-.5)*.74, nearby);
+		path = (1.-smoothstep(1.8-softness,1.8+softness,abs(signed_offset)+(brush.g-.5)*.83+edge_wear))*range_mask;
+	}
+	cover *= mix(vec3(.92,.96,.97),vec3(1.064,1.037,.963),smoothstep(.24,.74,regions.b));
+	cover = mix(cover, soil*mix(.94,1.07,regions.r), path);
+	if (biome.z > .001) {
+		vec3 gravel = texture(gravel_tile,p*.35).rgb;
+		float grains = dot(gravel,vec3(.25,.58,.17));
+		vec3 courtyard = vec3(.635,.598,.540)*(.62+grains*.88);
+		courtyard = mix(courtyard,vec3(.56,.478,.402)*(.66+.91*grains),brush.r*.35);
+		cover = mix(cover,courtyard,biome.z*.96);
+	}
+	// Oblique strata cross the high cliffs. Geological variation is tied
+	// to the elevation and position, rather than a view-driven projection.
+	float lake = 1.0-smoothstep(1.03,1.42,min(length(p/vec2(750.,890.)),length((p-vec2(-135.,-1180.))/vec2(615.,740.))));
+	float bluff = lake * smoothstep(.8,2.8,bank_height) * (1.-smoothstep(10.,24.,wp.y));
+	bluff *= smoothstep(.013,.091,slope+(brush.r-.50)*.031);
+	float bare = max(max(crag, alpine*(.40+.38*brush.r)),bluff);
+	if (bare > .012) {
+		vec2 rock_coord = vec2(dot(p,vec2(.88,-.473))+wp.y*.58,
+		                      wp.y*.80+dot(p,vec2(.067,.068))+(regions.r-.5)*55.);
+		vec3 N=abs(vec3(rock_normal.x,sqrt(max(.0001,1.-dot(rock_normal,rock_normal))),rock_normal.y));
+		vec3 strata=far_strata;
+		float coarse=low_cost ? smoothstep(320.,520.,eye_dist) : 0.;
+		if (coarse<.999) {
+			float mip=max(0.,log2(max(1.,length(fwidth(wp))*.95)));
+			strata=mix(slate_projections(wp,N,regions.bg*.12,mip),far_strata,coarse);
+		}
+		float lamina = smoothstep(.20,.82,strata.r*.72+brush.r*.28);
+		float mineral = mix(.49,lamina,geology_strength);
+		float veins = smoothstep(.38,.87,strata.g) * .105 * geology_strength;
+		float cool_face = smoothstep(-.30,.49,rock_normal.y*.6-rock_normal.x);
+		vec3 stone = mix(vec3(.309,.340,.382),vec3(.536,.528,.486),mineral+veins);
+		stone = mix(stone,stone*vec3(.918,.968,1.035),cool_face*.82);
+		float high_rock = smoothstep(1000.,1510.,wp.y+(strata.r-.5)*215.);
+		vec3 crest = mix(vec3(.400,.427,.476),vec3(.680,.659,.603),mineral);
+		stone = mix(stone,crest,high_rock*.88);
+		vec3 slate = mix(vec3(.257,.291,.324),vec3(.453,.482,.488),mineral);
+		stone = mix(stone,slate*(.94+.1*lamina),bluff);
+		stone *= 1.-smoothstep(.52,.77,strata.b)*(.12+.12*cool_face)*geology_strength;
+		vec2 face_xz = texture(slope_atlas,(atlas_uv(p)*1024.+.5)/1025.).rg*2.-1.;
+		vec3 face = vec3(face_xz.x,sqrt(max(.0001,1.-dot(face_xz,face_xz))),face_xz.y);
+		NORMAL = normalize(mix(NORMAL,mat3(VIEW_MATRIX)*face,bare*.88));
+		if (!low_cost && nearby>.01) {
+			stone *= mix(vec3(1.), texture(gravel_tile, rock_coord*.24).rgb*.88+.64,nearby*.82);
+		}
+		// Weathered fans retain greener cracks and tawny deposits at the
+		// lower edges of rock outcrops.
+		float talus = smoothstep(.36,.74,strata.b)*(1.-smoothstep(.21,.48,slope))*(1.-high_rock);
+		stone = mix(stone,mix(vec3(.41,.459,.353),vec3(.569,.526,.408),brush.b),talus*.46);
+		cover = mix(cover,stone,bare*(1.-biome.z)*(1.-.85*beach));
+	}
+	// One gradient lookup near the viewer. The coarse terrain (and the
+	// mirror viewport at a distance) never pays for the extra detail.
+	float grain_distance = 1.-smoothstep(low_cost? 13.0 : 25.0, low_cost? 33.0 : 62.0, eye_dist);
+	if (grain_distance > .001) {
+		vec2 cell = vec2(0.);
+		vec2 detail_uv = uv;
+		float density = 1.0;
+		if (biome.z>.52 || bare>.62) {
+			cell = vec2(1.,1.);
+			density = .35/.33;
+			detail_uv = p*.35;
+		} else if (beach>.49) {
+			cell = vec2(0.,1.);
+			density = 1.29;
+			detail_uv *= density;
+		} else if (path>.46 || woodland>.86) {
+			cell = vec2(1.,0.);
+			density = .93;
+			detail_uv = uv*.93 + .21;
+		}
+		vec3 grain = micro_relief(detail_uv,cell,footprint_x*density,footprint_y*density);
+		vec2 gradient = (grain.rg-.5) * relief_strength * grain_distance * mix(1.,.47,wet);
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*vec3(gradient.x,0.,gradient.y));
+		cover *= 1. + (grain.b-.5)*.21*grain_distance;
+	}
+	vec3 valley_haze = mix(vec3(.192,.288,.354),vec3(.341,.392,.434),regions.r);
+	cover = mix(cover,valley_haze,off_atlas);
+	ALBEDO = max(vec3(.001),cover*(.946+.102*regions.r));
+	ALBEDO *= 1.-rider_contact(wp);
+	EMISSION=bounce_tint*ALBEDO*.7;
+	ROUGHNESS = mix(.98,.43,wet*(1.-off_atlas));
+}
+
+void light() {
+	float cosine = max(dot(NORMAL,LIGHT),0.);
+	float tones = .61*smoothstep(.06,.27,cosine)+.37*smoothstep(.56,.76,cosine);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (mix(cosine,tones,.42)/PI);
+	// A wide, softly clipped highlight makes damp sand satin instead of
+	// mirror-like. No secondary lighting or per-light texture reads.
+	if (ROUGHNESS < .91) {
+		vec3 half_angle = normalize(VIEW + LIGHT);
+		float sheen = smoothstep(.86,.994,max(0.,dot(NORMAL, half_angle)));
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sheen*cosine*(.98-ROUGHNESS)*.095;
+	}
+}

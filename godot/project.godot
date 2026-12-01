@@ -1,0 +1,38 @@
+config_version=5
+[application]
+config/name="幻想乡巡游"
+run/main_scene="res://world.tscn"
+config/features=PackedStringArray("4.6","GL Compatibility")
+[display]
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/stretch/mode="disabled"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+
+lights_and_shadows/directional_shadow/size=2048
+environment/defaults/default_clear_color=Color(0.47,0.72,0.80,1)
+[audio]
+driver/enable_input=false
+
+[shader_globals]
+genso_night={"type":"float","value":0.0}
+genso_dusk={"type":"float","value":0.0}
+genso_sun_direction={"type":"vec3","value":Vector3(-0.42, 0.6, -0.68)}
+genso_dawn={"type":"float","value":0.0}
+genso_daylight={"type":"float","value":1.0}
+genso_moon_direction={"type":"vec3","value":Vector3(-0.4, 0.79, 0.37)}
+genso_sun_visibility={"type":"float","value":1.0}
+genso_moon_visibility={"type":"float","value":0.0}
+genso_rider_position={"type":"vec3","value":Vector3(0, 0, 0)}
+genso_flight_velocity={"type":"vec3","value":Vector3(0, 0, 0)}
+genso_flight_active={"type":"float","value":0.0}
+genso_takeoff_position={"type":"vec3","value":Vector3(0, 0, 0)}
+genso_takeoff_impulse={"type":"float","value":0.0}
+genso_takeoff_radius={"type":"float","value":0.0}
+genso_water_contact={"type":"float","value":0.0}
+genso_spell_start={"type":"vec3","value":Vector3(0, 0, 0)}
+genso_spell_end={"type":"vec3","value":Vector3(0, 0, 0)}
+genso_spell_power={"type":"float","value":0.0}

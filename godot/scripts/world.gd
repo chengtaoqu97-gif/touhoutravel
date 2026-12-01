@@ -1,0 +1,1140 @@
+extends Node3D
+
+const Geography = preload("res://scripts/env/landscape.gd")
+const Nature = preload("res://scripts/env/nature.gd")
+const Shrine = preload("res://scripts/env/shrine.gd")
+const Inventory = preload("res://scripts/player/flight_inventory.gd")
+const Pilot = preload("res://scripts/player/broom_flight.gd")
+const Face = preload("res://scripts/player/marisa_face.gd")
+const GoldTrail = preload("res://scripts/player/broom_gold_trail.gd")
+const RiderScene = preload("res://rider/marisa_rider.tscn")
+const Props = preload("res://scripts/env/flight_props.gd")
+const Lighting = preload("res://scripts/env/day_lighting.gd")
+const Terrain = preload("res://scripts/env/atlas_terrain.gd")
+const RegionalForest = preload("res://scripts/env/regional_forest.gd")
+const Water = preload("res://scripts/env/atlas_water.gd")
+const FlightAtmosphere = preload("res://scripts/env/flight_atmosphere.gd")
+const FlightGrass = preload("res://scripts/env/flight_grass.gd")
+const FlightSpray = preload("res://scripts/env/flight_spray.gd")
+const SummerMusic = preload("res://audio/summer_music.gd")
+const RIDGE_GATES := [
+	Vector3(-5370,1620,-4095), Vector3(-5370,1980,-4504), Vector3(-5370,1660,-4920),
+]
+const GATE_RADIUS := 113.0
+const MODEL_CLEARANCE := .56
+const COTTAGE_OFFSET := Vector2(12.,-17.)
+const CAMP_OFFSETS := [Vector2(-6.9,6.8),Vector2(5.9,4.7)]
+const LAKE_RADII = Vector2(700,820)
+
+
+var api: JavaScriptObject
+var callback: JavaScriptObject
+var region := "forest"
+var low := false
+var mobile := false
+var sensitivity := 1.0
+var suspended := false
+var paused := false
+var cam := Camera3D.new()
+var lighting := Lighting.new()
+var geo := Geography.new()
+var combat := preload("res://scripts/combat/marisa_combat.gd").new()
+var shrine_lights: Array[OmniLight3D] = []
+var speed_mode:=0
+var touch_turn:=Vector2.ZERO
+var sim_accum:=0.0
+var terrain_tiles: Terrain
+var tour_running:=false
+var tour_offset:=0.0
+var tour_time:=0.0
+var tour_direction:=1.0
+var tour_entry:=Vector3.ZERO
+var last_low:=false
+var position_tick:=0.0
+var dust:CPUParticles3D
+var lighting_preview:=-1
+var land: Node3D
+var nature: Nature
+var shrine: Shrine
+var rng := RandomNumberGenerator.new()
+var drops_rng := RandomNumberGenerator.new()
+var items: Array[Dictionary] = []
+var places: Array[Dictionary] = []
+var frogs: Array[Dictionary] = []
+var fishes: Array[Dictionary] = []
+var fruit_trees: Array[Vector3] = []
+var selected := {}
+var prompt := ""
+var world_time := Lighting.Clock.INITIAL_TIME
+var elapsed := 0.0
+var hint_tick := 0.0
+var frog_tick := 0.0
+var touch_move := Vector2.ZERO
+var touch_rise := 0.0
+var drag := false
+var pilot := Pilot.new()
+var face := Face.new()
+var gold_trail := GoldTrail.new()
+var flight_spray := FlightSpray.new()
+var music := SummerMusic.new()
+var audio_enabled := true
+var running_touch := false
+var jump_requested := false
+var pack := Inventory.new()
+var progress_loaded := false
+var overview := false
+var ridge_leg := 0
+var rings: Array[MeshInstance3D] = []
+var buff := -1
+var buff_until := 0.0
+var cinematic := 0.0
+var displayed_phase := -1
+var mats := {}
+var local_meshes := {}
+
+func _ready() -> void:
+	add_child(cam)
+	add_child(pilot)
+	add_child(combat)
+	add_child(gold_trail)
+	add_child(flight_spray)
+	add_child(music)
+	var avatar := RiderScene.instantiate() as Node3D
+	var mount := _instantiate_rider("res://rider/local_assets/marisa_broom.glb")
+	pilot.equip_broom(mount if mount else Props.broom())
+	pilot.equip_rider(avatar)
+	face.bind(avatar)
+	cam.near = 0.08
+	cam.far = 24500
+	cam.fov = 69
+	add_child(lighting)
+	drops_rng.randomize()
+	if OS.has_feature("web"):
+		api = JavaScriptBridge.get_interface("Genso")
+	if api:
+		callback = JavaScriptBridge.create_callback(_command)
+		api.bind(callback)
+		_configure(JSON.parse_string(api.options()))
+	else:
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--scene="): region = arg.trim_prefix("--scene=")
+		_build(region)
+		_sync_music()
+
+func _configure(options: Dictionary) -> void:
+	low = bool(options.get("low",false))
+	mobile = options.get("device","desktop") == "mobile"
+	sensitivity = float(options.get("sensitivity",1.0))
+	audio_enabled = bool(options.get("audio", true))
+	if not progress_loaded:
+		progress_loaded=true
+		var progress: Variant = options.get("flight_save", {})
+		pack.restore(progress if progress is Dictionary else {}, options.get("legacy_bag"))
+		if progress is Dictionary:
+			ridge_leg=clampi(int(progress.get("ridge_leg",0)),0,RIDGE_GATES.size()-1)
+	pilot.first_person=bool(options.get("first_person",false))
+	pilot.chase_distance=clampf(float(options.get("chase_distance",4.35)),1.85,8.0)
+	_build(str(options.get("scene","forest")))
+	_sync_music()
+
+
+func _sync_music() -> void:
+	music.set_enabled(audio_enabled and not suspended and not paused)
+
+func _command(args: Array) -> void:
+	match str(args[0]):
+		"combat": combat.command(str(args[1]))
+		"load":
+			suspended = false
+			paused = false
+			RenderingServer.render_loop_enabled = true
+			_configure(JSON.parse_string(str(args[1])))
+		"suspend":
+			suspended = bool(args[1])
+			touch_move = Vector2.ZERO
+			touch_rise = 0
+			drag = false
+			touch_turn=Vector2.ZERO
+			_reset_motion_input()
+			if suspended:
+				combat.set_enabled(false)
+				_clear_flight_effects()
+			_sync_music()
+			RenderingServer.render_loop_enabled = not suspended
+		"pause":
+			paused = bool(args[1])
+			drag = false
+			touch_turn=Vector2.ZERO
+			_reset_motion_input()
+			if paused:
+				combat.set_enabled(false)
+				_clear_flight_effects()
+			_sync_music()
+		"audio":
+			audio_enabled = bool(args[1])
+			_sync_music()
+		"touch":
+			touch_move=Vector2(float(args[1]),float(args[2])).limit_length()
+			touch_rise=float(args[3])
+			if not paused and not suspended:
+				touch_turn+=Vector2(float(args[4]),float(args[5]))
+				if touch_move.length_squared()>.0025 or touch_rise!=0 or touch_turn.length_squared()>.000001:_set_tour(false)
+		"lighting":
+			lighting_preview=clampi(int(args[1]),-1,3)
+			_lighting()
+		"speed":speed_mode=clampi(int(args[1]),0,2)
+		"camera": _set_perspective(bool(args[1]))
+		"camera_distance":
+			pilot.chase_distance=clampf(float(args[1]),1.85,8.0)
+			_update_pilot_camera()
+		"mount": _toggle_mount()
+		"jump": _ask_jump()
+		"run": running_touch=bool(args[1])
+		"craft": _craft(int(args[1]))
+		"use": _use_item(int(args[1]))
+		"discard":
+			if pack.take_one(int(args[1])):_sync_journal()
+		"overview":
+			_set_tour(false)
+			overview=not overview
+			if not overview:
+				_update_pilot_camera()
+				return
+			_reset_motion_input()
+			gold_trail.clear()
+			cam.near=2.8
+			cam.position=Vector3(-280,5980,3900)
+			cam.look_at(Vector3(-2280,300,-690))
+			pilot.view_pivot.visible=false
+		"interact": _interact()
+		"sensitivity": sensitivity = float(args[1])
+		"tour": _set_tour(not tour_running)
+
+func _build(id:String) -> void:
+	if not is_instance_valid(land) or low!=last_low:
+		_assemble_world()
+	var origins:={"forest":geo.forest_entry,"lake":geo.lake_spawn,"shrine":Geography.SHRINE+Vector2(29,39)}
+	var p:Vector2=origins.get(id,origins.lake)
+	var target:Vector3
+	var seat:=geo.point(p)
+	seat.y=_camera_floor(seat)
+	if pilot.mounted:
+		seat.y+=MODEL_CLEARANCE
+	if id=="forest":
+		target=geo.point(geo.trail.sample_baked(42))+Vector3.UP*2.0
+	elif id=="shrine":
+		target=shrine.position+Vector3(14.5,2.3,-14.0)
+	else:
+		if pilot.mounted:seat.y+=2.
+		target=Vector3(-152,17,seat.z-525)
+	overview=false
+	cinematic=0
+	pilot.snap(seat,target)
+	_clear_flight_effects()
+	jump_requested=false
+	running_touch=false
+	_update_pilot_camera()
+	_set_tour(false)
+	selected={}
+	_set_hint("")
+	pilot.velocity=Vector3.ZERO
+	touch_move=Vector2.ZERO
+	touch_turn=Vector2.ZERO
+	touch_rise=0.0
+	drag=false
+	_update_region(true)
+	_lighting()
+	_update_position()
+	_sync_journal()
+	combat.configure(self)
+	if api:
+		_report_perspective()
+		api.flightMode(pilot.mounted)
+		api.ready()
+
+func _assemble_world() -> void:
+	var old_slots: Array[Dictionary] = []
+	for item in items:
+		old_slots.append({"kind":item.kind,"wait":item.wait,"empty":not is_instance_valid(item.node)})
+	if is_instance_valid(land):
+		remove_child(land)
+		land.queue_free()
+	land=Node3D.new()
+	land.name="ContinuousGensokyo"
+	add_child(land)
+	terrain_tiles=Terrain.new()
+	terrain_tiles.name="ContinuousTerrain"
+	land.add_child(terrain_tiles)
+	last_low = low
+	flight_spray.configure(low)
+	nature=Nature.new()
+	nature.compact=low
+	land.add_child(nature)
+	rng.seed=87623
+	nature.rng.seed=457812
+	places.clear()
+	items.clear()
+	frogs.clear()
+	fishes.clear()
+	fruit_trees.clear()
+	shrine_lights.clear()
+	lighting.set_profile(low)
+	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
+	terrain_tiles.configure(cam,geo,low)
+	var regional:=RegionalForest.new()
+	land.add_child(regional)
+	regional.configure(cam,geo,low)
+
+	_lake()
+	_forest()
+	_shrine()
+	_flight_destinations()
+	_trail_flora()
+	nature.finish(geo)
+	FlightGrass.attach(land, geo, low)
+	preload("res://scripts/env/distant_birds.gd").attach(land, geo, low)
+	_airlight()
+	_dust()
+	for i in mini(old_slots.size(),items.size()):
+		if old_slots[i].empty:
+			items[i].node.queue_free()
+			items[i].node=null
+			items[i].wait=old_slots[i].wait
+	frog_tick=12
+
+func _clear_flight_effects() -> void:
+	gold_trail.clear()
+	flight_spray.clear_spray()
+	FlightAtmosphere.clear()
+
+
+func _update_region(force:bool=false) -> void:
+	var id:=geo.area(Vector2(pilot.position.x,pilot.position.z))
+	if force or region!=id:
+		region=id
+		if api:api.location(region)
+
+func _height(x:float,z:float) -> float:
+	return geo.height(Vector2(x,z))
+
+func _point(x: float, z: float) -> Vector3:
+	return Vector3(x,_height(x,z),z)
+
+
+
+func _mesh(mesh: Mesh,mat: Material,pos: Vector3,parent: Node3D=land) -> MeshInstance3D:
+	var m:=MeshInstance3D.new()
+	m.mesh=mesh
+	m.material_override=mat
+	parent.add_child(m)
+	m.position=pos
+	return m
+
+func _mat(html: String) -> StandardMaterial3D:
+	if not mats.has(html):
+		var m:=StandardMaterial3D.new()
+		m.albedo_color=Color(html)
+		m.diffuse_mode=BaseMaterial3D.DIFFUSE_TOON
+		m.roughness=.84
+		mats[html]=m
+	return mats[html]
+
+func _box(pos: Vector3,size: Vector3,tint: String,parent: Node3D=land) -> MeshInstance3D:
+	if not local_meshes.has("cube"): local_meshes.cube=BoxMesh.new()
+	var b:=_mesh(local_meshes.cube,_mat(tint),pos,parent)
+	b.scale=size
+	return b
+
+func _cone(pos:Vector3, bottom:float, top:float, tall:float, sides:int, tint:String) -> MeshInstance3D:
+	var m:=CylinderMesh.new()
+	m.bottom_radius=bottom
+	m.top_radius=top
+	m.height=tall
+	m.radial_segments=sides
+	m.rings=0
+	return _mesh(m,_mat(tint),pos)
+
+func _water(center:Vector2,radius:Vector2,level:float,main_lake:bool=false) -> void:
+	var water:=Water.new()
+	land.add_child(water)
+	water.configure(cam,geo,low,center,radius,level,main_lake)
+
+func _lake() -> void:
+	_water(Vector2.ZERO,LAKE_RADII,0,true)
+	var bank:=geo.lake_spawn
+	for i in (100 if low else 185):
+		var x:=bank.x+rng.randf_range(-145,155)
+		var uv:=Vector2(x,geo.shore_z(x)+rng.randf_range(4,88))
+		if geo.path_distance(uv)<5.2 or uv.distance_squared_to(bank)<250:continue
+		nature.add_tree(geo.point(uv),rng.randf_range(6.7,15.8),0 if uv.distance_squared_to(bank)<4000 else 3)
+	for island:Vector2 in geo.islands:
+		for i in (28 if low else 58):
+			var uv:=island+Vector2(rng.randf_range(-53,53),rng.randf_range(-42,42))
+			var p:=geo.point(uv)
+			if p.y>0.65:nature.add_tree(p,rng.randf_range(3.4,9.5),0 if i<3 else 3)
+			elif p.y>-.6:
+				if i%4==0:nature.add_rock(p,Vector3(2,.92,1.3))
+				else:nature.add_reeds(p,.95)
+
+	for i in (340 if low else 720):
+		var x:=rng.randf_range(-130,167)
+		var offset:=rng.randf_range(-1.5,22)
+		var p:=_point(x,geo.shore_z(x)+offset)
+		if geo.path_distance(Vector2(p.x,p.z))<2.8:continue
+		if i%17==0:nature.add_rock(p,Vector3(1.05,.50,.81)*rng.randf_range(.4,2.5))
+		elif offset<2.3:nature.add_reeds(p,rng.randf_range(.47,1.3))
+		elif i%5==0:nature.add_flower(p,rng.randf_range(.62,1.2),Nature.FLOWER_BUTTER)
+		else:nature.add_grass(p,rng.randf_range(.54,1.1))
+	for offset:Vector2 in [Vector2(-12,7),Vector2(-29,17),Vector2(21,5),Vector2(48,5)]:
+		var uv:=bank+offset
+		if geo.path_distance(uv)>3:nature.add_tree(geo.point(uv),rng.randf_range(9.2,13.6),Nature.TREE_WILLOW)
+	_sign(_point(-38,geo.shore_z(-38)+6),"观蛙","sign","查看湖畔告示牌")
+
+	nature.dress_lakeshore(geo)
+	_mansion()
+	_aquatic()
+	for i in 5:_spawn_frog(drops_rng.randf()<.005)
+
+func _mansion() -> void:
+	var p:=_point(185,-1200)
+	while p.y<4 and p.z> -2340:p=_point(p.x,p.z-8)
+	_box(p+Vector3.UP*5.3,Vector3(39,10.6,14),"b77e7b")
+	var roof:=_cone(p+Vector3.UP*13,12,0,6,4,"913e45")
+	roof.scale=Vector3(2.6,1,1)
+	roof.rotation.y=PI/4
+	for side in [-1.,1.]:
+		var foot:=p+Vector3(side*19,0,2)
+		_cone(foot+Vector3.UP*8,4,4,16,8,"c2958e")
+		_cone(foot+Vector3.UP*20,5.6,0,8,8,"a04e4d")
+	_box(p+Vector3(0,9,7.06),Vector3(3.4,3.4,.21),"efd9be")
+	for i in 11:
+		_box(p+Vector3(-16+i*3.3,4.8,7.1),Vector3(1.02,2.4,.17),"5b565a")
+
+func _aquatic() -> void:
+	for i in (12 if low else 24):
+		var x:=rng.randf_range(-47,-17)
+		var z:=geo.shore_z(x)-rng.randf_range(2.8,18.0)
+		if i%3==0:
+			var pad:=_cone(Vector3(x,.084,z),.19,.20,.023,13,"79a763")
+			pad.scale.x=1.2
+		var fish:=Node3D.new()
+		land.add_child(fish)
+		fish.position=Vector3(x,.061,z)
+		var form:=SphereMesh.new()
+		form.radial_segments=8
+		form.rings=4
+		var body:=_mesh(form,_mat("568574"),Vector3.ZERO,fish)
+		body.scale=Vector3(.062,.032,.23)
+		var tail:=_mesh(form,_mat("628e7c"),Vector3(0,0,-.105),fish)
+		tail.scale=Vector3(.102,.018,.077)
+		fishes.append({"node":fish,"origin":fish.position,"phase":rng.randf()*TAU})
+
+func _forest() -> void:
+	var cabin:=Geography.FOREST+COTTAGE_OFFSET
+	for i in (310 if low else 565):
+		var uv:=Geography.FOREST+Vector2(rng.randf_range(-142,128),rng.randf_range(-100,125))
+		if geo.forest_weight(uv)<.17 or geo.coast(uv)<8 or geo.path_distance(uv)<4.1 or uv.distance_to(cabin)<7 or _near_camp(uv,3.6):continue
+		var detailed:=uv.distance_to(Geography.FOREST)<56
+		nature.add_tree(geo.point(uv),rng.randf_range(7.4,17.8),1 if detailed else 3)
+	for uv:Vector2 in [Vector2(-4.2,24),Vector2(7.3,10),Vector2(-8.6,-5),Vector2(3.1,-15),Vector2(-7.0,34)]:
+		var p:=geo.point(Geography.FOREST+uv)
+		nature.add_tree(p,5.4,2)
+		fruit_trees.append(p)
+	for i in (220 if low else 450):
+		var uv:=Geography.FOREST+Vector2(rng.randf_range(-64,63),rng.randf_range(-87,61))
+		if geo.path_distance(uv)<2.0 or _near_camp(uv,2.6):continue
+		var p:=geo.point(uv)
+		if i%10==0:nature.add_rock(p,Vector3(1.58,.72,1.26)*rng.randf_range(.4,1.65))
+		elif i%3==0:_plant("add_fern",p,rng.randf_range(.65,1.15))
+		else:_plant("add_shrub",p,rng.randf_range(.59,1.50))
+	# Hydrangeas and pale woodland flowers cluster in clearings off the damp path.
+	for marker:float in [14.,30.,54.,78.]:
+		var mid:=geo.trail.sample_baked(marker)
+		var heading:=(geo.trail.sample_baked(marker+2.)-mid).normalized()
+		var side:=Vector2(-heading.y,heading.x)
+		for i in (14 if low else 28):
+			var uv:=mid+side*float(-1 if int(marker)%4==2 else 1)*rng.randf_range(2.8,5.9)
+			uv+=heading*rng.randf_range(-4.7,4.7)
+			nature.add_flower(geo.point(uv),rng.randf_range(.81,1.73),Nature.FLOWER_LILAC)
+	var count:=69
+	for i in count:
+		var at:=drops_rng.randf_range(13,130)
+		if i<8:at=22+(i%4)*1.9
+		var uv:=geo.trail.sample_baked(at)
+		uv.x+=drops_rng.randf_range(-3.6,3.6)
+		items.append({"anchor":geo.point(uv),"wait":0.0,"node":null,"kind":0})
+		_grow(i)
+
+func _plant(method:String,p:Vector3,size:float) -> void:
+	nature.call(method,p,size)
+
+func _trail_flora() -> void:
+	var dist:=0.0
+	var length:=geo.trail.get_baked_length()
+	while dist<length:
+		var uv:=geo.trail.sample_baked(dist)
+		var forward:=(geo.trail.sample_baked(minf(dist+1.2,length))-uv).normalized()
+		var side:=Vector2(-forward.y,forward.x)
+		for direction:float in [-1.,1.]:
+			var edge:=uv+side*direction*rng.randf_range(2.35,9.4)
+			var sr:=edge-Geography.SHRINE
+			if absf(sr.x)<8 and sr.y<53 and sr.y>-12:continue
+			var p:=geo.point(edge)
+			var scatter:=rng.randf()
+			if scatter<.08:_plant("add_shrub",p,rng.randf_range(.72,1.48))
+			elif scatter<.17:_plant("add_fern",p,rng.randf_range(.54,1.1))
+			elif scatter<.48:
+				for f in (3 if low else 5):
+					var bud:=edge+Vector2(rng.randf_range(-1.0,1.0),rng.randf_range(-.8,.8))
+					nature.add_flower(geo.point(bud),rng.randf_range(.40,.86))
+			else:nature.add_grass(p,rng.randf_range(.56,1.12))
+		var local_detail:=dist<155 or absf(dist-geo.lake_offset)<105 or dist>length-150
+		dist+=(1.6 if low else .95) if local_detail else (24. if low else 14.)
+	for offset:float in [150.,geo.lake_offset+55.,length-138.]:
+		var uv:=geo.trail.sample_baked(offset)
+		var heading:=(geo.trail.sample_baked(offset+2)-uv).normalized()
+		_guidepost(geo.point(uv+Vector2(-heading.y,heading.x)*3.1),1)
+
+func _guidepost(p:Vector3,side:float) -> void:
+	_box(p+Vector3.UP*.85,Vector3(.14,1.7,.14),"765e43")
+	var board:=_box(p+Vector3(.21*side,1.53,0),Vector3(1.39,.40,.105),"856943")
+	var face:=PlaneMesh.new()
+	face.size=Vector2(1.25,.34)
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_texture=preload("res://guide_east.png")
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var label:=_mesh(face,mat,board.position+Vector3(0,0,.061))
+	label.rotation.x=PI/2
+	var board2:=_box(p+Vector3(-.20*side,1.03,0),Vector3(1.30,.34,.10),"705a40")
+	var west_mat:=mat.duplicate()
+	west_mat.albedo_texture=preload("res://guide_west.png")
+	var west:=_mesh(face,west_mat,board2.position+Vector3(0,0,.061))
+	west.rotation.x=PI/2
+
+func _grow(i: int) -> void:
+	var d:=items[i]
+	var k:int
+	var pos:Vector3=d.anchor
+	if drops_rng.randf()<.70:
+		var v:=drops_rng.randf()
+		k=0 if v<.40 else (1 if v<.65 else (2 if v<.90 else 3))
+	else:
+		k=4 if drops_rng.randf()<.5 else 5
+		var tree:Vector3=fruit_trees[drops_rng.randi_range(0,fruit_trees.size()-1)]
+		var a:=drops_rng.randf()*TAU
+		pos=tree+Vector3(cos(a)*1.3,drops_rng.randf_range(2.45,3.35),sin(a)*1.3)
+	var node:Node3D=nature.make_item(k)
+	land.add_child(node)
+	node.position=pos
+	node.rotation.y=drops_rng.randf()*TAU
+	node.scale*=1.28 if k<4 else 1.13
+	d.kind=k
+	d.node=node
+	d.wait=0.0
+
+func _shrine() -> void:
+	shrine=Shrine.new()
+	land.add_child(shrine)
+	shrine.position=Vector3(Geography.SHRINE.x,geo.temple_floor,Geography.SHRINE.y)
+	places.append({"action":"bell","pos":shrine.to_global(shrine.bell_point),"text":"摇动铃绳"})
+	places.append({"action":"offer","pos":shrine.to_global(shrine.offer_point),"text":"投入赛钱"})
+	var lamps:=[Vector3(23.,2.32,-10.90),Vector3(32.7,2.32,-10.90),Vector3(37.4,2.32,-10.90),
+		Vector3(11.4,2.00,8.3),Vector3(-21.,2.00,14.2)]
+	for i in lamps.size():
+		if low and i==2:continue
+		var light:=OmniLight3D.new()
+		light.position=lamps[i]
+		light.light_color=Color("#ffb573")
+		light.omni_range=5.8
+		light.omni_attenuation=1.85
+		light.shadow_enabled=false
+		light.visible=false
+		shrine.add_child(light)
+		shrine_lights.append(light)
+	for i in (235 if low else 415):
+		var local:=Vector2(rng.randf_range(-95,95),rng.randf_range(-67,99))
+		if absf(local.x-3)<47. and local.y> -61. and local.y<51.:continue
+		if absf(local.x)<13. and local.y<85.:continue
+		var uv:=Geography.SHRINE+local
+		if geo.coast(uv)<3.2 or geo.path_distance(uv)<4.8:continue
+		nature.add_tree(geo.point(uv),rng.randf_range(6.4,14.8),0 if local.length()<43 else 3)
+	_water(Geography.SHRINE+Vector2(11,-17),Vector2(5.25,3.8),geo.temple_floor-.30)
+	for i in (150 if low else 273):
+		var offset:=Vector2(rng.randf_range(-54,56),rng.randf_range(-62,55))
+		if absf(offset.x-3)<41. and offset.y> -48. and offset.y<45.:continue
+		var uv:=Geography.SHRINE+offset
+		if geo.path_distance(uv)<2.8:continue
+		var p:=geo.point(uv)
+		if i%13==0:nature.add_rock(p,Vector3(1.14,.65,.91))
+		elif i%5==0:_plant("add_shrub",p,.9)
+		elif i%3==0:nature.add_flower(p,.80)
+		else:nature.add_grass(p,rng.randf_range(.38,.92))
+
+	# Summer blossoms frame the forecourt. Place the canopies at the edge of
+	# circulation so routes to the residence and the temizu remain clear.
+	var bloom_sites:=[Vector2(-30,25),Vector2(-41,4),Vector2(42,13),Vector2(45,-40),Vector2(-35,-39),Vector2(19,-51),Vector2(32,-52),Vector2(-45,-56),Vector2(48,41)]
+	for i in bloom_sites.size():
+		var offset:Vector2=bloom_sites[i]
+		var center:=Geography.SHRINE+offset
+		var palette:=Nature.TREE_MAPLE if i in [1,4,7] else Nature.TREE_BLOSSOM
+		nature.add_tree(geo.point(center),rng.randf_range(5.3,8.8),palette)
+		for j in (12 if low else 24):
+			var a:=rng.randf()*TAU
+			var spread:=rng.randf_range(1.8,4.9)
+			var uv:=center+Vector2.from_angle(a)*spread*.76
+			var flower:=Nature.FLOWER_LILAC if i%3==1 else Nature.FLOWER_ROSE
+			nature.add_flower(geo.point(uv),rng.randf_range(.62,1.54),flower)
+
+func _instantiate_rider(path:String) -> Node3D:
+	if not ResourceLoader.exists(path):
+		return null
+	var scene:=load(path) as PackedScene
+	if not scene:
+		return null
+	var instance:=scene.instantiate()
+	if instance is Node3D:
+		return instance
+	instance.free()
+	return null
+
+func _near_camp(point: Vector2, radius: float) -> bool:
+	var cottage:=Geography.FOREST+COTTAGE_OFFSET
+	for offset:Vector2 in CAMP_OFFSETS:
+		if point.distance_squared_to(cottage+offset)<radius*radius:return true
+	return false
+
+func _flight_destinations() -> void:
+	var cottage:=Geography.FOREST+COTTAGE_OFFSET
+	for site in [{"id":"hotpot","offset":CAMP_OFFSETS[0],"label":"用火锅炖蘑菇"},
+			{"id":"alchemy","offset":CAMP_OFFSETS[1],"label":"在炼药台配药"}]:
+		var camp_pos:=geo.point(cottage+site.offset)
+		var setup:=Props.camp(site.id=="alchemy")
+		land.add_child(setup)
+		setup.position=camp_pos
+		places.append({"action":site.id,"text":site.label,"pos":camp_pos+Vector3.UP*.86})
+	var doorstep:=Vector3(28.9,.76,-10.6)
+	places.append({"action":"visit","text":"在居所缘侧拜访灵梦","pos":shrine.to_global(doorstep)})
+	rings.clear()
+	var hoop:=TorusMesh.new()
+	hoop.inner_radius=GATE_RADIUS-2.0
+	hoop.outer_radius=GATE_RADIUS+2.0
+	hoop.rings=80
+	hoop.ring_segments=6
+	var lantern:=StandardMaterial3D.new()
+	lantern.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	lantern.albedo_color=Color("#ffd58e")
+	lantern.emission_enabled=true
+	lantern.emission=Color("#ffc577")
+	for gate in RIDGE_GATES:
+		var marker:=_mesh(hoop,lantern,gate)
+		marker.rotation.x=PI/2.
+		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rings.append(marker)
+	_show_ridge_gate()
+
+func _show_ridge_gate() -> void:
+	for i in rings.size():
+		rings[i].visible=i==ridge_leg and not pack.completed.ridge
+
+func _check_ridge(from: Vector3, to: Vector3) -> void:
+	if pack.completed.ridge:return
+	var gate: Vector3=RIDGE_GATES[ridge_leg]
+	if from.z < gate.z or to.z >= gate.z:return
+	var t:float=(gate.z-from.z)/(to.z-from.z)
+	var p:=from.lerp(to,t)
+	if Vector2(p.x-gate.x,p.y-gate.y).length_squared()>GATE_RADIUS*GATE_RADIUS:return
+	ridge_leg+=1
+	if ridge_leg==RIDGE_GATES.size():
+		pack.completed.ridge=true
+		if api:api.message("已飞越妖怪之山")
+	elif api:
+		api.message("通过航标 "+str(ridge_leg)+"/"+str(RIDGE_GATES.size()))
+	_show_ridge_gate()
+	_sync_journal()
+
+func _sync_journal() -> void:
+	_show_ridge_gate()
+	if api:
+		var data:=pack.snapshot()
+		data["ridge_leg"]=ridge_leg
+		var gate:Vector3=RIDGE_GATES[mini(ridge_leg,RIDGE_GATES.size()-1)]
+		data["ridge_target"]=[gate.x,gate.y,gate.z]
+		var destinations:={}
+		for place in places:
+			if place.action in ["hotpot","alchemy","visit"]:
+				destinations[place.action]=[place.pos.x,place.pos.y,place.pos.z]
+		data["destinations"]=destinations
+		api.progress(JSON.stringify(data))
+
+func _craft(item: int) -> void:
+	if suspended or cinematic>0:return
+	var station:=""
+	for place in places:
+		if place.action in ["hotpot","alchemy"] and pilot.position.distance_squared_to(place.pos)<4.5*4.5:
+			station=place.action
+			break
+	if pack.craft(item,station):
+		_sync_journal()
+		if api:api.message("放入背包 · "+Inventory.ITEMS[item])
+	elif api:api.message("材料不足，或已离开对应的制作台")
+
+func _use_item(item: int) -> void:
+	if suspended or item<4 or not pack.take_one(item):return
+	buff=item
+	buff_until=elapsed+(70.0 if item in [4,5,6] else 45.0)
+	_sync_journal()
+	if api:api.message("已使用 · "+Inventory.ITEMS[item])
+
+func _report_perspective() -> void:
+	if api:
+		api.camera(pilot.first_person)
+
+func _set_perspective(first:bool) -> void:
+	pilot.first_person=first
+	_update_pilot_camera()
+	_report_perspective()
+
+func _update_pilot_camera() -> void:
+	if overview or cinematic>0:return
+	pilot.view_pivot.visible=true
+	pilot.camera_transform(cam,_camera_floor,_solid_scenery)
+	if pilot.first_person:cam.near=.065
+
+func _sign(base:Vector3,caption:String,id:String,label:String) -> void:
+	_box(base+Vector3.UP*.79,Vector3(.14,1.58,.14),"6d5038")
+	_box(base+Vector3.UP*1.39,Vector3(1.55,.66,.13),"855a3c")
+	_box(base+Vector3(0,1.74,0),Vector3(1.72,.115,.21),"634a33")
+	_box(base+Vector3(0,1.09,0),Vector3(1.53,.055,.18),"a1845c")
+	# The sign face is a small baked texture, keeping the web build free of full CJK fonts.
+	var sign_tex:Texture2D
+	match id:
+		"sign":sign_tex=preload("res://sign_frog.png")
+		"to_lake":sign_tex=preload("res://sign_lake.png")
+		_:sign_tex=preload("res://sign_forest.png")
+	var face:=PlaneMesh.new()
+	face.size=Vector2(1.44,.53)
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_texture=sign_tex
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var plaque:=_mesh(face,mat,base+Vector3(0,1.39,.071))
+	plaque.rotation.x=PI/2
+	places.append({"pos":base+Vector3.UP*1.35,"action":id,"text":label,"name":caption})
+
+
+
+func _airlight() -> void:
+	var quad:=QuadMesh.new()
+	var shader:=preload("res://shaders/airlight.gdshader")
+	var mist:=ShaderMaterial.new()
+	mist.shader=shader
+	mist.set_shader_parameter("span",Vector2(265,7.3))
+	var banks:Array[Vector3]=[
+		Vector3(-106,3.7,geo.lake_spawn.y-36.), Vector3(185,4.8,geo.lake_spawn.y-83.),
+		Vector3(-421,6.5,472), Vector3(306,7.5,330),
+		Vector3(-299,6.8,-202), Vector3(166,5.,-318), Vector3(-198,7.2,-975),
+	]
+	for i in (4 if low else banks.size()):
+		var bank:=_mesh(quad,mist,banks[i])
+		bank.custom_aabb=AABB(Vector3(-143,-7,-143),Vector3(286,14,286))
+		bank.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bank.layers=2
+	var shaft:=ShaderMaterial.new()
+	var additive := Shader.new()
+	additive.code = shader.code.replace("unshaded,","unshaded, blend_add,")
+	shaft.shader=additive
+	shaft.set_shader_parameter("shaft",true)
+	shaft.set_shader_parameter("span",Vector2(5.2,23.))
+	var broad:=shaft.duplicate() as ShaderMaterial
+	broad.set_shader_parameter("span",Vector2(7.7,28.5))
+	broad.set_shader_parameter("density",.61)
+	for i in (5 if low else 12):
+		var uv:=geo.trail.sample_baked(12.+i*8.3)+Vector2(sin(i*2.11)*5.,cos(i*.8)*2.9)
+		var ray:=_mesh(quad,broad if i%3==0 else shaft,geo.point(uv)+Vector3(-.5,6.0,0))
+		ray.custom_aabb=AABB(Vector3(-18,-18,-18),Vector3(36,36,36))
+		ray.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _dust() -> void:
+	dust=CPUParticles3D.new()
+	var particles:=dust
+	particles.amount=25 if low else 72
+	particles.lifetime=8.0
+	particles.preprocess=4
+	particles.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+	particles.emission_box_extents=Vector3(14,4.4,16)
+	particles.gravity=Vector3(.04,.018,-.02)
+	particles.initial_velocity_min=.1
+	particles.initial_velocity_max=.38
+	particles.direction=Vector3(.68,.17,.3)
+	var q:=QuadMesh.new()
+	q.size=Vector2(.12,.12)
+	var light_particle:=ShaderMaterial.new()
+	light_particle.shader=preload("res://shaders/summer_motes.gdshader")
+	q.material=light_particle
+	particles.mesh=q
+	particles.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	land.add_child(particles)
+	particles.position=cam.position+Vector3(0,1,-8)
+
+func _spawn_frog(giant:bool) -> void:
+	var frog:Node3D=nature.make_frog()
+	land.add_child(frog)
+	var start:Vector3
+	if giant:
+		start=Vector3(0,-2,0)
+		frog.scale=Vector3.ONE*(3.0/.173)
+		if api and region=="lake":api.message("湖心跃起了一只三米巨蛙！")
+	else:
+		var x:=drops_rng.randf_range(-51,-19)
+		var z:=geo.shore_z(x)+drops_rng.randf_range(-.5,1.5)
+		start=_point(x,z)
+		start.y=maxf(.08,start.y)
+		frog.rotation.y=drops_rng.randf_range(-1.0,1.0)
+	frog.position=start
+	frogs.append({"node":frog,"base":start,"age":0.0,"giant":giant,"life":4.6 if giant else drops_rng.randf_range(14,32),"seed":drops_rng.randf()*TAU})
+
+func _set_hint(t:String) -> void:
+	if t!=prompt:
+		prompt=t
+		if api:api.hint(t)
+
+func _nearby() -> void:
+	selected={}
+	var best:=INF
+	for target in places:
+		var reach:=5.5 if target.action=="sign" else 4.0
+		var score:=_interaction_score(target.pos,reach)
+		if score<best:
+			best=score
+			selected=target
+	if Vector2(pilot.position.x,pilot.position.z).distance_squared_to(Geography.FOREST)<220.*220.:
+		for i in items.size():
+			var d:=items[i]
+			if not is_instance_valid(d.node):continue
+			var score:=_interaction_score(d.node.position,3.5)
+			if score<best:
+				best=score
+				selected={"action":"pick","index":i,"text":"采集"+Inventory.ITEMS[d.kind]}
+
+	_set_hint(str(selected.get("text","")))
+
+func _interaction_score(point:Vector3,reach:float)->float:
+	var offset:=point-pilot.eye_anchor()
+	var squared:=offset.length_squared()
+	if squared>reach*reach:return INF
+	var distance:=sqrt(squared)
+	var view:=offset.dot(-pilot.aiming.z)/maxf(distance,.001)
+	return distance*.24+(1.-view)*2.8 if view>=-.2 else INF
+
+func _interact() -> void:
+	if paused or suspended or cinematic>0 or overview:return
+	_nearby()
+	if selected.is_empty():return
+	match selected.action:
+		"pick":
+			var d:=items[int(selected.index)]
+			if not pack.store_item(d.kind):
+				if api:api.message("背包已满，先使用或放下一件道具")
+				return
+			d.node.queue_free()
+			d.node=null
+			d.wait=drops_rng.randf_range(40,75)
+			_sync_journal()
+			if api:api.message("已采集 · "+Inventory.ITEMS[d.kind])
+		"hotpot","alchemy":
+			_set_tour(false)
+			if api:api.station(selected.action)
+		"visit":
+			_set_tour(false)
+			pack.completed.visit=true
+			_sync_journal()
+			if api:api.visit(pack.completed.hotpot,pack.completed.alchemy)
+			else:print("已在缘侧拜访灵梦")
+		"bell":
+			shrine.ring()
+			if api:
+				api.sfx("bell")
+				api.message("铃声回荡在夏日的神社。")
+		"offer":
+			shrine.offer()
+			if api:
+				api.sfx("coin")
+				api.message("已投入一枚赛钱")
+		"sign":
+			_set_tour(false)
+			cinematic=4.7
+			gold_trail.clear()
+			pilot.view_pivot.visible=false
+			cam.position=Vector3(2.1,2.9,13.5)
+			cam.look_at(Vector3(0,2.6,0))
+			_spawn_frog(true)
+	_nearby()
+
+func _input(e:InputEvent) -> void:
+	if paused or suspended:return
+	if not api: combat.native_input(e)
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE,KEY_Q,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:_set_tour(false)
+		match e.keycode:
+			KEY_E:_interact()
+			KEY_R:_toggle_mount()
+			KEY_SPACE:_ask_jump()
+			KEY_V:_set_perspective(not pilot.first_person)
+			KEY_L:
+				if not api:
+					lighting_preview=(lighting_preview+2)%5-1
+					_lighting()
+			KEY_1,KEY_2,KEY_3:
+				if not api: _build(["forest","lake","shrine"][e.keycode-KEY_1])
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:drag=e.pressed
+	if e is InputEventMouseMotion and drag and not mobile and cinematic<=0:_look(e.relative)
+
+
+func _look(delta:Vector2) -> void:
+	_set_tour(false)
+	var size:=get_viewport().get_visible_rect().size
+	var radians_per_pixel:=2.75*sensitivity/maxf(1.0,minf(size.x,size.y))
+	pilot.look(delta*radians_per_pixel)
+	overview=false
+
+func _lighting(dt:float=0.0) -> void:
+	var xz:=Vector2(cam.position.x,cam.position.z)
+	var clearance:=cam.position.y-geo.height(xz)
+	var stage:=lighting.advance(world_time,lighting_preview,dt,geo.forest_weight(xz),clearance)
+	var lantern_glow:=1.-smoothstep(.13,.81,lighting.cycle.tones.x)
+	for lantern in shrine_lights:
+		lantern.visible=lantern_glow>.003
+		lantern.light_energy=lantern_glow*.86
+	if api and displayed_phase!=stage:
+		displayed_phase=stage
+		api.clockPhase(stage)
+
+func _process(dt:float) -> void:
+	if paused or suspended:return
+	combat.set_enabled(not overview and cinematic <= 0.0 and not pilot.is_summoning())
+	combat.prepare_pose()
+	world_time=fposmod(world_time+dt,Lighting.Clock.SECONDS)
+	elapsed+=dt
+	if cinematic<=0 and touch_turn!=Vector2.ZERO:
+		pilot.look(touch_turn*sensitivity)
+		overview=false
+	touch_turn=Vector2.ZERO
+	if cinematic>0:
+		cinematic-=dt
+		if cinematic<=0:
+			_update_pilot_camera()
+			_nearby()
+	elif tour_running:
+		_tour(dt)
+	else:
+		_move_player(dt)
+	combat.advance(dt)
+	_lighting(dt)
+	var planar_speed:=Vector2(pilot.velocity.x,pilot.velocity.z).length()
+	face.tick(dt, planar_speed, pilot.bank, clampf(pilot.lift_pitch / .16, -1., 1.),
+		pilot.mounted, pilot.boost_weight, pilot.summon_smile)
+	var powered_flight := pilot.mounted and not pilot.is_summoning() and not overview and cinematic <= 0.0
+	var kick := 6.5 * pilot.boost_weight if powered_flight and not tour_running else 0.
+	cam.fov = lerpf(cam.fov,69.+kick+combat.fov_kick,1.-exp(-dt*4.6))
+	var contact := FlightAtmosphere.update(geo, pilot.global_position, pilot.velocity,
+		powered_flight, pilot.launch_origin, pilot.launch_impact, pilot.launch_age)
+	flight_spray.update_spray(dt, pilot.global_position, pilot.velocity, contact)
+	var tip:=pilot.broom_visual.to_global(Vector3(0,0,1.25))
+	gold_trail.update_trail(dt, tip, powered_flight,
+		pilot.velocity.length(),cam.global_position)
+	for i in items.size():
+		if items[i].node==null:
+			items[i].wait-=dt
+			if items[i].wait<=0:_grow(i)
+	sim_accum+=dt
+	if cinematic>0 or cam.position.distance_squared_to(geo.point(geo.lake_spawn))<250.*250. or sim_accum>.7:
+		_lake_life(sim_accum)
+		sim_accum=0
+	position_tick-=dt
+	if position_tick<=0:
+		position_tick=.27
+		_update_region()
+		_update_position()
+		var altitude:=cam.position.y-_camera_floor(cam.position)
+		if overview or not pilot.first_person:
+			cam.near=lerpf(.12,2.8,smoothstep(25,390,altitude))
+		dust.emitting=altitude<24 and region!="ridge"
+		dust.position=cam.position-cam.global_basis.z*7.0+Vector3.UP*2
+	hint_tick-=dt
+	if hint_tick<=0:
+		hint_tick=.16
+		_nearby()
+
+func _move_player(dt:float) -> void:
+	var axes:=touch_move
+	var up:=touch_rise
+	if not mobile:
+		axes.x+=float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
+		axes.y+=float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
+		up+=float(Input.is_key_pressed(KEY_SPACE))-float(Input.is_key_pressed(KEY_Q))
+	if overview:
+		if axes.length_squared()<.003 and absf(up)<.03 and not jump_requested:return
+		overview=false
+	if pilot.mounted:
+		_fly(dt, axes, up)
+	else:
+		var sprint:=running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
+		pilot.step_ground(minf(dt,.09),axes,sprint,jump_requested,_camera_floor,_walk_blocked)
+	jump_requested=false
+	_update_pilot_camera()
+
+func _fly(dt:float, axes:Vector2, up:float) -> void:
+	var old:=pilot.position
+	var old_floor:=_camera_floor(old)
+	var clearance:=old.y-old_floor
+	var haste:=1.
+	var buoyancy:=1.
+	if elapsed<buff_until:
+		if buff in [7,9]:haste=1.25
+		if buff in [8,9]:buoyancy=1.45
+		elif buff in [4,5,6]:buoyancy=1.10
+	var boost := running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
+	pilot.step(dt, axes, up, speed_mode, boost, haste, buoyancy)
+	if pilot.is_summoning():
+		return
+	pilot.position.x=clampf(pilot.position.x,Geography.MIN_BOUND.x,Geography.MAX_BOUND.x)
+	pilot.position.z=clampf(pilot.position.z,Geography.MIN_BOUND.y,Geography.MAX_BOUND.y)
+	var ground:=_camera_floor(pilot.position)
+	if absf(up)<.01 and clearance<1.8 and pilot.launch_age > .075:
+		pilot.position.y+=ground-old_floor
+	pilot.position.y=clampf(pilot.position.y,ground+MODEL_CLEARANCE,6200.)
+	_check_ridge(old,pilot.position)
+
+func _ask_jump() -> void:
+	if not pilot.mounted and not paused and not suspended and cinematic<=0:
+		jump_requested=true
+
+func _reset_motion_input() -> void:
+	pilot.velocity.x=0.0
+	pilot.velocity.z=0.0
+	if pilot.mounted or pilot.grounded:
+		pilot.velocity.y=0.0
+	jump_requested=false
+
+func _toggle_mount() -> void:
+	if paused or suspended or overview or cinematic>0:
+		return
+	_set_tour(false)
+	var floor_y:=_camera_floor(pilot.position)
+	if pilot.mounted:
+		if pilot.position.y - floor_y > 2.6 or _walk_blocked(pilot.position):
+			if api:api.message("请先降到陆地上方，再收起扫帚")
+			return
+		_set_mount(false)
+		pilot.position.y=floor_y
+	elif pilot.grounded:
+		pilot.position.y = floor_y
+		_set_mount(true, true)
+	_update_pilot_camera()
+
+func _set_mount(mounted: bool, animate: bool = false) -> void:
+	pilot.set_mounted(mounted, animate)
+	running_touch=false
+	jump_requested=false
+	touch_rise=0.0
+	if api:api.flightMode(mounted)
+
+func _walk_blocked(pos:Vector3) -> bool:
+	var xz:=Vector2(pos.x,pos.z)
+	if not Rect2(Geography.MIN_BOUND,Geography.MAX_BOUND-Geography.MIN_BOUND).has_point(xz):
+		return true
+	return geo.height(xz)<-.13 or _solid_scenery(pos)
+
+func _solid_scenery(pos:Vector3) -> bool:
+	var local:=pos-shrine.position
+	if local.y>4.25:
+		return false
+	var p:=Vector2(local.x,local.z)
+	if Rect2(-4.5,-7.6,9.0,7.9).has_point(p):
+		return true
+	if p.x>17.98 and p.x<40.26 and p.y>-21.61 and p.y< -12.23:
+		var wall:=p.x<18.26 or p.x>39.97 or p.y< -21.28
+		return wall or (p.y> -12.53 and (p.x<27.65 or p.x>30.48))
+	return false
+
+func _camera_floor(pos:Vector3)->float:
+	var floor_y:=_height(pos.x,pos.z)
+	var local:=pos-shrine.position
+	if shrine.contains_floor(local.x,local.z):
+		floor_y=maxf(floor_y,shrine.position.y+shrine.ground_height(local.x,local.z))
+	return maxf(0,floor_y)
+
+func _lake_life(dt:float) -> void:
+	frog_tick-=dt
+	if frog_tick<=0:
+		frog_tick=drops_rng.randf_range(8,18)
+		_spawn_frog(drops_rng.randf()<.005)
+	for i in range(frogs.size()-1,-1,-1):
+		var f:=frogs[i]
+		f.age+=dt
+		if f.age>=f.life:
+			f.node.queue_free()
+			frogs.remove_at(i)
+			continue
+		var base:Vector3=f.base
+		if f.giant:
+			var t:float=f.age/f.life
+			f.node.position=base+Vector3(0,6.7*sin(t*PI),t*3.3)
+			f.node.rotation.x=cos(t*PI)*-.22
+		else:
+			var t:=fmod(float(f.age)+float(f.seed),4.6)
+			var hop:=sin(PI*clampf(t/.75,0,1))
+			f.node.position=base+Vector3(sin(f.age*.32)*.39,hop*.31,cos(f.age*.32)*.44)
+	for f in fishes:
+		var a:float=elapsed*.42+f.phase
+		f.node.position=f.origin+Vector3(cos(a)*.72,0,sin(a)*.37)
+		f.node.rotation.y=atan2(-sin(a)*.72,cos(a)*.37)
+
+
+func _update_position() -> void:
+	if api:
+		api.position(pilot.position.x,pilot.position.z,pilot.yaw)
+		var remaining:=maxf(0.0,buff_until-elapsed)
+		api.telemetry(pilot.position.y,pilot.velocity.length(),remaining,buff)
+
+func _set_tour(enable:bool) -> void:
+	if enable==tour_running:return
+	tour_running=enable
+	if enable:
+		if not pilot.mounted or pilot.is_summoning():
+			_set_mount(true)
+			pilot.position.y=maxf(pilot.position.y,_camera_floor(pilot.position)+MODEL_CLEARANCE)
+		tour_offset=geo.trail.get_closest_offset(Vector2(pilot.position.x,pilot.position.z))
+		tour_direction=-1.0 if tour_offset>geo.trail.get_baked_length()*.86 else 1.0
+		tour_time=0.0
+		tour_entry=pilot.position
+		overview=false
+		pilot.velocity=Vector3.ZERO
+	if api:api.touring(tour_running)
+
+func _tour(dt:float) -> void:
+	var length:=geo.trail.get_baked_length()
+	tour_time+=dt
+	var closest:=minf(tour_offset,minf(absf(tour_offset-geo.lake_offset),length-tour_offset))
+	var cruise:=smoothstep(30,300,closest)
+	var speed:=lerpf(7.4,91,cruise)
+	tour_offset=clampf(tour_offset+tour_direction*dt*speed,0,length)
+	var uv:=geo.trail.sample_baked(tour_offset,true)
+	var ahead:=geo.trail.sample_baked(clampf(tour_offset+tour_direction*lerpf(11,95,cruise),0,length),true)
+	var shore_view:=1.-smoothstep(18,150,absf(tour_offset-geo.lake_offset))
+	var approach:=smoothstep(length-61.0,length-24.0,tour_offset)
+	var height:=lerpf(3.4+shore_view*10.6+cruise*54.,2.05,approach)
+	var target:=geo.point(uv)+Vector3.UP*height
+	var blend:=smoothstep(0,2.5,tour_time)
+	var seat:=tour_entry.lerp(target,blend)
+	var look:=geo.point(ahead)+Vector3.UP*(height*.76)
+	look=look.lerp(Vector3(18,9.,geo.lake_spawn.y-140.),shore_view*.44*(1.0-approach))
+	if tour_direction>0:
+		look=look.lerp(shrine.position+Vector3(0,2.35,-2),smoothstep(length-31,length-4,tour_offset))
+	if seat.distance_squared_to(look)>.01:
+		var previous:=pilot.position
+		pilot.snap(seat,look)
+		pilot.velocity=(seat-previous)/maxf(dt,.001)
+		if pilot.pose_rider.is_valid():
+			pilot.pose_rider.call(dt,0.0,0.0,pilot.velocity.length())
+	_update_pilot_camera()
+	if tour_offset<=.01 or tour_offset>=length-.01:_set_tour(false)

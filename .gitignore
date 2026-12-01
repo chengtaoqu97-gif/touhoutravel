@@ -1,0 +1,16 @@
+godot/.godot/
+godot/.godot-editor/
+.DS_Store
+*.tmp
+
+__pycache__/
+
+# Developer-provided models, textures and motion data
+/godot/rider/local_assets/
+
+# Generated Web export
+/dist/world/
+/dist/assets/resources-v*.json
+
+# Sites deployment identities
+/.openai/

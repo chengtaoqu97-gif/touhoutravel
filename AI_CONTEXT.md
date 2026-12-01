@@ -1,0 +1,84 @@
+# AI_CONTEXT
+
+版本 **v0.12**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## 技术栈与目录
+
+Godot **4.6.3**，Compatibility 渲染器，WebGL 2，单线程 Web 模板。坐标单位为米，北向为 −Z。网页入口是 `dist/index.html`，Godot 入口是 `godot/project.godot`。
+
+```text
+godot/
+├── world.tscn             主场景与 World 脚本入口
+├── scripts/
+│   ├── world.gd           场景组装、输入路由、互动与 JS 桥接
+│   ├── player/            飞行、蒙皮姿势、表情、背包与扫帚轨迹
+│   └── env/               地理、地形、植被、神社、昼夜、水和飞行反馈
+├── shaders/               三渲二地表、天空、水面、草和轨迹
+├── audio/                 原创 OGG 循环与音量控制
+└── rider/                 魔理莎及扫帚的场景、GLB 和贴图
+dist/                      网页 UI、触控、缓存与 Godot Web 产物
+docs/                      美术模块及参数
+```
+
+## 系统约定
+
+- `broom_flight.gd` 管走跑跳、召唤状态和飞行速度。角色基于现有 298 骨骼皮肤。跑步骨骼姿态、扫帚坐姿、加速预姿和次级摆动共用同一套骨架，表情脚本独立驱动眨眼与单眼神态。
+- `day_cycle.gd` 与 `day_lighting.gd` 驱动 600 秒循环。太阳、月亮、晨昏色与光照继续使用 `genso_sun_*`、`genso_moon_*`、`genso_daylight`、`genso_dawn`、`genso_dusk`、`genso_night`。天空及水反光共用对应值。
+- 草地按小区块批绘制并按距离淡出。着色器驱动风动和起飞气浪。水浪为近水尾迹着色与定额复用水花。发辫、衣物与帽子使用骨骼弹簧。手机档降低草、水花及阴影预算。
+- 音轨《夏风来信》由 `bake_music.py` 生成。Godot 循环配乐及网页轻环境音共用声音开关。进入游戏后开始播放，切离游戏时淡出。
+
+| Shader 全局参数 | 类型与单位 | 用途 |
+|---|---|---|
+| `genso_rider_position` | vec3，米 | 风压与贴水尾迹的位置 |
+| `genso_flight_velocity` | vec3，米/秒 | 飞行方向与风压强度 |
+| `genso_flight_active` | float，0 或 1 | 已完成上扫帚过渡的飞行 |
+| `genso_takeoff_position` | vec3，米 | 保持在地面的起飞冲击起点 |
+| `genso_takeoff_impulse` | float，0–1 | 衰减中的起飞冲击强度 |
+| `genso_takeoff_radius` | float，米 | 气浪环扩散半径 |
+| `genso_water_contact` | float，0–1 | 低空接触权重，由地形水深和相对水位高度决定 |
+
+## 验证和发布
+
+- 编辑器导入 `godot/project.godot`。导出命令为 `python3 build_web.py`。网页脚本用 `node --check`。对导出后的 PCK 分别运行 `godot --headless --main-pack dist/world/summer-v12.pck --script "$(pwd)/tests/flight_smoke.gd"` 和同目录的 `audio_smoke.gd`。
+- 每次更新网页资源版本后，同步入口脚本、Service Worker 缓存键及包清单。新旧两站从同一份 `dist` 发布，只有各站的 `.openai/hosting.json` 身份不同。浏览器存档按来源隔离。
+- 资源署名见 [README](README.md)。GitHub 版本从 Godot 源文件独立导出，实体手机的网页帧率需另测。
+
+## GitHub 源码发布
+
+首次克隆可用棱晶标记和程序化扫帚运行，原版角色和动作可在 `godot/rider/local_assets/` 接入。Web 导出文件由 `build_web.py` 生成，素材许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。`combat_smoke.gd` 与 `audio_smoke.gd` 可在无外部角色素材的版本运行。`flight_smoke.gd` 和 `ground_gaits.gd` 检查原模型和动作，需先添加相应资源。
+
+## v0.12 八卦炉与恋符
+
+- `scripts/combat/marisa_combat.gd` 将掌心炉口、相机准星、灵力和技能时钟接到步行及骑乘。每次进入从 4.00 P 开始。普通激光结束或取消后冷却 7 秒。恋符在施放时扣 1.00 P 并开始 4 秒冷却，分为 0.8 秒蓄力和 3.2 秒洪流。
+- `combat_trace.gd` 复用世界高度与树岩分布。光弹逐段检测，光束贯穿毛玉直到遇到场景表面。三个 MultiMesh 池分别容纳 80 颗弹、128 个 P 道具和 192 个命中微粒。草地、湖面通过 `genso_spell_start/end`（世界坐标）及 `genso_spell_power`（0–1）读取光柱范围。
+- `dist/combat-v12.js` 接收 Genso.combatState / combatEvent，并通过原游戏回调发送 combat 操作。鼠标左键连射，右键开关激光，附近无交互时 E 也可开关；轻点 Q 释放恋符，长按 Q 下降，R 骑乘。移动端三个技能按钮支持同时移动、瞄准和施法。
+- `tests/combat_smoke.gd` 检查命中掉落、磁吸、走跑飞行兼容、激光边界、四连符卡、反冲和脱战恢复。实体手机帧率尚未实测。
+
+## v0.11 魔理莎步行与跑步
+
+- 用 `bake_ground_gaits.py` 从两份 VMD 采样骨盆、脊柱、头部、双臂和足部 IK，输出 `godot/rider/gaits/` 下的内嵌资源。步行取第 30 至 60 帧，跑步取第 26 至 44 帧，首尾共用一个落脚相位。
+- `marisa_rider.gd` 根据实际移动距离推进步态，相同落脚相位下混合走与跑。支撑脚绕鞋跟或前掌滚动，摆动脚保留参考动作的抬脚节奏。模型骨架、控制速度和其余动作接口沿用现有工程。
+- 对导出包运行 `tests/ground_gaits.gd`，检查支撑脚鞋底滑动、抬脚高度和走跑停的手脚连续性。另用游戏内移动端输入在神社录制走跑对照，飞行和音频回归均通过。
+
+## v0.10 渲染与验证
+
+- `day_lighting.gd` 在主视口应用 ACES、`paint_curve.tres` 色调曲线及高阈值 Bloom。`film_finish.gdshader` 最后处理暗角、有序抖动和手机档的方向性边缘抗锯齿。桌面使用 2× MSAA；手机档使用单级平行光阴影。镜像视口不重复调色。
+- `hemisphere.gdshaderinc` 在角色、树冠、草地表面与岩壁间共享天光和地面反光。静态树石根部按地形切线合批绘制接触阴影，`rider_contact.gdshaderinc` 在地面、神社地板和水面上计算角色投影。
+- `summer_sky.gdshaderinc` 根据连续三维视线计算瑞利、米氏相位及复用噪声的云边银光；`sky.gdshader` 处理星河和闪烁。`atlas_ground.gdshader` 和 `lake_slate.gdshader` 使用三平面投影。远景手机档将地质纹理的低频部分移到顶点阶段。
+- `water_optics.gdshaderinc` 统一水深吸光、Schlick 反射和贴水尾环。手机取烘焙水深，在岸边十余厘米内用有序覆盖露出实际沙底，使开阔水面保留在不透明绘制阶段。前一帧超过 44 毫秒时，移动镜像捕捉至少间隔三个主视图帧。两档镜面均为半宽半高。
+- `marisa_surface.gdshader` 为原模型的 Hair 网格单独处理发束高光；眼眉继续使用原图集。`broom_gold_trail.gd` 复用轨迹采样绘制最多六颗星屑。加速镜头逐渐增加 6.5° 视野，再随减速复原。
+- 验证口径为 Web 出口 WASM 编译、导出 PCK 的桌面与手机渲染配置、飞行与音频回归、天空经线和低飞角色倒影像素测量。1080p 计时代码在 Mesa 软件渲染器上强制逐帧回读。浏览器预览中继超时，无实体手机 FPS 数据。
+
+## v0.9 画面更新
+
+- `day_lighting.gd` 管理 ACES、高阈值泛光和分时距雾。`summer_sky.gdshaderinc` 按连续方向采样周期云噪声，天空与远景水面共用；远方飞鸟为顶点动画实例。
+- `lake_reflection.gd` 共用一个半宽半高的平面反射目标，反射相机额外覆盖画面边缘，并包含魔理莎头部图层。桌面上限 1280×720 等量像素，手机上限 960×540 等量像素，手机移动/静止更新间隔分别为 0.135/0.40 秒。离开可见湖区后停绘。
+- `water_optics.gdshaderinc` 从同一张纹理读取双层微波法线及浅滩水沫。森林草地、野花与岩岸使用地形采样定位，分级树冠和垂柳采用批绘制。`broom_gold_trail.gd` 记录有限长度的世界坐标轨迹，角色材质随日月方向调整轮廓光。
+- Web 导出包已通过飞行及音频回归。桌面和手机配置在 Compatibility 渲染器通过低飞角色倒影及天空经线像素检查；浏览器预览中继超时，本次没有实体手机帧率数据。
+
+## v0.8 更新
+
+- 新增原创钢琴、笛子及弦乐无缝循环和低量环境声。
+- 新增林地和湖岸草丛、扩散起飞冲击、湖面尾波及水花。
+- 重做跑步、召唤上扫帚和加速姿态，加入俯仰飞行与协调转弯。手机端新增「疾」切换。
+- 整理脚本、Shader 与音频目录，保留连续地图、物品、制作和任务数据。

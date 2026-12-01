@@ -1,0 +1,250 @@
+extends Node3D
+## Three fixed-size draw batches. Active entries are contiguous; removal swaps the last entry.
+const SPRITE := preload("res://shaders/combat/pool_sprite.gdshader")
+const SHOT_CAPACITY := 80
+const PICKUP_CAPACITY := 128
+const MOTE_CAPACITY := 192
+const MAGNET_RADIUS := 12.0
+const SHOT_SPEED := 102.0
+const SHOT_LIFE := 2.15
+const DROP_LIFE := 72.0
+
+class Batch:
+	var positions := PackedVector3Array()
+	var velocities := PackedVector3Array()
+	var ages := PackedFloat32Array()
+	var lifetimes := PackedFloat32Array()
+	var seeds := PackedFloat32Array()
+	var ground := PackedFloat32Array()
+	var kinds := PackedByteArray()
+	var count := 0
+	var mesh: MultiMesh
+
+	func _init(owner_node: Node3D, title: String, family: int, capacity: int, shader: Shader) -> void:
+		positions.resize(capacity)
+		velocities.resize(capacity)
+		ages.resize(capacity)
+		lifetimes.resize(capacity)
+		seeds.resize(capacity)
+		ground.resize(capacity)
+		kinds.resize(capacity)
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		material.set_shader_parameter("family", family)
+		var quad := QuadMesh.new()
+		quad.size = Vector2(2.0, 2.0)
+		quad.material = material
+		mesh = MultiMesh.new()
+		mesh.transform_format = MultiMesh.TRANSFORM_3D
+		mesh.use_custom_data = true
+		mesh.mesh = quad
+		mesh.instance_count = capacity
+		mesh.visible_instance_count = 0
+		var batch := MultiMeshInstance3D.new()
+		batch.name = title
+		batch.multimesh = mesh
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		owner_node.add_child(batch)
+
+	func add(at: Vector3, velocity: Vector3, kind: int, lifetime: float, seed_value: float) -> int:
+		if count >= positions.size():
+			return -1
+		var idx := count
+		count += 1
+		positions[idx] = at
+		velocities[idx] = velocity
+		kinds[idx] = kind
+		ages[idx] = 0.0
+		lifetimes[idx] = lifetime
+		seeds[idx] = seed_value
+		ground[idx] = -INF
+		return idx
+
+	func remove(idx: int) -> void:
+		count -= 1
+		if idx == count:
+			return
+		positions[idx] = positions[count]
+		velocities[idx] = velocities[count]
+		kinds[idx] = kinds[count]
+		ages[idx] = ages[count]
+		lifetimes[idx] = lifetimes[count]
+		seeds[idx] = seeds[count]
+		ground[idx] = ground[count]
+
+	func publish_bounds() -> void:
+		# The renderer would otherwise measure every inactive, preallocated origin.
+		if count > 0:
+			var bounds := AABB(positions[0], Vector3.ZERO)
+			for i in range(1, count):
+				bounds = bounds.expand(positions[i])
+			mesh.custom_aabb = bounds.grow(1.5)
+		mesh.visible_instance_count = count
+
+var _shots: Batch
+var _items: Batch
+var _motes: Batch
+var _rng := RandomNumberGenerator.new()
+var shots_fired := 0
+var shot_impacts := 0
+var pickups_spawned := 0
+var pickups_collected := 0
+var _last_player := Vector3.ZERO
+var _has_player_sample := false
+
+var shot_count: int:
+	get: return _shots.count if _shots != null else 0
+var pickup_count: int:
+	get: return _items.count if _items != null else 0
+var mote_count: int:
+	get: return _motes.count if _motes != null else 0
+
+func _ready() -> void:
+	top_level = true
+	global_transform = Transform3D.IDENTITY
+	_shots = Batch.new(self, "Danmaku", 0, SHOT_CAPACITY, SPRITE)
+	_items = Batch.new(self, "RedPowerItems", 1, PICKUP_CAPACITY, SPRITE)
+	_motes = Batch.new(self, "ImpactGlints", 2, MOTE_CAPACITY, SPRITE)
+
+func clear() -> void:
+	for batch: Batch in [_shots, _items, _motes]:
+		batch.count = 0
+		batch.mesh.visible_instance_count = 0
+	_has_player_sample = false
+
+func fire(origin: Vector3, dir: Vector3, kind: int) -> void:
+	if dir.is_zero_approx():
+		return
+	var idx := _shots.add(origin, dir.normalized() * SHOT_SPEED, clampi(kind, 0, 2), SHOT_LIFE, _rng.randf())
+	if idx >= 0:
+		shots_fired += 1
+
+func drops(at: Vector3, count: int) -> void:
+	var offset := _rng.randf_range(0.0, TAU)
+	for i in count:
+		var theta := offset + TAU * (float(i) + _rng.randf_range(-0.16, 0.16)) / count
+		var velocity := Vector3(cos(theta), 0.0, sin(theta)) * _rng.randf_range(2.0, 3.6)
+		velocity.y = _rng.randf_range(2.8, 4.7)
+		var idx := _items.add(at, velocity, 0, DROP_LIFE, _rng.randf())
+		if idx >= 0:
+			pickups_spawned += 1
+
+func burst(at: Vector3, water: bool, strong: bool = false) -> void:
+	var amount := (14 if strong else 7) if water else (11 if strong else 5)
+	for i in amount:
+		var mist := water and i % 3 == 0
+		var theta := _rng.randf_range(0.0, TAU)
+		var speed := _rng.randf_range(1.0, 3.8) * (1.4 if strong else 1.0)
+		var velocity := Vector3(cos(theta) * speed, _rng.randf_range(0.8, 4.8), sin(theta) * speed)
+		if mist:
+			velocity *= 0.55
+			velocity.y += 0.85
+		var kind := 2 if mist else (1 if water else 0)
+		var lifetime := _rng.randf_range(0.48, 0.74) if mist else _rng.randf_range(0.15, 0.43)
+		if _motes.add(at, velocity, kind, lifetime, _rng.randf()) < 0:
+			break
+
+func advance(dt: float, player_pos: Vector3, trace: Callable, on_hit: Callable,
+		on_pickup: Callable, ground_height: Callable) -> void:
+	if dt <= 0.0:
+		return
+	var player_velocity := (player_pos - _last_player) / dt if _has_player_sample else Vector3.ZERO
+	_last_player = player_pos
+	_has_player_sample = true
+	_step_shots(dt, trace, on_hit)
+	_step_items(dt, player_pos, player_velocity, on_pickup, ground_height)
+	_step_motes(dt)
+
+func _step_shots(dt: float, trace: Callable, on_hit: Callable) -> void:
+	for i in range(_shots.count - 1, -1, -1):
+		var previous := _shots.positions[i]
+		var step := minf(dt, _shots.lifetimes[i] - _shots.ages[i])
+		var next := previous + _shots.velocities[i] * step
+		var hit: Dictionary = trace.call(previous, next)
+		if not hit.is_empty():
+			shot_impacts += 1
+			burst(hit.position, hit.water)
+			on_hit.call(hit, 7 if _shots.kinds[i] == 0 else 3)
+			_shots.remove(i)
+			continue
+		_shots.ages[i] += dt
+		if _shots.ages[i] >= _shots.lifetimes[i]:
+			_shots.remove(i)
+			continue
+		_shots.positions[i] = next
+	for i in _shots.count:
+		var dir := _shots.velocities[i].normalized()
+		var up := Vector3.RIGHT if absf(dir.y) > 0.99 else Vector3.UP
+		var basis := Basis.looking_at(-dir, up)
+		if _shots.kinds[i] != 0:
+			basis = basis.scaled(Vector3.ONE * 0.20)
+		_shots.mesh.set_instance_transform(i, Transform3D(basis, _shots.positions[i]))
+		_shots.mesh.set_instance_custom_data(i, Color(float(_shots.kinds[i]) * 0.5, _shots.seeds[i], 0.0, 1.0))
+	_shots.publish_bounds()
+
+func _step_items(dt: float, player: Vector3, player_velocity: Vector3, on_pickup: Callable,
+		ground_height: Callable) -> void:
+	for i in range(_items.count - 1, -1, -1):
+		var age := _items.ages[i] + dt
+		_items.ages[i] = age
+		var pos := _items.positions[i]
+		var offset := player - pos
+		var distance := offset.length()
+		if age >= 0.13 and distance <= MAGNET_RADIUS:
+			_items.kinds[i] = 1
+		if _items.kinds[i] == 1:
+			# Carry the player's motion into the pursuit so an accelerating broom can collect it.
+			var closing_speed := 13.0 + 2.7 * distance
+			if distance < 0.43 + dt * closing_speed:
+				pickups_collected += 1
+				_items.remove(i)
+				on_pickup.call()
+				continue
+			var desired := offset / distance * closing_speed + player_velocity.limit_length(180.0)
+			_items.velocities[i] = _items.velocities[i].lerp(desired, 1.0 - exp(-13.0 * dt))
+			_items.positions[i] = pos + _items.velocities[i] * dt
+		elif age >= _items.lifetimes[i]:
+			_items.remove(i)
+		else:
+			# Only rolling items sample terrain, on a staggered 5 Hz schedule.
+			if not is_finite(_items.ground[i]) or (age < 2.0 and floori((age + _items.seeds[i])*5.0) != floori((age - dt + _items.seeds[i])*5.0)):
+				_items.ground[i] = float(ground_height.call(pos)) + 0.44
+			var velocity := _items.velocities[i]
+			velocity.y -= 8.2 * dt
+			pos += velocity * dt
+			if pos.y <= _items.ground[i]:
+				pos.y = _items.ground[i]
+				velocity.y = -velocity.y * 0.24 if velocity.y < -1.25 else 0.0
+				velocity.x *= exp(-8.0*dt)
+				velocity.z *= exp(-8.0*dt)
+			_items.velocities[i] = velocity
+			_items.positions[i] = pos
+	for i in _items.count:
+		var age := _items.ages[i]
+		var pos := _items.positions[i]
+		pos.y += 0.053 * sin(age * 3.1 + _items.seeds[i] * TAU)
+		var size := 0.215 * (0.65 + 0.35 * smoothstep(0.0, 0.16, age))
+		var opacity := 1.0 if _items.kinds[i] == 1 else clampf(_items.lifetimes[i] - age, 0.0, 1.0)
+		_items.mesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), pos))
+		_items.mesh.set_instance_custom_data(i, Color(0.0, _items.seeds[i], 0.0, opacity))
+	_items.publish_bounds()
+
+func _step_motes(dt: float) -> void:
+	for i in range(_motes.count - 1, -1, -1):
+		_motes.ages[i] += dt
+		if _motes.ages[i] >= _motes.lifetimes[i]:
+			_motes.remove(i)
+			continue
+		var mist := _motes.kinds[i] == 2
+		var velocity := _motes.velocities[i]
+		velocity.y -= (0.19 if mist else 6.2) * dt
+		_motes.velocities[i] = velocity
+		_motes.positions[i] += velocity * dt
+	for i in _motes.count:
+		var t := _motes.ages[i] / _motes.lifetimes[i]
+		var size := (0.055 + 0.075 * _motes.seeds[i]) * (1.0 - t * 0.48)
+		if _motes.kinds[i] == 2:
+			size = 0.13 + (0.18 + 0.25 * _motes.seeds[i]) * t
+		_motes.mesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), _motes.positions[i]))
+		_motes.mesh.set_instance_custom_data(i, Color(float(_motes.kinds[i]) * 0.5, _motes.seeds[i], t, 1.0))
+	_motes.publish_bounds()

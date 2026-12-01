@@ -1,0 +1,644 @@
+extends Node3D
+## Keeps the imported deform rig and its skin intact. The broom, hand targets,
+## and seat share this node, so grip placement is independent of camera motion.
+
+const CastingPose = preload("res://scripts/combat/casting_pose.gd")
+const Gait = preload("res://scripts/player/ground_gait.gd")
+const DEFAULT_WALK: Gait = preload("res://rider/gaits/walk.tres")
+const DEFAULT_RUN: Gait = preload("res://rider/gaits/run.tres")
+const GRIP_NEAR := Vector3(-.006, .024, -.30)
+const GRIP_FAR := Vector3(.009, .027, -.435)
+const ANKLE_HEIGHT := -.305
+const SEAT_MODEL_OFFSET := Vector3(0, -.682, .032)
+const STANDING_MODEL_OFFSET := Vector3(0, .003, 0)
+const MODE_BLEND_TIME := .20
+const HAT_CONTACT := Vector3(.199,1.425,.135)
+
+var _casting := CastingPose.new()
+const LOCAL_GAITS := "res://rider/local_assets/gaits/"
+
+var walk: Gait = DEFAULT_WALK
+var run_gait: Gait = DEFAULT_RUN
+var _skeleton: Skeleton3D
+@onready var _model: Node3D = $OriginalModel
+var _rest: Array[Transform3D] = []
+var _rest_world: Array[Transform3D] = []
+var _parents := PackedInt32Array()
+var _pose: Dictionary = {}
+var _body_bones: PackedInt32Array
+var _arms: Array[PackedInt32Array] = []
+var _legs: Array[PackedInt32Array] = []
+var _face_bones: PackedInt32Array
+var _chest_bones: PackedInt32Array
+var _skirts: Array[PackedInt32Array] = []
+var _wind_bones: Array[Vector3] = []
+var _hat_bones := PackedInt32Array()
+var _hat_root := -1
+var _secondary := Vector3.ZERO
+var _secondary_velocity := Vector3.ZERO
+var _flutter_phase := 0.0
+var _grip_frames: Array[Basis] = []
+var _grip_offsets: Array[Vector3] = []
+var _finger_curls: Array[Vector4] = []
+var _ready_to_pose := false
+var _view_down := 0.0
+var _elapsed := 0.0
+var _bank := 0.0
+var _lift := 0.0
+var _wind := 0.0
+var _boost := 0.0
+var _mounted := true
+var _phase := 0.08
+var _gait := PackedVector3Array()
+var _run_sample := PackedVector3Array()
+var _gait_weight := 0.0
+var _run_weight := 0.0
+var _air_weight := 0.0
+var _jump_raise := 0.0
+var _has_landed := false
+var _was_airborne := false
+var _impact_speed := 0.0
+var _landing_age := 1.0
+var _previous_pose: Dictionary = {}
+var _shown_pose: Dictionary = {}
+var _blend_age := MODE_BLEND_TIME
+
+func _enter_tree() -> void:
+	var model_path := "res://rider/local_assets/marisa.glb"
+	if not ResourceLoader.exists(model_path):
+		return
+	var source := load(model_path) as PackedScene
+	var preview := get_node_or_null("OriginalModel/PreviewPalm")
+	if source == null or preview == null:
+		return
+	var model := source.instantiate() as Node3D
+	var marker := get_node("OriginalModel") as Node3D
+	model.transform = marker.transform
+	remove_child(marker)
+	marker.free()
+	model.name = "OriginalModel"
+	add_child(model)
+	move_child(model, 0)
+
+func _ready() -> void:
+	var rigs := find_children("*", "Skeleton3D", true, false)
+	if rigs.is_empty():
+		set_mounted(false)
+		return
+	if ResourceLoader.exists(LOCAL_GAITS + "walk.tres"):
+		var custom_walk := load(LOCAL_GAITS + "walk.tres") as Gait
+		if custom_walk != null and not custom_walk.samples.is_empty():
+			walk = custom_walk
+	if ResourceLoader.exists(LOCAL_GAITS + "run.tres"):
+		var custom_run := load(LOCAL_GAITS + "run.tres") as Gait
+		if custom_run != null and not custom_run.samples.is_empty():
+			run_gait = custom_run
+	_skeleton = rigs[0] as Skeleton3D
+	_skeleton.reset_bone_poses()
+	for i in _skeleton.get_bone_count():
+		_rest.append(_skeleton.get_bone_rest(i))
+		_rest_world.append(_skeleton.get_bone_global_rest(i))
+		_parents.append(_skeleton.get_bone_parent(i))
+	_body_bones = _indices(["DEF-spine.001","DEF-spine.002","DEF-spine.003",
+		"DEF-spine.004","DEF-spine.005","DEF-spine"])
+	_face_bones = _indices(["DEF-eye.L", "DEF-eye.R"])
+	_chest_bones = _indices(["DEF-breast.L", "DEF-breast.R"])
+	_hat_bones = _indices(["HatC0","HatC1","Hat.Fr","Hat.Bk","Hat.R","Hat.L"])
+	_hat_root = _skeleton.find_bone("HatHandle")
+	for side in ["L","R"]:
+		_arms.append(_indices(["DEF-upper_arm." + side, "DEF-forearm." + side,
+			"DEF-hand." + side, "ORG-hand." + side, "DEF-f_index.01." + side,
+			"DEF-f_middle.01." + side, "DEF-f_pinky.01." + side,
+			"DEF-shoulder." + side]))
+		_legs.append(_indices(["DEF-thigh." + side, "DEF-shin." + side,
+			"DEF-foot." + side, "DEF-toe." + side]))
+		var sections := PackedInt32Array()
+		for i in range(1, 11):
+			sections.append(_skeleton.find_bone("Skirt%02d.%s" % [i, side]))
+		_skirts.append(sections)
+		_prepare_hand(side)
+	for i in _skeleton.get_bone_count():
+		var label := _skeleton.get_bone_name(i)
+		if label.begins_with("Hair08") or label.begins_with("Hair09"):
+			_wind_bones.append(Vector3(i, -.057, fmod(i * .35, TAU)))
+		elif label.begins_with("Hair07") or label.begins_with("Bowknot"):
+			_wind_bones.append(Vector3(i, -.035, fmod(i * .25, TAU)))
+	_gait.resize(Gait.Track.COUNT)
+	_run_sample.resize(Gait.Track.COUNT)
+	_ready_to_pose = true
+	set_mounted(false)
+	pose_ground(0.0, 0.0, 0.0, false, false, 0.0)
+
+func _indices(labels: Array[String]) -> PackedInt32Array:
+	var output := PackedInt32Array()
+	for label in labels:
+		output.append(_skeleton.find_bone(label))
+	return output
+
+func _prepare_hand(side: String) -> void:
+	var arm: PackedInt32Array = _arms.back()
+	var wrist := arm[2]
+	if wrist == -1 or arm[4] == -1 or arm[5] == -1 or arm[6] == -1:
+		_grip_frames.append(Basis.IDENTITY)
+		_grip_offsets.append(Vector3.ZERO)
+		return
+	var origin := _rest_world[wrist].origin
+	var knuckle := _rest_world[arm[5]].origin
+	var along := (knuckle - origin).normalized()
+	var across := (_rest_world[arm[4]].origin - _rest_world[arm[6]].origin).normalized()
+	var sign_x := -1.0 if side == "L" else 1.0
+	var gripping := Vector3(sign_x * .79, -.56, .25).normalized()
+	var hand_basis := _hand_frame(gripping, Vector3.BACK) * _hand_frame(along, across).inverse()
+	_grip_frames.append((hand_basis * _rest_world[wrist].basis).orthonormalized())
+	_grip_offsets.append(_rest_world[wrist].affine_inverse() * origin.lerp(knuckle, .77))
+	for finger in ["f_index", "f_middle", "f_ring", "f_pinky", "thumb"]:
+		for joint in range(1, 4):
+			var id := _skeleton.find_bone("DEF-%s.%02d.%s" % [finger, joint, side])
+			if id == -1:
+				continue
+			var strength := [.28, .67, .52][joint - 1] as float
+			if finger == "thumb":
+				strength *= .43
+			_finger_curls.append(Vector4(id, _arms.size() - 1, strength, 1.0 if joint == 1 else 0.0))
+
+func _hand_frame(along: Vector3, across: Vector3) -> Basis:
+	var orthogonal := (across - along * across.dot(along)).normalized()
+	return Basis(along, orthogonal, along.cross(orthogonal))
+
+func set_mounted(mounted: bool) -> void:
+	if _mounted == mounted:
+		return
+	_mounted = mounted
+	_previous_pose = _shown_pose.duplicate()
+	_blend_age = 0.0 if not _previous_pose.is_empty() else MODE_BLEND_TIME
+	_model.position = SEAT_MODEL_OFFSET if mounted else STANDING_MODEL_OFFSET
+	if not mounted:
+		_phase = .08
+		_gait_weight = 0.0
+		_run_weight = 0.0
+		_air_weight = 0.0
+		_jump_raise = 0.0
+		_was_airborne = false
+		_has_landed = false
+		_landing_age = 1.0
+		_boost = 0.0
+
+
+func set_combat_pose(world_direction: Vector3, strength: float, brace: float) -> void:
+	_casting.request(world_direction, strength, brace)
+
+func combat_palm() -> Vector3:
+	if not _ready_to_pose:
+		return $OriginalModel/PreviewPalm.global_position
+	var hand := _skeleton.get_bone_global_pose(_arms[1][2])
+	return _skeleton.to_global(hand * _grip_offsets[1])
+
+func set_view_down(weight: float) -> void:
+	_view_down=clampf(weight,0.0,1.0)
+
+func pose_ground(delta: float, speed: float, speed_target: float, run: bool, airborne: bool,
+		vertical_velocity: float, present: bool = true) -> void:
+	if not _ready_to_pose:
+		return
+	if _mounted:
+		set_mounted(false)
+	_elapsed += delta
+	var dt := maxf(delta, 0.0)
+	_casting.advance(dt, _skeleton.global_basis)
+	var motion := clampf(speed / .8, 0.0, 1.0)
+	_gait_weight = lerpf(_gait_weight, motion, 1.0 - exp(-dt * 13.5))
+	var running := smoothstep(1.22, 3.1, speed + minf(.23, speed_target * .057)) if run else 0.0
+	_run_weight = lerpf(_run_weight, running, 1.0 - exp(-dt * 9.0))
+	_air_weight = lerpf(_air_weight, 1.0 if airborne else 0.0, 1.0 - exp(-dt * (14.0 if airborne else 21.0)))
+	if airborne:
+		if not _was_airborne:
+			_impact_speed = 0.0
+		_impact_speed = maxf(_impact_speed, -vertical_velocity)
+		_jump_raise = lerpf(_jump_raise, clampf(vertical_velocity / 3.6, -1.0, 1.0), 1.0 - exp(-dt * 12.0))
+	elif _was_airborne:
+		_landing_age = 0.0
+		_has_landed = true
+	else:
+		_landing_age += dt
+	_was_airborne = airborne
+
+	# Integrating distance, rather than time, keeps the sole planted throughout
+	# stance when the player accelerates, coasts to a halt, or changes gait.
+	var cycle_distance := lerpf(walk.cycle_distance, run_gait.cycle_distance, _run_weight)
+	var stance := lerpf(walk.support_fraction, run_gait.support_fraction, _run_weight)
+	if not airborne:
+		_phase = fposmod(_phase + speed * dt / cycle_distance, 1.0)
+	walk.sample(_phase, _gait)
+	run_gait.sample(_phase, _run_sample)
+	for track in Gait.Track.COUNT:
+		_gait[track] = _gait[track].lerp(_run_sample[track], _run_weight)
+	var action := _gait_weight * (1.0 - _air_weight)
+	var beat := TAU * _phase
+	var swing := sin(beat) * _gait_weight * (1.0 - _air_weight)
+	var support_shift := cos(beat) * _gait_weight * (1.0 - _air_weight)
+	var compression := 0.0
+	if _has_landed:
+		var settle := clampf(_landing_age / .29, 0.0, 1.0)
+		compression = sin(settle * PI) * clampf(.036 + _impact_speed * .014, .036, .107)
+	var right_contact := lerpf(walk.right_contact, run_gait.right_contact, _run_weight)
+	var breath := sin(_elapsed * 2.25) * (.003 + .004 * (1.0 - _gait_weight))
+	var ankle_targets := PackedVector3Array()
+	var ankle_rolls := PackedFloat32Array()
+	for i in 2:
+		var foot := _ground_step(i, fposmod(_phase - right_contact * i, 1.0), cycle_distance, stance)
+		ankle_targets.append(Vector3(foot.x, foot.y, foot.z))
+		ankle_rolls.append(foot.w)
+
+	# Reserve enough vertical travel for both knees. The plant positions above
+	# therefore remain attainable without stretching the imported deform rig.
+	var hip_shift := _gait[Gait.Track.SHIFT] * action
+	hip_shift += Vector3(.011*support_shift, -.013 - .008*action - compression + breath, .014*_run_weight*action)
+	var angles := _gait[Gait.Track.PELVIS] * action
+	var hip_basis := Basis.from_euler(angles)
+	var root_bone := _body_bones[5]
+	for i in 2:
+		var leg := _legs[i]
+		var rest_hip := _rest_world[leg[0]].origin
+		var shifted_hip := _rest_world[root_bone].origin + hip_basis * (rest_hip - _rest_world[root_bone].origin) + hip_shift
+		var horizontal := Vector2(shifted_hip.x - ankle_targets[i].x, shifted_hip.z - ankle_targets[i].z).length_squared()
+		var reach := _rest_world[leg[0]].origin.distance_to(_rest_world[leg[1]].origin) + _rest_world[leg[1]].origin.distance_to(_rest_world[leg[2]].origin) - .008
+		var available := sqrt(maxf(.005, reach * reach - horizontal))
+		hip_shift.y = minf(hip_shift.y, hip_shift.y + ankle_targets[i].y + available - shifted_hip.y)
+
+	_pose.clear()
+	var pelvis := _rest_world[root_bone]
+	pelvis.basis = hip_basis * pelvis.basis
+	pelvis.origin += hip_shift
+	_set_global(root_bone, pelvis)
+	# Distribute the recorded upper-body turn along the deform spine. Keep
+	# the head steady enough that the first-person view reads naturally.
+	var spine := _gait[Gait.Track.SPINE] * action
+	var lean := spine.x + compression*1.88 + .11*_air_weight + .15*_view_down
+	_twist(_body_bones[0], Vector3.RIGHT, lean*.49)
+	_twist(_body_bones[1], Vector3.RIGHT, lean*.31)
+	_twist(_body_bones[2], Vector3.RIGHT, lean*.20)
+	_twist(_body_bones[2], Vector3.UP, spine.y)
+	_twist(_body_bones[2], Vector3.BACK, spine.z)
+	var head := _gait[Gait.Track.HEAD] * action
+	_twist(_body_bones[3], Vector3.RIGHT, .45*(head.x-lean*.79-angles.x*.5))
+	_twist(_body_bones[4], Vector3.RIGHT, .55*(head.x-lean*.79-angles.x*.5)+.025*_air_weight)
+	_twist(_body_bones[4], Vector3.UP, head.y)
+	_twist(_body_bones[4], Vector3.BACK, head.z)
+	_casting.brace_torso(self)
+	for id in _face_bones:
+		_match(id, _body_bones[4])
+	for id in _chest_bones:
+		_match(id, _body_bones[2])
+
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var leg := _legs[i]
+		_match(leg[0], root_bone)
+		_solve(leg[0], leg[1], leg[2], ankle_targets[i], Vector3(side * .11, -.019, 1.0))
+		var planted := _bone_world(leg[2])
+		planted.basis = Basis(Vector3.RIGHT, ankle_rolls[i]) * _rest_world[leg[2]].basis
+		_set_global(leg[2], planted)
+		_pose_ground_arm(i, compression)
+		_pose_ground_skirt(i, _bone_world(leg[1]).origin)
+	_casting.aim_hand(self)
+	_pose_fingers(.31 + .27 * _run_weight + .17 * _air_weight)
+	_spring(dt, Vector3(.34 * _gait_weight + .34 * _run_weight + .20 * _air_weight, -.28 * swing, sin(beat*2.0)*.16*_run_weight))
+	_pose_wind()
+	if present:
+		_present_pose(dt)
+
+
+func _ground_step(i: int, phase: float, cycle: float, stance: float) -> Vector4:
+	var rest := _rest_world[_legs[i][2]].origin
+	var side := 1.0 if i == 0 else -1.0
+	var front := cycle * stance * .5
+	var foot_track := Gait.Track.LEFT_ANKLE if i == 0 else Gait.Track.RIGHT_ANKLE
+	var offset := _gait[foot_track]
+	var pitch := clampf(_gait[foot_track + 1].x, -.52, 1.08) * _gait_weight
+	var travel := front - phase * cycle
+	var lift := 0.0
+	var lateral := -side * .017
+	if phase > stance:
+		var u := (phase - stance) / (1.0 - stance)
+		# Match the stance velocity at the joins, then follow the VMD's
+		# independently timed forward reach and recovery in mid-swing.
+		var tangent := -cycle * (1.0 - stance)
+		travel = lerpf(-front, front, smoothstep(0.,1.,u)) + tangent*u*(1.-u)*(1.-2.*u)
+		var inside := smoothstep(0.,.20,u) * (1.-smoothstep(.79,1.,u))
+		travel = lerpf(travel, offset.z, inside)
+		lateral = lerpf(lateral, offset.x, inside)
+		lift = maxf(0.,offset.y) * smoothstep(0.,.10,u) * (1.-smoothstep(.95,1.,u))
+	var ankle := rest + Vector3(lateral + side*.012, 0., travel) * _gait_weight
+	var pivot := Vector3(0, -rest.y, -.061 if pitch < 0.0 else .132)
+	var roll_offset := pivot - Basis(Vector3.RIGHT, pitch) * pivot
+	ankle.z += roll_offset.z
+	ankle.y += maxf(lift * _gait_weight, roll_offset.y)
+	if _air_weight > .001:
+		var jumping := Vector3(rest.x + side * .038,
+			rest.y + lerpf(.053, .172, smoothstep(-.92, .44, _jump_raise)) + side * .018,
+			lerpf(.015, -.173, smoothstep(-.25, .88, _jump_raise)) + side * .089)
+		ankle = ankle.lerp(jumping, _air_weight)
+		pitch = lerpf(pitch, lerpf(-.19, .13, smoothstep(-.58, .35, _jump_raise)), _air_weight)
+	return Vector4(ankle.x, ankle.y, ankle.z, pitch)
+
+
+func _pose_ground_arm(i: int, landing: float) -> void:
+	var arm := _arms[i]
+	var side := 1.0 if i == 0 else -1.0
+	_match(arm[7], _body_bones[2])
+	_match(arm[0], arm[7])
+	var shoulder := _bone_world(arm[0]).origin
+	var action := _gait_weight * (1.0 - _air_weight)
+	var track := Gait.Track.LEFT_ARM if i == 0 else Gait.Track.RIGHT_ARM
+	var tuck := Basis(Vector3.BACK, -side*lerpf(.17,.10,_run_weight))
+	var upper := (tuck*_gait[track]).normalized()
+	var lower := (tuck*_gait[track + 1]).normalized()
+	var upper_length := _rest_world[arm[0]].origin.distance_to(_rest_world[arm[1]].origin)
+	var lower_length := _rest_world[arm[1]].origin.distance_to(_rest_world[arm[2]].origin)
+	var relaxed := Vector3(side*.174, shoulder.y-.373, shoulder.z+.030)
+	var wrist := relaxed.lerp(shoulder + upper*upper_length + lower*lower_length, action)
+	wrist += Vector3(side*.031,.041,.217)*_view_down
+	var reserve := Vector3(side * .267, shoulder.y - .22 + .085 * _jump_raise, shoulder.z + .123 + .064 * side)
+	wrist = wrist.lerp(reserve, _air_weight)
+	wrist.z += landing * .47
+	var pole := Vector3(side*.31,-.47,-.91).lerp(upper,action)
+	_solve(arm[0], arm[1], arm[2], wrist, pole)
+
+	# Set relaxed hand rotation from its actual rest palm axis. Keep the
+	# finger chain attached even where the Blender controller was stripped.
+	var hand := _bone_world(arm[2])
+	var forearm := _bone_world(arm[1]).origin
+	var desired := (hand.origin - forearm).normalized().lerp(Vector3(side * .125, -1.0, .18).normalized(), .35).normalized()
+	var palm_axis := (_rest_world[arm[5]].origin - _rest_world[arm[2]].origin).normalized()
+	var across := (_rest_world[arm[4]].origin - _rest_world[arm[6]].origin).normalized()
+	var hand_frame := _hand_frame(desired, Vector3.BACK)
+	hand.basis = (hand_frame * _hand_frame(palm_axis, across).inverse() * _rest_world[arm[2]].basis).orthonormalized()
+	_set_global(arm[2], hand)
+	_match(arm[3], arm[2])
+
+
+func _pose_ground_skirt(i: int, knee: Vector3) -> void:
+	var side := 1.0 if i == 0 else -1.0
+	var lift := smoothstep(.47, .65, knee.y)
+	var flare := smoothstep(.132, .34, knee.z) * (.48 + .48 * lift)
+	for section in _skirts[i].size():
+		var id: int = _skirts[i][section]
+		if id < 0:
+			continue
+		var front := pow(1.0 - section / 9.0, .68)
+		var f := sin(_flutter_phase - section * .38 + i * 1.6)
+		_twist(id, Vector3.BACK, side * (.035 + .065 * _run_weight + .070 * flare + .044 * _air_weight + .023 * f * _gait_weight))
+		_twist(id, Vector3.RIGHT, lerpf(.056 * _run_weight, -(.54 + .16 * _air_weight) * flare, front)
+			+ .034 * f * _gait_weight + .06 * _air_weight * (1.0 - front))
+
+
+func pose_summon(delta: float, phase: float, broom: Transform3D, raised: float) -> void:
+	if not _ready_to_pose:
+		return
+	var crossing := smoothstep(.37,.96,phase)
+	var rise := sin(crossing * PI)
+	_model.position = (STANDING_MODEL_OFFSET-Vector3.UP*raised).lerp(SEAT_MODEL_OFFSET,crossing)
+	_model.position += Vector3(-.045 * rise,.115 * rise,.025 * rise)
+	pose_ground(delta,0.0,0.0,false,false,0.0,false)
+	var standing := _pose.duplicate()
+	if crossing > .001:
+		_build_flight_pose(broom, rise, crossing)
+		for id: int in _pose:
+			var a: Transform3D = standing.get(id,_rest[id])
+			var b: Transform3D = _pose[id]
+			_pose[id] = a.interpolate_with(b,crossing)
+	var reach := smoothstep(.014,.16,phase)
+	_reach_summon_hand(1,broom,reach)
+	if crossing > .001:
+		_reach_summon_hand(0,broom,smoothstep(.59,.93,phase))
+	_present_pose(delta)
+
+func _reach_summon_hand(i: int, broom: Transform3D, weight: float) -> void:
+	if weight <= .001:
+		return
+	var arm := _arms[i]
+	var rest := _bone_world(arm[2])
+	var frame := _skeleton.global_basis.inverse() * global_basis * broom.basis.orthonormalized() * global_basis.inverse() * _skeleton.global_basis
+	var palm := rest.basis.slerp((frame * _grip_frames[i]).orthonormalized(),weight)
+	var contact := _skeleton.to_local(to_global(broom * (GRIP_NEAR if i == 0 else GRIP_FAR)))
+	var wrist := rest.origin.lerp(contact-palm*_grip_offsets[i],weight)
+	var side := 1.0 if i == 0 else -1.0
+	_solve(arm[0],arm[1],arm[2],wrist,Vector3(side*.71,-.55,-.34))
+	var grip := _bone_world(arm[2])
+	grip.basis = palm
+	_set_global(arm[2],grip)
+	_match(arm[3],arm[2])
+
+func pose_flight(delta: float, bank: float, lift: float, airspeed: float, boost: float = 0.0) -> void:
+	if not _ready_to_pose:
+		return
+	if not _mounted:
+		set_mounted(true)
+	_elapsed += delta
+	_casting.advance(maxf(delta, 0.0), _skeleton.global_basis)
+	var damp := 1.0 - exp(-maxf(0.0,delta) * 7.0)
+	_bank = lerpf(_bank, bank, damp)
+	_lift = lerpf(_lift, lift, damp)
+	_wind = lerpf(_wind, clampf(airspeed / 85.0, 0.0, 1.0), damp)
+	_boost = boost
+	_spring(delta,Vector3(.17+.62*_wind+.26*_boost,-.67*_bank,.16*_lift))
+	_build_flight_pose(Transform3D.IDENTITY)
+	_present_pose(delta)
+
+func _build_flight_pose(broom: Transform3D, saddle_swing: float = 0.0, seat: float = 1.0) -> void:
+	_pose.clear()
+	var flutter := sin(_elapsed * 2.2)
+	var lean := .675 + .11 * _wind + .24 * _boost - .060 * _lift + .016 * flutter * (1.0-_boost)
+	# The supplied model faces +Z, so positive local X pitch leans it forward
+	# before the wrapper turns it to match the flight controller.
+	_twist(_body_bones[5], Vector3.RIGHT, .38 + .095 * _boost)
+	_twist(_body_bones[5], Vector3.UP, .12 * saddle_swing)
+	_twist(_body_bones[0], Vector3.RIGHT, lean * .77)
+	_twist(_body_bones[1], Vector3.RIGHT, lean * .20)
+	_twist(_body_bones[2], Vector3.RIGHT, lean * .14)
+	_twist(_body_bones[2], Vector3.BACK, -.30 * _bank - .105 * saddle_swing)
+	_twist(_body_bones[3], Vector3.RIGHT, -lean * .49)
+	_twist(_body_bones[4], Vector3.RIGHT, -lean * .26 + .045 * _lift - .28 * _boost)
+	_twist(_body_bones[4], Vector3.UP, -.26 * _bank)
+	_casting.brace_torso(self)
+	for id in _face_bones:
+		_match(id, _body_bones[4])
+	for id in _chest_bones:
+		_match(id, _body_bones[2])
+	_pose_wind()
+	for i in 2:
+		_pose_arm(i,broom)
+		_pose_leg(i,saddle_swing,seat)
+		_pose_skirt(i,saddle_swing)
+	_casting.aim_hand(self)
+	_pose_fingers(lerpf(.42,1.0,seat))
+
+
+func _pose_fingers(strength: float) -> void:
+	for finger in _finger_curls:
+		var id := int(finger.x)
+		var hand := _arms[int(finger.y)][2]
+		if finger.w > .5:
+			_match(id, hand)
+		var primary := _bone_world(id).basis.y.normalized()
+		var palm_down := Vector3.DOWN
+		if not _mounted:
+			palm_down = Vector3(-1.0 if int(finger.y) == 0 else 1.0, -.24, 0.0)
+		var cross_axis := Vector3.BACK
+		if cross_axis.cross(primary).dot(palm_down) < 0.0:
+			cross_axis = -cross_axis
+		_twist(id, cross_axis, finger.z * strength)
+
+
+func _spring(delta: float, target: Vector3) -> void:
+	var frequency := 10.4
+	var displacement := _secondary - target
+	var correction := _secondary_velocity + frequency*displacement
+	var decay := exp(-frequency*maxf(delta,0.0))
+	_secondary = target + (displacement+correction*delta)*decay
+	_secondary_velocity = (_secondary_velocity-frequency*correction*delta)*decay
+	_flutter_phase = fposmod(_flutter_phase + delta * (5.1+14.1*_boost+3.3*_secondary.x),TAU*8.0)
+
+func _pose_wind() -> void:
+	var pull := _secondary.x
+	var gust := _boost * .85 + pull * .28
+	for wind in _wind_bones:
+		var flap := sin(_flutter_phase + wind.z) * (.012+.044*gust)
+		_twist(int(wind.x), Vector3.RIGHT, wind.y * pull - .034*gust + flap)
+		_twist(int(wind.x), Vector3.BACK, .12 * _secondary.y + (.012+.045*gust)*sin(_flutter_phase*.75-wind.z))
+	for i in _hat_bones.size():
+		var weight := 1.0-_boost*.84 if i == 5 else 1.0
+		var wind_ripple := sin(_flutter_phase*.875 - float(i)*.89) * (.011+.037*gust)
+		_twist(_hat_bones[i],Vector3.RIGHT,(-.026*pull+wind_ripple+_secondary.z*.044)*weight)
+		_twist(_hat_bones[i],Vector3.BACK,(.057*_secondary.y+wind_ripple*.48)*weight)
+
+
+func _present_pose(delta: float) -> void:
+	_blend_age = minf(MODE_BLEND_TIME, _blend_age + delta)
+	var weight := smoothstep(0.0, MODE_BLEND_TIME, _blend_age)
+	for id in _pose:
+		var local_pose: Transform3D = _pose[id]
+		if weight < 1.0:
+			var prev: Transform3D = _previous_pose.get(id, _rest[id])
+			local_pose = prev.interpolate_with(local_pose, weight)
+		_skeleton.set_bone_pose(id, local_pose)
+		_shown_pose[id] = local_pose
+	if weight >= 1.0:
+		_previous_pose.clear()
+
+
+func _pose_arm(i: int, broom: Transform3D) -> void:
+	var arm := _arms[i]
+	if arm[0] == -1 or arm[1] == -1 or arm[2] == -1:
+		return
+	_match(arm[7], _body_bones[2])
+	_match(arm[0], arm[7])
+	var grip := _skeleton.to_local(to_global(broom * (GRIP_NEAR if i == 0 else GRIP_FAR)))
+	var grip_basis := _grip_frames[i]
+	var sign_x := 1.0 if i == 0 else -1.0
+	var pole := Vector3(sign_x * .79,-.56,-.2)
+	if i == 0 and _boost > .001 and _hat_root >= 0:
+		var hold := smoothstep(.08,.89,_boost) * (1.0 - _casting.strength)
+		var hat := _bone_world(_hat_root) * _rest_world[_hat_root].affine_inverse()
+		var rim := hat * HAT_CONTACT
+		grip = grip.lerp(rim,hold) + Vector3(.153,.018,.021) * sin(hold*PI)
+		var knuckle := (_rest_world[arm[5]].origin - _rest_world[arm[2]].origin).normalized()
+		var span := (_rest_world[arm[4]].origin - _rest_world[arm[6]].origin).normalized()
+		var clamp_palm := _hand_frame((hat.basis*Vector3(-.79,.06,.61)).normalized(),hat.basis*Vector3.UP)
+		var hat_grip := clamp_palm * _hand_frame(knuckle,span).inverse() * _rest_world[arm[2]].basis
+		grip_basis = grip_basis.slerp(hat_grip.orthonormalized(),hold)
+		pole = pole.lerp(Vector3(.93,.25,-.47),hold)
+	var desired_wrist := grip - grip_basis * _grip_offsets[i]
+	_solve(arm[0], arm[1], arm[2], desired_wrist, pole)
+	var locked := _bone_world(arm[2])
+	locked.basis = grip_basis
+	_set_global(arm[2], locked)
+	_match(arm[3], arm[2])
+
+func _pose_leg(i: int, saddle_swing: float, seat: float) -> void:
+	var leg := _legs[i]
+	if leg[0] == -1 or leg[1] == -1 or leg[2] == -1:
+		return
+	_match(leg[0], _body_bones[5])
+	var side := -1.0 if i == 0 else 1.0
+	var sway := .009 * sin(_elapsed * 2.7 + i) * (1.0-_boost)
+	var local_ankle := Vector3(
+		side * (.175 + sway - .033 * _boost), ANKLE_HEIGHT + .022 * _wind - side * _bank * .036,
+		.235 + .040 * _wind + .014 * _lift)
+	# The right boot travels around the rear of the handle before tucking in.
+	# The arrival leg remains outside the handle during the straddle.
+	if i == 1 and saddle_swing > .001:
+		local_ankle.x += (.205 + .015*(1.0-seat)) * saddle_swing
+		local_ankle.y += .23 * saddle_swing
+		local_ankle.z += .30 * saddle_swing
+	var ankle := _skeleton.to_local(to_global(local_ankle))
+	_solve(leg[0], leg[1], leg[2], ankle, Vector3(-side * .50, -.34, .79))
+	if leg[3] >= 0:
+		var toward_toe := (_rest_world[leg[3]].origin - _rest_world[leg[2]].origin).normalized()
+		var foot_basis := Basis(Quaternion(toward_toe, Vector3(-side * .15, -.70, .70).normalized()))
+		var foot_pose := _bone_world(leg[2])
+		foot_pose.basis = (foot_basis * _rest_world[leg[2]].basis).orthonormalized()
+		_set_global(leg[2], foot_pose)
+
+func _pose_skirt(i: int, saddle_swing: float) -> void:
+	var sign_x := 1.0 if i == 0 else -1.0
+	for section in _skirts[i].size():
+		var id: int = _skirts[i][section]
+		if id < 0:
+			continue
+		var forward := 1.0 - section / 9.0
+		var gust := sin(_flutter_phase - section * .43 + i * .47)
+		var pull := _secondary.x
+		_twist(id, Vector3.BACK, sign_x * (.18 + .12 * sin(forward*PI) + .07*saddle_swing)
+			+ _secondary.y * .075 + gust*.057*_boost)
+		_twist(id, Vector3.RIGHT, lerpf(-.10-.21*pull,-.34-.10*_boost,forward)
+			+ gust * (.020+.047*_boost) + .07*_lift)
+
+func _solve(upper: int, lower: int, end: int, target: Vector3, elbow_pole: Vector3) -> void:
+	var origin := _bone_world(upper).origin
+	var to_end := target - origin
+	var distance := to_end.length()
+	if distance < .0001:
+		return
+	var upper_length := _rest_world[upper].origin.distance_to(_rest_world[lower].origin)
+	var lower_length := _rest_world[lower].origin.distance_to(_rest_world[end].origin)
+	var reach := clampf(distance, absf(upper_length - lower_length) + .001, upper_length + lower_length - .001)
+	var forward := to_end / distance
+	var pole := (elbow_pole - forward * elbow_pole.dot(forward)).normalized()
+	if pole.length_squared() < .001:
+		pole = forward.cross(Vector3.UP).normalized()
+	var upper_projection := (upper_length * upper_length - lower_length * lower_length
+		+ reach * reach) / (2.0 * reach)
+	var bend := sqrt(maxf(0.0, upper_length * upper_length - upper_projection * upper_projection))
+	var middle := origin + forward * upper_projection + pole * bend
+	_aim(upper, lower, middle)
+	_aim(lower, end, origin + forward * reach)
+
+func _aim(bone: int, child: int, point: Vector3) -> void:
+	var transform := _bone_world(bone)
+	var vector := (_bone_world(child).origin - transform.origin).normalized()
+	var desired := (point - transform.origin).normalized()
+	if vector.length_squared() > .001 and desired.length_squared() > .001:
+		transform.basis = (Basis(Quaternion(vector, desired)) * transform.basis).orthonormalized()
+		_set_global(bone, transform)
+
+func _twist(id: int, axis: Vector3, radians: float) -> void:
+	if id >= 0:
+		var value := _bone_world(id)
+		value.basis = (Basis(axis, radians) * value.basis).orthonormalized()
+		_set_global(id, value)
+
+func _match(id: int, basis_bone: int) -> void:
+	if id >= 0 and basis_bone >= 0:
+		# Rigify uses helper bones for the limb, eye and breast attachments.
+		# Carry over their parent motion when exporting only deform bones.
+		_set_global(id, _bone_world(basis_bone) * _rest_world[basis_bone].affine_inverse() * _rest_world[id])
+
+func _bone_world(id: int) -> Transform3D:
+	if id < 0:
+		return Transform3D.IDENTITY
+	var frame: Transform3D = _pose.get(id, _rest[id])
+	return _bone_world(_parents[id]) * frame
+
+func _set_global(id: int, value: Transform3D) -> void:
+	_pose[id] = _bone_world(_parents[id]).affine_inverse() * value

@@ -1,0 +1,376 @@
+extends Node3D
+## Spell clocks run in active game seconds. All casts share the same physical muzzle.
+const Trace = preload("res://scripts/combat/combat_trace.gd")
+const Target = preload("res://scripts/combat/kedama.gd")
+const Pool = preload("res://scripts/combat/combat_pool.gd")
+const Art = preload("res://scripts/combat/spell_visuals.gd")
+const RANGE := 150.0
+const RATE := 1.0 / 7.5
+const EPS := 0.000001
+var stage: Node
+var terrain := Trace.new()
+var pool := Pool.new()
+var art := Art.new()
+var targets: Array[Target] = []
+var power := 4.0
+var mode := "idle"
+var age := 0.0
+var laser_cd := 0.0
+var spark_cd := 0.0
+var held := false
+var pending_shot := false
+var shot_wait := 0.0
+var peaceful := 10.0
+var pulse := 0.0
+var presence := 0.0
+var direction := Vector3.FORWARD
+var beam_end := Vector3.ZERO
+var muzzle := Transform3D.IDENTITY
+var _damage_clock := 0.0
+var _hud_clock := 0.0
+var _previous_hud: Array = []
+var _field_live := false
+var _needs_aim := true
+var _enabled := true
+var _rng := RandomNumberGenerator.new()
+var _q_since := -1
+var fov_kick := 0.0
+var _shoulder := 0.0
+
+func _ready() -> void:
+	add_child(pool)
+	add_child(art)
+	_rng.randomize()
+
+func configure(world: Node) -> void:
+	stage = world
+	terrain.configure(world)
+	_previous_hud.clear()
+	cancel()
+	pool.clear()
+	power = 4.0
+	spark_cd = 0.0
+	laser_cd = 0.0
+	peaceful = 10.0
+	presence = 0.0
+	art.hide()
+	_enabled = true
+	if targets.is_empty():
+		for i in 10:
+			var target := Target.new()
+			target.name = "Kedama%02d" % i
+			add_child(target)
+			targets.append(target)
+	var start: Vector2 = world.geo.forest_entry
+	var trail: Vector2 = (world.geo.trail.sample_baked(42.0)-start).normalized()
+	var side := Vector2(-trail.y,trail.x)
+	for i in 5:
+		var offset: Vector2 = [Vector2(0,11),Vector2(-3.4,18),Vector2(3.6,23),Vector2(-1.6,30),Vector2(1.0,36)][i]
+		var point: Vector3 = world.geo.point(start+trail*offset.y+side*offset.x)
+		targets[i].setup(point + Vector3.UP*(1.78 + 0.18*(i%3)), i)
+	var bank: Vector2 = world.geo.lake_spawn
+	for i in 5:
+		var offset: Vector2 = [Vector2(0,-12),Vector2(-5,-19),Vector2(4,-25),Vector2(-9,-33),Vector2(2,-42)][i]
+		var point: Vector3 = world.geo.point(bank + offset)
+		point.y = maxf(point.y,0.0)+2.0+0.4*(i%3)
+		targets[5+i].setup(point,5+i)
+	_notify()
+
+func _notify() -> void:
+	if not stage.api: return
+	var remaining := maxf(0.,5.0-age) if mode=="laser" else 0.
+	var state := [floori(power*100 + 1e-7),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled]
+	if state != _previous_hud:
+		_previous_hud = state
+		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled)
+
+func _sound(event: String) -> void:
+	if stage.api:
+		stage.api.combatEvent(event,1)
+
+func cancel() -> void:
+	held = false
+	pending_shot = false
+	_q_since = -1
+	if mode == "laser":
+		laser_cd = 7.0
+	mode = "idle"
+	age = 0.0
+	shot_wait = 0.0
+	pulse = 0.0
+	fov_kick = 0.0
+	_shoulder = 0.0
+	_needs_aim = true
+	if is_instance_valid(stage):
+		stage.cam.h_offset = 0.0
+		stage.cam.v_offset = 0.0
+		stage.face.combat_strength = 0.0
+		stage.pilot.rider_visual.set_combat_pose(direction,0.0,0.0)
+		_sound("stop")
+	_set_field(false)
+
+func set_enabled(on: bool) -> void:
+	if _enabled != on:
+		_enabled = on
+		if not on:
+			cancel()
+			art.hide()
+		_notify()
+
+func command(action: String) -> void:
+	if action == "release":
+		held = false
+		return
+	if not _enabled or stage.paused or stage.suspended or stage.overview or stage.cinematic>0 or stage.pilot.is_summoning():
+		return
+	if stage.tour_running:
+		stage._set_tour(false)
+	match action:
+		"press":
+			if not held:
+				pending_shot = true
+			held = true
+		"laser":
+			if mode == "laser":
+				_end_spell()
+			elif mode == "idle" and laser_cd <= EPS:
+				_start("laser")
+		"spark":
+			if power + EPS >= 1.0 and spark_cd <= EPS and mode in ["idle","laser"]:
+				if mode == "laser":
+					_end_spell()
+				power = maxf(0.0,power-1.0)
+				spark_cd = 4.0
+				_start("charge")
+	_notify()
+
+func _start(next: String) -> void:
+	mode = next
+	age = 0.0
+	_damage_clock = 0.0
+	peaceful = 0.0
+	presence = 1.0
+	_needs_aim = true
+	_sound(next)
+
+func _end_spell() -> void:
+	if mode == "laser":
+		laser_cd = 7.0
+	mode = "idle"
+	age = 0.0
+	_set_field(false)
+	_sound("stop")
+
+func native_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and not stage.mobile:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			command("press" if event.pressed else "release")
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			command("laser")
+	if event is InputEventKey and not event.echo:
+		if event.keycode == KEY_E and event.pressed and stage.selected.is_empty():
+			command("laser")
+		if event.keycode == KEY_Q:
+			if event.pressed:
+				_q_since = Time.get_ticks_msec()
+			elif _q_since >= 0:
+				if Time.get_ticks_msec()-_q_since < 220:
+					command("spark")
+				_q_since = -1
+
+func prepare_pose() -> void:
+	var cast := _enabled and (mode != "idle" or held or pending_shot or peaceful < 0.38)
+	var forward: Vector3 = -stage.cam.global_basis.z
+	stage.pilot.rider_visual.set_combat_pose(forward,1.0 if cast else 0.0,1.0 if mode in ["charge","spark"] else 0.0)
+	stage.face.combat_strength = 0.92 if mode != "idle" else (0.38 if cast else 0.0)
+
+func _aim_point() -> Vector3:
+	var cam: Camera3D = stage.cam
+	var middle := cam.get_viewport().get_visible_rect().size * 0.5
+	var from := cam.project_ray_origin(middle)
+	var look := cam.project_ray_normal(middle).normalized()
+	var ahead := from + look * RANGE
+	var surface_hit := terrain.solid_hit(from,ahead)
+	var aim: Vector3 = surface_hit.get("position",ahead)
+	var max_range := from.distance_to(aim)
+	var best := 0.0
+	var assisted := aim
+	for target in targets:
+		if not target.active(): continue
+		var rel := target.global_position - from
+		var along := look.dot(rel)
+		if along < 0.5 or along > max_range+0.3: continue
+		var radius := clampf(0.044*along,0.52,2.6) if stage.mobile else clampf(0.029*along,0.38,1.8)
+		var off := (rel-look*along).length()
+		var weight := 1.0-smoothstep(radius*0.42,radius+0.62,off)
+		if weight <= best: continue
+		var obstruction := terrain.solid_hit(from,target.global_position)
+		if not obstruction.is_empty() and from.distance_to(obstruction.position)+0.5 < rel.length(): continue
+		best = weight
+		assisted = (from+look*along).lerp(target.global_position,weight)
+	return assisted
+
+func _frame_spell(dt: float) -> void:
+	var cam: Camera3D = stage.cam
+	var cast := mode == "charge" or mode == "spark"
+	_shoulder = lerpf(_shoulder,1.0 if cast else 0.0,1.0-exp(-dt*8.0))
+	if stage.pilot.first_person or _shoulder < 0.002 or stage.tour_running: return
+	# Orbit the usual chase view just during the spell, maintaining its point of aim.
+	var origin := cam.global_position
+	var focus := _aim_point()
+	var side := cam.global_basis.x*2.35 + Vector3.UP*0.66
+	var candidate := origin + side*_shoulder
+	var hit := terrain.solid_hit(origin,candidate)
+	if not hit.is_empty():
+		var contact: Vector3 = hit.position
+		candidate = origin + origin.direction_to(candidate)*maxf(0.,origin.distance_to(contact)-0.2)
+	cam.global_position = candidate
+	if candidate.distance_squared_to(focus)>0.1:
+		cam.look_at(focus,cam.global_basis.y)
+
+func _refresh_muzzle(dt: float) -> void:
+	var to := _aim_point()
+	var palm: Vector3 = stage.pilot.rider_visual.combat_palm()
+	var desired := palm.direction_to(to)
+	if _needs_aim or mode != "laser":
+		direction = desired
+	else:
+		direction = direction.slerp(desired,1.0-exp(-dt*24.0)).normalized()
+	_needs_aim = false
+	var up := Vector3.RIGHT if absf(direction.y)>0.99 else Vector3.UP
+	muzzle = Transform3D(Basis.looking_at(direction,up),palm+direction*0.115)
+
+func trace_shot(a: Vector3,b: Vector3) -> Dictionary:
+	var solid := terrain.solid_hit(a,b)
+	var end: Vector3 = solid.get("position",b)
+	var best := 1.0
+	var nearest: Target = null
+	for target in targets:
+		if not target.active(): continue
+		var t := Trace.ellipsoid_fraction(a,end-a,target.global_position,Vector3.ONE / 0.62)
+		if t < best:
+			best = t
+			nearest = target
+	if nearest != null:
+		return {"position":a.lerp(end,best),"water":false,"target":nearest}
+	return solid
+
+func _hit(impact: Dictionary, damage: int) -> void:
+	var target := impact.get("target") as Target
+	if target == null or not target.active(): return
+	power = minf(4.0,power + 0.014 * minf(damage,8.0)/7.0)
+	peaceful = 0.0
+	_sound("hit")
+	if target.hit(damage):
+		pool.drops(target.global_position,_rng.randi_range(3,5))
+		pool.burst(target.global_position,false,true)
+
+func _pickup() -> void:
+	power = minf(4.0,power+0.12)
+	_sound("pickup")
+
+func _shoot() -> void:
+	pulse = 1.0
+	peaceful = 0.0
+	presence = 1.0
+	pool.fire(muzzle.origin,direction,0)
+	if power >= 2.0:
+		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,0.055),1)
+		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,-0.055),2)
+	_sound("shoot")
+
+func _beam_tick(dt: float) -> void:
+	var hit := terrain.solid_hit(muzzle.origin,muzzle.origin+direction*RANGE)
+	beam_end = hit.get("position",muzzle.origin+direction*RANGE)
+	var spark := mode == "spark"
+	_damage_clock -= dt
+	while _damage_clock <= -EPS:
+		_damage_clock += 0.10
+		var inv := Vector3.ONE/(2.55 if spark else 0.78)
+		for target in targets:
+			if target.active() and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,target.global_position,inv)<=1.0:
+				_hit({"target":target},12 if spark else 4)
+				pool.burst(target.global_position,false)
+		if not hit.is_empty():
+			pool.burst(beam_end,hit.water,spark)
+			if hit.water: _sound("water")
+	if spark:
+		_set_field(true)
+		if stage.pilot.mounted:
+			var pos: Vector3 = stage.pilot.global_position
+			var recoil := -direction * (1.35 + 0.32*sin(age*12.0)) * dt
+			var dest := pos + recoil
+			dest.y = maxf(dest.y, terrain.surface(dest) + stage.MODEL_CLEARANCE)
+			var xz := Vector2(dest.x,dest.z)
+			if Rect2(stage.geo.MIN_BOUND,stage.geo.MAX_BOUND-stage.geo.MIN_BOUND).has_point(xz) and not stage._solid_scenery(dest):
+				stage.pilot.global_position = dest
+				stage.cam.global_position += dest-pos
+
+func _set_field(active: bool) -> void:
+	if active:
+		RenderingServer.global_shader_parameter_set("genso_spell_start",muzzle.origin)
+		RenderingServer.global_shader_parameter_set("genso_spell_end",beam_end)
+		RenderingServer.global_shader_parameter_set("genso_spell_power",1.0)
+	elif _field_live:
+		RenderingServer.global_shader_parameter_set("genso_spell_power",0.0)
+	_field_live = active
+
+func advance(dt: float) -> void:
+	for target in targets:
+		target.advance(dt)
+	if not _enabled: return
+	pulse = move_toward(pulse,0.0,dt*7.5)
+	# Clear previous camera shake before deriving the next frame's centre ray.
+	stage.cam.h_offset = 0.0
+	stage.cam.v_offset = 0.0
+	_frame_spell(dt)
+	var drawing := mode != "idle" or pending_shot or held
+	if drawing:
+		_refresh_muzzle(dt)
+		beam_end = muzzle.origin + direction * RANGE
+	elif presence > 0.002:
+		muzzle.origin = stage.pilot.rider_visual.combat_palm() + direction * 0.115
+		beam_end = muzzle.origin + direction * RANGE
+	var remaining := dt
+	while remaining > EPS:
+		var duration := 5.0 if mode == "laser" else (0.8 if mode == "charge" else 3.2)
+		var segment := remaining if mode=="idle" else minf(remaining,maxf(0.,duration-age))
+		spark_cd = maxf(0.,spark_cd-segment)
+		laser_cd = maxf(0.,laser_cd-segment)
+		if mode == "idle":
+			if held or pending_shot:
+				var next_shot := shot_wait
+				while next_shot < segment + EPS:
+					_shoot()
+					next_shot += RATE
+					pending_shot = false
+					if not held: break
+				shot_wait = maxf(0.0, next_shot-segment)
+			else:
+				shot_wait = maxf(0.0,shot_wait-segment)
+			var prior := peaceful
+			peaceful += segment
+			power = minf(4.,power+0.08*(maxf(0.,peaceful-5.)-maxf(0.,prior-5.)))
+		else:
+			peaceful = 0.0
+			if mode != "charge": _beam_tick(segment)
+			age += segment
+		remaining -= segment
+		if mode != "idle" and age >= duration-EPS:
+			if mode == "charge":
+				_start("spark")
+			else:
+				_end_spell()
+	presence = move_toward(presence,1.0 if peaceful <= 5.0 else 0.0,dt*3.6)
+	if presence>0.002 or art.visible or mode!="idle":
+		art.update_visuals(muzzle,beam_end,mode,age,presence,pulse,dt)
+	fov_kick = 8.0 if mode=="spark" else 0.0
+	if mode=="spark":
+		var envelope := smoothstep(0.0,0.12,age)*(1.-smoothstep(2.94,3.2,age))
+		stage.cam.h_offset = 0.044*sin(age*44.0)*envelope
+		stage.cam.v_offset = 0.029*sin(age*37.0+0.7)*envelope
+	pool.advance(dt,stage.pilot.global_position+Vector3.UP*0.78,trace_shot,_hit,_pickup,terrain.surface)
+	_hud_clock -= dt
+	if _hud_clock<=0.0:
+		_hud_clock = 0.08
+		_notify()

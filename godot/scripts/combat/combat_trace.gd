@@ -1,0 +1,125 @@
+extends RefCounted
+## Shared visual collision index. World props are rendered as instanced meshes without physics bodies.
+const CELL := 16.0
+var world: Node
+var cells: Dictionary = {}
+var centers := PackedVector3Array()
+var inverse_radii := PackedVector3Array()
+var visits := PackedInt32Array()
+var serial := 0
+var built_land: Node3D
+
+func configure(scene: Node) -> void:
+	world = scene
+	if is_instance_valid(built_land) and built_land == world.land:
+		return
+	built_land = world.land
+	cells.clear()
+	centers.clear()
+	inverse_radii.clear()
+	var placements: Dictionary = world.nature._placements
+	for key: String in placements:
+		var tree := key.begins_with("tree_")
+		if not tree and not key.begins_with("rock_"):
+			continue
+		var mesh: Mesh = world.nature._library[key]
+		var bounds := mesh.get_aabb()
+		for transform: Transform3D in placements[key]:
+			var bbox := transform * bounds
+			if tree:
+				var height := bbox.size.y
+				var stem := maxf(0.16, height * 0.047)
+				_add_shape(transform.origin + Vector3.UP * height * 0.35, Vector3(stem, height * 0.42, stem))
+				_add_shape(bbox.get_center() + Vector3.UP * height * 0.17,
+					Vector3(bbox.size.x * 0.43, height * 0.32, bbox.size.z * 0.43))
+			else:
+				_add_shape(bbox.get_center(), bbox.size * 0.49)
+	visits.resize(centers.size())
+	visits.fill(0)
+
+func _add_shape(center: Vector3, radii: Vector3) -> void:
+	radii = radii.max(Vector3.ONE * 0.025)
+	var id := centers.size()
+	centers.append(center)
+	inverse_radii.append(Vector3.ONE / radii)
+	var lo := _cell(center - radii)
+	var hi := _cell(center + radii)
+	for x in range(lo.x, hi.x + 1):
+		for z in range(lo.y, hi.y + 1):
+			var key := Vector2i(x, z)
+			if not cells.has(key):
+				cells[key] = []
+			cells[key].append(id)
+
+func _cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+
+static func ellipsoid_fraction(a: Vector3, delta: Vector3, center: Vector3, inv: Vector3) -> float:
+	var offset := (a - center) * inv
+	var c := offset.length_squared() - 1.0
+	if c <= 0.0:
+		return 0.0
+	var travel := delta * inv
+	var b := offset.dot(travel)
+	var aa := travel.length_squared()
+	var discriminant := b*b - aa*c
+	if aa < 0.00000001 or b >= 0.0 or discriminant < 0.0:
+		return INF
+	return (-b - sqrt(discriminant)) / aa
+
+func _prop_fraction(a: Vector3, b: Vector3) -> float:
+	serial += 1
+	var cell := _cell(a)
+	var last := _cell(b)
+	var delta := b - a
+	var step := Vector2i(signi(last.x-cell.x), signi(last.y-cell.y))
+	var step_t := Vector2(CELL / maxf(0.00001,absf(delta.x)), CELL / maxf(0.00001,absf(delta.z)))
+	var tx := (((cell.x + (1 if step.x > 0 else 0)) * CELL - a.x) / delta.x) if step.x != 0 else INF
+	var tz := (((cell.y + (1 if step.y > 0 else 0)) * CELL - a.z) / delta.z) if step.y != 0 else INF
+	var best := INF
+	while true:
+		if cells.has(cell):
+			for id: int in cells[cell]:
+				if visits[id] == serial:
+					continue
+				visits[id] = serial
+				best = minf(best, ellipsoid_fraction(a, delta, centers[id], inverse_radii[id]))
+		if cell == last or best < minf(tx, tz):
+			break
+		if cell.y == last.y or (cell.x != last.x and tx <= tz):
+			cell.x += step.x
+			tx += step_t.x
+		else:
+			cell.y += step.y
+			tz += step_t.y
+	return best
+
+func surface(p: Vector3) -> float:
+	return world._camera_floor(p)
+
+func solid_hit(a: Vector3, b: Vector3) -> Dictionary:
+	var delta := b-a
+	var prop := _prop_fraction(a,b)
+	var limit := minf(1.0,prop)
+	var length_m := delta.length() * limit
+	# Small sweeps use their endpoints. Long beams bracket contacts then refine to centimetres.
+	var steps := maxi(1, ceili(length_m / 3.0))
+	var previous := 0.0
+	for i in range(1, steps+1):
+		var t := i * limit / steps
+		var point := a + delta*t
+		if point.y <= surface(point) or world._solid_scenery(point):
+			for j in 8:
+				var mid := (previous + t) * 0.5
+				var probe := a + delta*mid
+				if probe.y <= surface(probe) or world._solid_scenery(probe):
+					t = mid
+				else:
+					previous = mid
+			point = a + delta*t
+			var water: bool = point.y < 0.12 and world.geo.height(Vector2(point.x,point.z)) < -0.015
+			return {"position":point, "water":water, "target":null}
+		previous = t
+	if prop <= 1.0:
+		return {"position":a + delta * prop, "water":false, "target":null}
+	return {}
