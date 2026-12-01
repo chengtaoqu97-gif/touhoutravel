@@ -1,10 +1,9 @@
 # Android 导出
 
-Android 版将网页游戏和 Godot WebGL 资源打包至 APK。应用使用全屏 WebView，资源从 APK 内部读取，存档保存在应用本地。没有声明互联网权限。
+v0.12.2 提供 Godot 原生 Android 安装包。原生版包含独立触屏界面，游戏可离线运行，存档保存在应用本地。早期网页封装版的 WebView 存档需要另行迁移。
 
-1. 安装 Godot 4.6.3、同版本单线程 Web 导出模板、JDK 17 或更新版本、Android SDK Platform 35 与 Build Tools 35.0.0。
-2. 在仓库根目录运行 `python3 build_web.py`。本地补充的第三方素材会随网页与 APK 导出，公开发布前应保留其适用许可。
-3. 设置 `ANDROID_SDK_ROOT`、`TOUHOU_SIGNING_KEY`（PKCS12 或 JKS 密钥库路径）以及 `TOUHOU_SIGNING_PASSWORD_FILE`（密钥库密码文件路径）。默认别名为 `touhoutravel`，可用 `TOUHOU_SIGNING_ALIAS` 指定。
-4. 运行 `android/build_apk.sh TouhouTravel-v0.12.1.apk`。构建包含 APK 签名与对齐校验。更新同一应用时沿用原签名密钥并增加 `AndroidManifest.xml` 的版本号。
+1. 安装 Godot 4.6.3、同版本 Android 导出模板、JDK 17 或更新版本，以及 Android SDK Build Tools 35.0.0 或更新版本。将 Java 与 SDK 路径填入 Godot 编辑器设置。
+2. 若要打包魔理莎，将获得许可的模型移入 `godot/rider/local_assets/`。GLB 内嵌贴图推荐使用 ASCII 文件名，确保 APK 归档条目能够通过签名和安装校验。运行飞行回归测试确认模型。
+3. 从仓库根目录运行 `godot --headless --path godot --export-release 'Android Native' /绝对路径/TouhouTravel-unsigned.apk`，用 `zipalign -P 16 -f 4` 对齐，再通过 `apksigner` 签名和验证。发布更新时沿用签名密钥并增加导出预设的版本号。
 
-APK 最低要求 Android 8.0（API 26）以及支持 WebGL 2 的 Android System WebView。设备的系统版本与 WebView 更新状况分别影响兼容性。
+`build_apk.sh` 仍可生成 v0.12.1 的 WebView 封装版，供需要该版本的开发者使用。

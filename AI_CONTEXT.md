@@ -51,6 +51,11 @@ docs/                      美术模块及参数
 
 GitHub Pages 从 `gh-pages` 的根目录发布。每次先使用 `python3 build_web.py` 生成 `dist/`，再将其中的内容同步到发布分支。Android 打包说明见 [android/README.md](android/README.md)，发布包使用相同的 WebGL 资源，安装包、网页压缩包和 SHA-256 文件由发布分支的 `downloads/` 目录提供。
 
+## v0.12.2 原生 Android
+
+- `godot/scripts/mobile/android_hud.gd` 为 Android 提供移动、视角、扫帚、普攻、激光、极限火花、收集、制作和背包等触屏操作，沿用世界场景的命令和战斗状态接口。
+- `Android Native` 预设支持 ARM64 和 x86-64，采用原版本签名覆盖升级。原生存档与旧 WebView 存档分开。
+
 ## v0.12.1 发布修复
 
 - GitHub Pages 和 APK 打包时接入带贴图的魔理莎与扫帚。先将获准分发的模型及 UV 贴图放入 `godot/rider/local_assets/`，再导出并运行 `tests/flight_smoke.gd` 验证实际角色骨架和表情。

@@ -27,7 +27,7 @@ const CAMP_OFFSETS := [Vector2(-6.9,6.8),Vector2(5.9,4.7)]
 const LAKE_RADII = Vector2(700,820)
 
 
-var api: JavaScriptObject
+var api: Object
 var callback: JavaScriptObject
 var region := "forest"
 var low := false
@@ -111,7 +111,13 @@ func _ready() -> void:
 	drops_rng.randomize()
 	if OS.has_feature("web"):
 		api = JavaScriptBridge.get_interface("Genso")
-	if api:
+	if OS.has_feature("android"):
+		var hud := preload("res://scripts/mobile/android_hud.gd").new()
+		hud.world = self
+		add_child(hud)
+		api = hud
+		_configure(JSON.parse_string(api.options()))
+	elif api:
 		callback = JavaScriptBridge.create_callback(_command)
 		api.bind(callback)
 		_configure(JSON.parse_string(api.options()))

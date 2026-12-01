@@ -11,7 +11,9 @@ window/stretch/mode="disabled"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
+textures/vram_compression/import_etc2_astc=true
 
+limits/opengl/max_lights_per_object.android=3
 lights_and_shadows/directional_shadow/size=2048
 environment/defaults/default_clear_color=Color(0.47,0.72,0.80,1)
 [audio]
