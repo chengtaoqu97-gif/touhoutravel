@@ -1,0 +1,95 @@
+'use strict';
+const FlightInput = (() => {
+  // Keep scene pixel density independent of the canvas's CSS footprint.
+  function dimensions(width, height, shortEdge) {
+    const scale = Math.max(shortEdge / Math.min(width, height),
+      (shortEdge * 16 / 9) / Math.max(width, height));
+    return [Math.round(width * scale), Math.round(height * scale)];
+  }
+
+  function bind({ movePad, lookPad, stick, liftButtons, active, send }) {
+    const knob = stick.firstElementChild;
+    const radius = 44, deadZone = .055;
+    let mover = null, viewer = null, anchorX = 0, anchorY = 0;
+    let lastX = 0, lastY = 0, radiansPerPx = 0;
+    let x = 0, y = 0, dx = 0, dy = 0, scheduled = 0;
+    const lifts = new Map();
+
+    function flush() {
+      scheduled = 0;
+      let rise = 0;
+      for (const sign of lifts.values()) rise += sign;
+      send(x, y, Math.sign(rise), dx, dy);
+      dx = dy = 0;
+      knob.style.transform = 'translate3d(' + (x*27) + 'px,' + (y*27) + 'px,0)';
+    }
+    function queue() {
+      if (!scheduled) scheduled = requestAnimationFrame(flush);
+    }
+    function on(target, start, move, end) {
+      target.addEventListener('pointerdown', event => {
+        if (!active() || !start(event)) return;
+        event.preventDefault();
+        target.setPointerCapture(event.pointerId);
+      });
+      target.addEventListener('pointermove', move);
+      for (const name of ['pointerup','pointercancel','lostpointercapture'])
+        target.addEventListener(name, end);
+    }
+    function home() {
+      stick.style.left = stick.style.top = stick.style.bottom = '';
+      stick.classList.remove('held');
+    }
+    on(movePad, event => {
+      if (mover !== null) return false;
+      mover = event.pointerId;
+      const rect = movePad.getBoundingClientRect();
+      anchorX = event.clientX; anchorY = event.clientY;
+      stick.style.left = (anchorX - rect.left - radius) + 'px';
+      stick.style.top = (anchorY - rect.top - radius) + 'px';
+      stick.style.bottom = 'auto';
+      stick.classList.add('held');
+      return true;
+    }, event => {
+      if (event.pointerId !== mover) return;
+      const px = (event.clientX-anchorX)/radius, py = (event.clientY-anchorY)/radius;
+      const distance = Math.hypot(px,py);
+      const amount = Math.max(0,(Math.min(1,distance)-deadZone)/(1-deadZone));
+      x = distance ? px/distance*amount : 0;
+      y = distance ? py/distance*amount : 0;
+      queue();
+    }, event => {
+      if (event.pointerId !== mover) return;
+      mover = null; x = y = 0; home(); queue();
+    });
+    on(lookPad, event => {
+      if (viewer !== null) return false;
+      viewer = event.pointerId;
+      lastX = event.clientX; lastY = event.clientY;
+      const rect = lookPad.parentElement.getBoundingClientRect();
+      radiansPerPx = 2.75/Math.max(1,Math.min(rect.width,rect.height));
+      return true;
+    }, event => {
+      if (event.pointerId !== viewer) return;
+      dx += (event.clientX-lastX)*radiansPerPx;
+      dy += (event.clientY-lastY)*radiansPerPx;
+      lastX = event.clientX; lastY = event.clientY;
+      queue();
+    }, event => {
+      if (event.pointerId !== viewer) return;
+      viewer = null;
+    });
+    for (const button of liftButtons) on(button, event => {
+      lifts.set(event.pointerId, Number(button.dataset.rise)); queue(); return true;
+    }, () => {}, event => {
+      if (lifts.delete(event.pointerId)) queue();
+    });
+    return function reset() {
+      if (scheduled) cancelAnimationFrame(scheduled);
+      scheduled = 0; mover = viewer = null; lifts.clear();
+      x = y = dx = dy = 0; home(); flush();
+    };
+  }
+  return { dimensions, bind };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports=FlightInput;

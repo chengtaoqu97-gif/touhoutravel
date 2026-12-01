@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#122421"><meta name="description" content="自由游览盛夏的幻想乡。在魔法森林采集，于雾之湖观蛙，在博丽神社摇铃参拜。"><title>幻想乡巡游 · Gensokyo Explorer</title><link rel="icon" href="assets/crest.svg"><link rel="preload" as="image" href="assets/forest-full.webp"><link rel="stylesheet" href="style-v6.css"><link rel="stylesheet" href="atlas-map.css"><link rel="stylesheet" href="combat-v12.css"></head>
+<body>
+<svg id="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
+<main id="shell">
+<div class="backdrop" id="backdrop"></div><div class="shade"></div><div class="motes" aria-hidden="true"></div>
+<header class="topbar"><a class="brand" href="#home" aria-label="幻想乡巡游首页"><img src="assets/crest.svg" alt=""><span><b>幻想乡巡游</b><small>GENSOKYO EXPLORER</small></span></a>
+<nav aria-label="主导航"><button class="nav-item active" id="navScenes"><i data-icon="compass"></i><span>场景探索</span></button><button class="nav-item" id="mapHome" aria-label="游览地图"></button><button class="nav-item" id="navGuide"><i data-icon="book"></i><span>采集图鉴</span></button></nav>
+<div class="utilities"><button class="round-btn" id="sound" aria-label="关闭游戏声音" title="环境音"><i data-icon="muted"></i></button><button class="round-btn" id="settings" aria-label="探索设置" title="探索设置"><i data-icon="settings"></i></button><span class="bar-sep"></span><button class="round-btn" id="fullscreen" aria-label="进入全屏" title="全屏"><i data-icon="expand"></i></button></div></header>
+<div id="atlas">
+<div class="scene-status"><i data-icon="sun"></i><span>白昼</span><em></em><span>盛夏</span></div>
+<section class="intro" aria-labelledby="sceneTitle"><div class="intro-inner" id="introInner"><div class="eyebrow"><span class="rule"></span> SCENE <span id="sceneNumber">01</span><span class="slash">/</span><span class="dim">03</span></div>
+<div class="title-row"><h1 id="sceneTitle">魔法森林</h1><span class="seal" aria-hidden="true">幻想<br>鄉景</span></div>
+<p class="english-title" id="englishTitle" lang="en">Forest of Magic</p>
+<p class="desc" id="sceneDesc">收好背包，从魔法森林启程。采蘑菇、炼药，再骑上扫帚飞去神社。</p>
+<div class="hero-actions"><button class="primary" id="enter"><i data-icon="play"></i>开始游历</button><button class="secondary" id="notes"><i data-icon="scroll"></i>场景手记</button></div></div><button id="routePreview" class="route-preview" aria-label="打开三地游览路线图"><svg aria-hidden="true"></svg><span class="route-label"><span><i data-icon="compass"></i>全境地形</span><small>12 × 10 km</small></span></button></section>
+<section class="scene-shelf" aria-label="出发地点"><div class="shelf-head"><div class="shelf-label"><i data-icon="layers"></i><h2>出发地点</h2><small>STARTING POINT</small></div><span class="keyboard-hint"><kbd>←</kbd><kbd>→</kbd> 切换起点</span></div>
+<div class="cards" id="cards"></div></section>
+<footer><span><b class="live-dot"></b>探索端已就绪</span><span>东方 Project 同人作品 <em></em> DEMO v0.7</span></footer></div>
+<div id="game" hidden><canvas id="canvas" tabindex="0" aria-label="Godot 三维自由探索场景"></canvas><div id="worldHUD"><div class="hud-town"><button class="world-back" id="leaveGame"><i data-icon="back"></i> 返回</button><span id="gameLocation"></span></div><div class="hud-tools"><button class="chip" id="gameMap" aria-label="游览地图"></button><button class="chip" id="gameSettings" aria-label="探索设置"><i data-icon="settings"></i></button><button class="chip" id="gameHelp" aria-label="操作说明"><i data-icon="help"></i></button><button class="chip" id="dayLabel" aria-label="光影预览" title="预览凌晨、大白天、黄昏与午夜"><i data-icon="sun"></i><span>大白天</span></button></div></div>
+<div class="flight-readouts"><span><small>海拔</small><b id="flightHeight">0 m</b></span><span><small>航速</small><b id="flightSpeedValue">0 km/h</b></span></div>
+<span class="flight-effect" id="flightEffect" hidden></span>
+<button class="chip flight-tracker" id="flightTracker" hidden><i data-icon="bearing"></i><span></span></button>
+<div class="flight-shortcuts"><button class="chip" id="cameraControl" aria-label="切换第一人称和第三人称"><i data-icon="camera"></i><span>第三人称</span></button><button class="chip" id="distanceControl" aria-label="调整第三人称距离" aria-expanded="false" aria-controls="distancePanel" title="视角远近"><i data-icon="expand"></i></button><button class="chip" id="questPanel" aria-label="飞行手记"><i data-icon="scroll"></i><span>手记</span></button><button class="chip" id="packQuick" aria-label="打开背包"><i data-icon="bag"></i><span id="packCount">0/24</span></button></div>
+<div id="distancePanel" hidden><label for="chaseDistance">镜头距离 <output id="chaseReadout">4.35 m</output></label><input id="chaseDistance" type="range" min="1.85" max="8" step=".05" value="4.35"></div>
+<button id="tourControl" class="chip tour-control"></button><button id="mountControl" class="chip" aria-pressed="false" aria-label="骑上扫帚"><i data-icon="compass"></i><span>骑上扫帚</span></button><button id="flightSpeed" class="chip" aria-label="切换飞行速度" hidden>悬停</button><div id="aim" aria-hidden="true"></div><div id="worldBottom"><span id="controlHint"></span><button id="interact" hidden></button></div>
+<div id="touchDrive" hidden><div id="movePad" aria-label="移动摇杆区域"><div id="stick"><span></span></div></div><div id="lookPad" aria-label="观察方向区域"></div><div class="vertical" id="flyTouch" hidden><button id="boostTouch" aria-label="切换全力加速" aria-pressed="false">疾</button><button data-rise="1" aria-label="上升">＋</button><button data-rise="-1" aria-label="下降">－</button></div><div class="vertical" id="walkTouch"><button id="jumpTouch" aria-label="跳跃">跳</button><button id="runTouch" aria-label="切换跑步" aria-pressed="false">跑</button></div></div>
+<div id="loading" hidden><div class="loading-box"><img src="assets/crest.svg" alt=""><h2>正在进入幻想乡</h2><p id="loadText">准备连续地图资源…</p><progress id="progress" max="100" value="0"></progress><button id="cancelLoad" class="text-btn">返回起点选择</button></div></div></div>
+</main>
+<dialog id="modal"><div class="modal-shell"><button class="close-modal round-btn" aria-label="关闭"><i data-icon="x"></i></button><div id="modalContent"></div></div></dialog>
+<div role="status" aria-live="polite" id="toast"></div>
+<script src="flight-controls.js" defer></script><script src="combat-v12.js" defer></script><script src="app-v12.js" defer></script><script src="trail-map-v5.js" defer></script><script src="flight-panel-v8.js" defer></script></body></html>
