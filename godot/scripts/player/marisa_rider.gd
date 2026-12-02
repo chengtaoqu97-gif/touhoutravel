@@ -357,6 +357,7 @@ func _pose_ground_arm(i: int, landing: float) -> void:
 	var lower_length := _rest_world[arm[1]].origin.distance_to(_rest_world[arm[2]].origin)
 	var relaxed := Vector3(side*.174, shoulder.y-.373, shoulder.z+.030)
 	var wrist := relaxed.lerp(shoulder + upper*upper_length + lower*lower_length, action)
+	wrist.x += side * .015 * action * (1.0 - _run_weight)
 	wrist += Vector3(side*.031,.041,.217)*_view_down
 	var reserve := Vector3(side * .267, shoulder.y - .22 + .085 * _jump_raise, shoulder.z + .123 + .064 * side)
 	wrist = wrist.lerp(reserve, _air_weight)

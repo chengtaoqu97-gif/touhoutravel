@@ -21,12 +21,16 @@ with tempfile.TemporaryDirectory() as tmp:
     loader = loader.replace(original, "return window.gensoAsset(file).then(function (response) {")
     (world / "game.js").write_text(loader)
     for name in ("game.pck", "game.audio.worklet.js", "game.audio.position.worklet.js"):
-        shutil.copyfile(target / name, world / ("summer-v12.1.pck" if name == "game.pck" else name))
+        shutil.copyfile(target / name, world / ("summer-v12.4.pck" if name == "game.pck" else name))
     wasm = (target / "game.wasm").read_bytes()
     (world / "game.wasm.bin").write_bytes(gzip.compress(wasm, compresslevel=9, mtime=0))
-    sizes = {"world/game.wasm": len(wasm), "world/summer-v12.1.pck": (world / "summer-v12.1.pck").stat().st_size}
-    (world / "sizes-v12.1.json").write_text(json.dumps(sizes))
+    sizes = {"world/game.wasm": len(wasm), "world/summer-v12.4.pck": (world / "summer-v12.4.pck").stat().st_size}
+    (world / "sizes-v12.4.json").write_text(json.dumps(sizes))
 dist = root / "dist"
 shutil.copyfile(project / "geography-v3.json", dist / "assets" / "geography-v3.json")
-assets = sorted(p.relative_to(dist).as_posix() for p in dist.rglob("*") if p.is_file() and p.name not in ("resources-v12.1.json", "sw.js"))
-(dist / "assets" / "resources-v12.1.json").write_text(json.dumps(assets + ["assets/resources-v12.1.json"], ensure_ascii=False))
+current_world = {"game.js", "game.audio.worklet.js", "game.audio.position.worklet.js", "game.wasm.bin",
+                 "summer-v12.4.pck", "sizes-v12.4.json"}
+assets = sorted(p.relative_to(dist).as_posix() for p in dist.rglob("*")
+                if p.is_file() and p.name != "sw.js" and not p.name.startswith("resources-v")
+                and (p.parent != world or p.name in current_world))
+(dist / "assets" / "resources-v12.4.json").write_text(json.dumps(assets + ["assets/resources-v12.4.json"], ensure_ascii=False))

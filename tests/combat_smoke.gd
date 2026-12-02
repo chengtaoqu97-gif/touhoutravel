@@ -2,6 +2,7 @@ extends SceneTree
 var errors := 0
 var w: Node
 var c: Node
+var android_effects := "--android-effects" in OS.get_cmdline_user_args()
 func _initialize() -> void: call_deferred("run")
 func check(condition: bool, message: String) -> void:
 	print("PASS " if condition else "FAIL ", message)
@@ -13,6 +14,7 @@ func tick(time: float, step: float = 1.0/60.0) -> void:
 		time -= dt
 func run() -> void:
 	w = load("res://world.tscn").instantiate()
+	w.combat.art._android_profile = android_effects
 	w.audio_enabled = false
 	root.add_child(w)
 	w.set_process(false)
@@ -69,7 +71,10 @@ func run() -> void:
 		check(c.mode=="spark" and c.age<.0001,"Spark begins at 0.800 s")
 		tick(1.6,.04)
 		if i==0:
-			check(c.fov_kick==8.0 and w.cam.fov>76.5 and c._field_live and c.art._column.visible,"beam, field, camera kick and real rider pose active")
+			var beam_visible: bool = c.art._android_column.is_visible_in_tree() if android_effects else c.art._column.is_visible_in_tree()
+			check(c.fov_kick==8.0 and w.cam.fov>76.5 and c._field_live and beam_visible,"beam, field, camera kick and real rider pose active")
+			if android_effects:
+				check(not c.art._column.visible and c.art._light == null and c.art._waves == null,"Android Spark uses one column without a dynamic light or separate rings")
 			check(c.muzzle.origin.distance_to(w.pilot.rider_visual.combat_palm()) < .24,"beam anchored to moving hand")
 		tick(1.6,.04)
 		check(c.mode=="idle" and c.spark_cd<.00001 and not c._field_live,"3.2 s burst ends cleanly and four-second cast interval completes")

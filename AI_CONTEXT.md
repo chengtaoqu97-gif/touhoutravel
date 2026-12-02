@@ -51,6 +51,11 @@ docs/                      美术模块及参数
 
 GitHub Pages 从 `gh-pages` 的根目录发布。每次先使用 `python3 build_web.py` 生成 `dist/`，再将其中的内容同步到发布分支。Android 打包说明见 [android/README.md](android/README.md)，发布包使用相同的 WebGL 资源，安装包、网页压缩包和 SHA-256 文件由发布分支的 `downloads/` 目录提供。
 
+## v0.12.4 Android 符卡和步态
+
+- Android 的极限火花使用单层光柱，将彩色边缘和推进波纹合并到同一着色器，沿用蓄力、P 点、伤害、反冲和场景反馈。用 `tests/combat_smoke.gd -- --android-effects` 检查该特效路径。
+- 魔理莎走路时的双腕 IK 目标各向外偏移 1.5 cm，偏移随起步、跑步和离地渐变。现有配布骨架的走跑切换测试在前后两个版本均有同一处约 18 cm 的单帧最大骨骼位移。
+
 ## v0.12.3 Android 启动改进
 
 - `godot/android_boot.tscn` 先绘制独立加载页，随后在线程中读取场景。安卓启动过程中按场景部件显示进度，组装完地图才开放触控。

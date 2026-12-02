@@ -231,7 +231,8 @@ func _frame_spell(dt: float) -> void:
 func _refresh_muzzle(dt: float) -> void:
 	var to := _aim_point()
 	var palm: Vector3 = stage.pilot.rider_visual.combat_palm()
-	var desired := palm.direction_to(to)
+	var delta := to - palm
+	var desired: Vector3 = delta.normalized() if delta.length_squared() > 0.000001 else -stage.cam.global_basis.z
 	if _needs_aim or mode != "laser":
 		direction = desired
 	else:
