@@ -13,8 +13,8 @@ uniform sampler2D cloud_noise : filter_linear_mipmap, repeat_enable;
 const float GENSO_SUN_RADIUS = .0145;
 const float GENSO_MOON_RADIUS = .0192;
 
-float sky_disc(float facing, float radius) {
-	float cutoff = radius * radius * .5;
+float sky_disc(float facing, float angular_extent) {
+	float cutoff = angular_extent * angular_extent * .5;
 	return smoothstep(1.0 - cutoff * 1.18, 1.0 - cutoff * .76, facing);
 }
 

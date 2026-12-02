@@ -51,6 +51,11 @@ docs/                      美术模块及参数
 
 GitHub Pages 从 `gh-pages` 的根目录发布。每次先使用 `python3 build_web.py` 生成 `dist/`，再将其中的内容同步到发布分支。Android 打包说明见 [android/README.md](android/README.md)，发布包使用相同的 WebGL 资源，安装包、网页压缩包和 SHA-256 文件由发布分支的 `downloads/` 目录提供。
 
+## v0.12.3 Android 启动改进
+
+- `godot/android_boot.tscn` 先绘制独立加载页，随后在线程中读取场景。安卓启动过程中按场景部件显示进度，组装完地图才开放触控。
+- Android 优先使用 Mobile 渲染、默认降低 3D 缩放。修复天空函数形参与湖面 Shader 的同名变量冲突，保持 Web 渲染管线。发布包包含中文 HUD 字体和贴图模型。
+
 ## v0.12.2 原生 Android
 
 - `godot/scripts/mobile/android_hud.gd` 为 Android 提供移动、视角、扫帚、普攻、激光、极限火花、收集、制作和背包等触屏操作，沿用世界场景的命令和战斗状态接口。

@@ -38,11 +38,14 @@ var current_speed := 0
 
 func _ready() -> void:
 	layer = 10
-	if OS.has_feature("android"): Input.emulate_mouse_from_touch = false
+	Input.emulate_mouse_from_touch = false
 	root = Control.new()
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = Theme.new()
+	root.theme.default_font = preload("res://scripts/mobile/NativeHud.otf")
+	root.hide()
 	var header := VBoxContainer.new()
 	header.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_pin(header,Vector2.ZERO,Vector2(16,14))
@@ -157,7 +160,7 @@ func _set_rise(value: float) -> void:
 	_send_axes()
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventScreenTouch: return
+	if not is_instance_valid(root) or not root.visible or not event is InputEventScreenTouch: return
 	if event.pressed:
 		for index in range(buttons.size()-1,-1,-1):
 			var button := buttons[index]
@@ -182,7 +185,7 @@ func _input(event: InputEvent) -> void:
 		if event.index == look_finger: look_finger = -1
 
 func _unhandled_input(event: InputEvent) -> void:
-	if bag.visible or not is_instance_valid(world): return
+	if not root.visible or bag.visible or not is_instance_valid(world): return
 	if event is InputEventScreenTouch and event.pressed:
 		if event.position.x < root.size.x * 0.47 and move_finger == -1:
 			move_finger = event.index
@@ -218,7 +221,7 @@ func options() -> String:
 	return JSON.stringify({"device":"mobile","low":true,"scene":"forest","flight_save":save_data})
 
 func location(id: String) -> void: place = id
-func ready() -> void: pass
+func ready() -> void: root.show()
 func position(_x: float,_z: float,_yaw: float) -> void: pass
 func camera(first: bool) -> void: camera_button.text = "第一人称" if first else "第三人称"
 func hint(value: String) -> void:

@@ -1,5 +1,8 @@
 extends Node3D
 
+signal android_stage(label: String)
+signal android_ready
+
 const Geography = preload("res://scripts/env/landscape.gd")
 const Nature = preload("res://scripts/env/nature.gd")
 const Shrine = preload("res://scripts/env/shrine.gd")
@@ -111,12 +114,14 @@ func _ready() -> void:
 	drops_rng.randomize()
 	if OS.has_feature("web"):
 		api = JavaScriptBridge.get_interface("Genso")
-	if OS.has_feature("android"):
+	if OS.has_feature("android") or "--native-ui" in OS.get_cmdline_user_args():
+		set_process(false)
+		set_process_input(false)
 		var hud := preload("res://scripts/mobile/android_hud.gd").new()
 		hud.world = self
 		add_child(hud)
 		api = hud
-		_configure(JSON.parse_string(api.options()))
+		_start_android.call_deferred()
 	elif api:
 		callback = JavaScriptBridge.create_callback(_command)
 		api.bind(callback)
@@ -126,6 +131,33 @@ func _ready() -> void:
 			if arg.begins_with("--scene="): region = arg.trim_prefix("--scene=")
 		_build(region)
 		_sync_music()
+
+func _start_android() -> void:
+	low = true
+	mobile = true
+	var options: Dictionary = JSON.parse_string(api.options())
+	android_stage.emit("正在生成地形")
+	await get_tree().process_frame
+	var old_slots := _prepare_land()
+	android_stage.emit("正在布置雾之湖")
+	await get_tree().process_frame
+	_lake()
+	android_stage.emit("正在布置魔法森林")
+	await get_tree().process_frame
+	_forest()
+	android_stage.emit("正在布置博丽神社")
+	await get_tree().process_frame
+	_shrine()
+	_flight_destinations()
+	_trail_flora()
+	android_stage.emit("正在准备魔理莎与战斗")
+	await get_tree().process_frame
+	_finish_land(old_slots)
+	_configure(options)
+	set_process_input(true)
+	set_process(true)
+	android_ready.emit()
+	print("TouhouTravel Android: world ready")
 
 func _configure(options: Dictionary) -> void:
 	low = bool(options.get("low",false))
@@ -259,6 +291,15 @@ func _build(id:String) -> void:
 		api.ready()
 
 func _assemble_world() -> void:
+	var old_slots := _prepare_land()
+	_lake()
+	_forest()
+	_shrine()
+	_flight_destinations()
+	_trail_flora()
+	_finish_land(old_slots)
+
+func _prepare_land() -> Array[Dictionary]:
 	var old_slots: Array[Dictionary] = []
 	for item in items:
 		old_slots.append({"kind":item.kind,"wait":item.wait,"empty":not is_instance_valid(item.node)})
@@ -290,12 +331,9 @@ func _assemble_world() -> void:
 	var regional:=RegionalForest.new()
 	land.add_child(regional)
 	regional.configure(cam,geo,low)
+	return old_slots
 
-	_lake()
-	_forest()
-	_shrine()
-	_flight_destinations()
-	_trail_flora()
+func _finish_land(old_slots: Array[Dictionary]) -> void:
 	nature.finish(geo)
 	FlightGrass.attach(land, geo, low)
 	preload("res://scripts/env/distant_birds.gd").attach(land, geo, low)

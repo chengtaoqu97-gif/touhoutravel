@@ -1,15 +1,24 @@
 config_version=5
 [application]
 config/name="幻想乡巡游"
+config/icon.android="res://scripts/mobile/app_icon.svg"
 run/main_scene="res://world.tscn"
+run/main_scene.android="res://android_boot.tscn"
 config/features=PackedStringArray("4.6","GL Compatibility")
 [display]
 window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="disabled"
+window/size/viewport_width.android=960
+window/size/viewport_height.android=540
+window/stretch/mode.android="canvas_items"
+window/stretch/aspect.android="expand"
+window/handheld/orientation=0
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method.android="mobile"
+scaling_3d/scale.android=0.75
 textures/default_filters/use_nearest_mipmap_filter=false
 textures/vram_compression/import_etc2_astc=true
 
