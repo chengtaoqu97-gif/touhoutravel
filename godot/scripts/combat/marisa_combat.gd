@@ -10,6 +10,7 @@ const EPS := 0.000001
 var stage: Node
 var terrain := Trace.new()
 var pool := Pool.new()
+var encounter := preload("res://scripts/boss/cirno_encounter.gd").new()
 var art := Art.new()
 var targets: Array[Target] = []
 var power := 4.0
@@ -40,6 +41,7 @@ var _shoulder := 0.0
 func _ready() -> void:
 	add_child(pool)
 	add_child(art)
+	add_child(encounter)
 	_rng.randomize()
 
 func configure(world: Node) -> void:
@@ -74,6 +76,7 @@ func configure(world: Node) -> void:
 		var point: Vector3 = world.geo.point(bank + offset)
 		point.y = maxf(point.y,0.0)+2.0+0.4*(i%3)
 		targets[5+i].setup(point,5+i)
+	encounter.configure(world,self)
 	_notify()
 
 func _notify() -> void:
@@ -126,6 +129,16 @@ func command(action: String) -> void:
 	if stage.tour_running:
 		stage._set_tour(false)
 	match action:
+		"ice":
+			if stage.pack.ice_unlocked and encounter.ice_cd <= EPS and mode=="idle":
+				_refresh_muzzle(0.)
+				encounter.field.volley(muzzle.origin,direction,muzzle.basis.y)
+				encounter.ice_cd = 3.5
+				peaceful = 0.
+				pulse = 1.
+				presence = 1.
+				_sound("ice")
+				encounter.publish()
 		"press":
 			if not held:
 				pending_shot = true
@@ -168,6 +181,7 @@ func native_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			command("laser")
 	if event is InputEventKey and not event.echo:
+		if event.keycode == KEY_F and event.pressed: command("ice")
 		if event.keycode == KEY_E and event.pressed and stage.selected.is_empty():
 			command("laser")
 		if event.keycode == KEY_Q:
@@ -184,6 +198,13 @@ func prepare_pose() -> void:
 	stage.pilot.rider_visual.set_combat_pose(forward,1.0 if cast else 0.0,1.0 if mode in ["charge","spark"] else 0.0)
 	stage.face.combat_strength = 0.92 if mode != "idle" else (0.38 if cast else 0.0)
 
+func ice_targets() -> Array[Node3D]:
+	var live: Array[Node3D] = []
+	for target in targets:
+		if target.active():live.append(target)
+	if encounter.active:live.append(encounter.actor)
+	return live
+
 func _aim_point() -> Vector3:
 	var cam: Camera3D = stage.cam
 	var middle := cam.get_viewport().get_visible_rect().size * 0.5
@@ -195,8 +216,7 @@ func _aim_point() -> Vector3:
 	var max_range := from.distance_to(aim)
 	var best := 0.0
 	var assisted := aim
-	for target in targets:
-		if not target.active(): continue
+	for target in ice_targets():
 		var rel := target.global_position - from
 		var along := look.dot(rel)
 		if along < 0.5 or along > max_range+0.3: continue
@@ -252,11 +272,21 @@ func trace_shot(a: Vector3,b: Vector3) -> Dictionary:
 		if t < best:
 			best = t
 			nearest = target
+	if encounter.active:
+		var t := Trace.ellipsoid_fraction(a,end-a,encounter.actor.global_position,Vector3.ONE / .95)
+		if t < best:return {"position":a.lerp(end,t),"water":false,"boss":true}
 	if nearest != null:
 		return {"position":a.lerp(end,best),"water":false,"target":nearest}
 	return solid
 
 func _hit(impact: Dictionary, damage: int) -> void:
+	if impact.get("boss",false):
+		if encounter.active and encounter.prep<=0.:
+			encounter.damage(damage)
+			power = minf(4.,power+.014*minf(damage,8.)/7.)
+			peaceful = 0.
+			_sound("hit")
+		return
 	var target := impact.get("target") as Target
 	if target == null or not target.active(): return
 	power = minf(4.0,power + 0.014 * minf(damage,8.0)/7.0)
@@ -288,6 +318,8 @@ func _beam_tick(dt: float) -> void:
 	while _damage_clock <= -EPS:
 		_damage_clock += 0.10
 		var inv := Vector3.ONE/(2.55 if spark else 0.78)
+		if encounter.active and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,encounter.actor.global_position,Vector3.ONE/(2.9 if spark else 1.1))<=1.:
+			_hit({"boss":true},12 if spark else 4)
 		for target in targets:
 			if target.active() and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,target.global_position,inv)<=1.0:
 				_hit({"target":target},12 if spark else 4)
@@ -317,6 +349,7 @@ func _set_field(active: bool) -> void:
 	_field_live = active
 
 func advance(dt: float) -> void:
+	encounter.step(dt)
 	for target in targets:
 		target.advance(dt)
 	if not _enabled: return

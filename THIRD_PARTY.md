@@ -6,3 +6,5 @@
 - Web 导出使用 Godot Engine。Godot 工具、运行库及其依赖遵循各自许可。[Godot MIT 许可证](licenses/Godot-MIT.txt) · [Godot 组件署名](https://godotengine.org/license/)
 - 《217式雾雨魔理沙 v1.2》由 Tman-217 配布。该版本的素材署名还包括 Tda、TechArts3D、saler1、RageXYZ、Smol-Hooman。该配布页标记允许重新分发和修改。发布包内的模型及其贴图沿用配布许可。[模型配布页](https://www.aplaybox.com/details/model/w38X9Trpspe8)
 - 可选的步行动作参考不是姐姐是阿姨的《普通走路姿势》，跑步动作参考冰璃旖的《冰糖跑步100帧》。转换脚本可从本地 VMD 生成适配骨架的循环。
+
+- 琪露诺角色基于项目提供的 `Cirno1_01.pmx` 转换，重新配置了材质、冰翼与蝴蝶结。此模型不属于项目代码的 MIT 授权范围。

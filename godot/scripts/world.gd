@@ -180,6 +180,9 @@ func _sync_music() -> void:
 	music.set_enabled(audio_enabled and not suspended and not paused)
 
 func _command(args: Array) -> void:
+	if combat.encounter.active and (args[0] in ["overview","tour"] or (args[0]=="load" and not suspended)):
+		if api:api.message("冰之结界封锁中")
+		return
 	match str(args[0]):
 		"combat": combat.command(str(args[1]))
 		"load":
@@ -231,7 +234,7 @@ func _command(args: Array) -> void:
 		"craft": _craft(int(args[1]))
 		"use": _use_item(int(args[1]))
 		"discard":
-			if pack.take_one(int(args[1])):_sync_journal()
+			if int(args[1]) != Inventory.CRYSTAL and pack.take_one(int(args[1])):_sync_journal()
 		"overview":
 			_set_tour(false)
 			overview=not overview
@@ -719,11 +722,20 @@ func _craft(item: int) -> void:
 			break
 	if pack.craft(item,station):
 		_sync_journal()
-		if api:api.message("放入背包 · "+Inventory.ITEMS[item])
+		if item==Inventory.ICE_RECIPE:
+			for place in places:
+				if place.action=="alchemy":
+					combat.pool.burst(place.pos+Vector3.UP,true,true)
+					combat.pool.burst(place.pos+Vector3.UP*.65,false,true)
+					break
+			combat.encounter.publish()
+			combat._sound("ice")
+			if api:api.message("已领悟新魔法：冰锥攻击")
+		elif api:api.message("放入背包 · "+Inventory.ITEMS[item])
 	elif api:api.message("材料不足，或已离开对应的制作台")
 
 func _use_item(item: int) -> void:
-	if suspended or item<4 or not pack.take_one(item):return
+	if suspended or item<4 or item>=Inventory.CRYSTAL or not pack.take_one(item):return
 	buff=item
 	buff_until=elapsed+(70.0 if item in [4,5,6] else 45.0)
 	_sync_journal()
@@ -904,6 +916,7 @@ func _interact() -> void:
 				api.sfx("coin")
 				api.message("已投入一枚赛钱")
 		"sign":
+			if combat.encounter.active:return
 			_set_tour(false)
 			cinematic=4.7
 			gold_trail.clear()

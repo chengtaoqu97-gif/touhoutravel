@@ -1,0 +1,247 @@
+extends Node3D
+const Pose = preload("res://scripts/boss/cirno_pose.gd")
+const Field = preload("res://scripts/boss/ice_field.gd")
+const Patterns = preload("res://scripts/boss/ice_patterns.gd")
+const Barrier = preload("res://scripts/boss/lake_barrier.gd")
+const Inventory = preload("res://scripts/player/flight_inventory.gd")
+const MAX_HP := 720
+const SEGMENT := 120
+const SPELLS := ["","","雪符「暴风雪」","","冻符「完美冻结」","","雹符「雪暴」"]
+var stage: Node
+var combat: Node
+var actor := Pose.new()
+var field := Field.new()
+var patterns := Patterns.new()
+var barrier := Barrier.new()
+var reward := MeshInstance3D.new()
+var wave := MeshInstance3D.new()
+var home := Vector3.ZERO
+var center := Vector3.ZERO
+var last_player := Vector3.ZERO
+var velocity := Vector3.ZERO
+var clock := 0.
+var active := false
+var hp := MAX_HP
+var phase := 1
+var life := 3
+var grazes := 0
+var immune := 0.
+var prep := 0.
+var ice_cd := 0.
+var notice := 0.
+var flight_time := 0.
+var wave_age := 2.
+var hud_clock := 0.
+var hud: Array = []
+
+func _ready() -> void:
+	add_child(actor)
+	add_child(field)
+	add_child(barrier)
+	add_child(reward)
+	add_child(wave)
+	patterns.field = field
+	reward.mesh = Pose.crystal()
+	var jewel := StandardMaterial3D.new()
+	jewel.cull_mode = BaseMaterial3D.CULL_DISABLED
+	jewel.albedo_color = Color("#b4e8ff")
+	jewel.emission_enabled = true
+	jewel.emission = Color(.18,.73,1.)
+	jewel.emission_energy_multiplier = 1.6
+	reward.material_override = jewel
+	var ring := TorusMesh.new()
+	ring.inner_radius = .94
+	ring.outer_radius = 1.
+	ring.rings = 48
+	ring.ring_segments = 4
+	wave.mesh = ring
+	wave.material_override = jewel
+	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wave.hide()
+	reward.hide()
+
+func configure(world: Node, caster: Node) -> void:
+	stage = world
+	combat = caster
+	var bank: Vector2 = stage.geo.lake_spawn
+	home = Vector3(bank.x-12.,4.3,bank.y-58.)
+	barrier.setup(stage.geo)
+	barrier.level = 0.
+	barrier.hide()
+	reset_fight()
+	ice_cd = 0.
+	field.friendly.count = 0
+	field.friendly.publish_bounds()
+	reward.visible = stage.pack.crystal_pending
+	reward.position = stage.pack.crystal_pos if stage.pack.crystal_pending else home
+	actor.visible = not (reward.visible or stage.pack.ice_unlocked or stage.pack.amounts[Inventory.CRYSTAL]>0)
+	last_player = core()
+	hud.clear()
+	publish()
+
+func core() -> Vector3:
+	return stage.pilot.global_position+Vector3.UP*.81
+
+func reset_fight() -> void:
+	active = false
+	hp = MAX_HP
+	life = 3
+	grazes = 0
+	phase = 1
+	immune = 0.
+	prep = 0.
+	notice = 0.
+	clock = 0.
+	flight_time = 0.
+	velocity = Vector3.ZERO
+	actor.position = home
+	center = home
+	wave_age = 2.
+	wave.hide()
+	patterns.reset()
+
+func announce(text: String) -> void:
+	if stage.api:stage.api.message(text)
+
+func begin() -> void:
+	stage._set_tour(false)
+	active = true
+	last_player = core()
+	notice = 2.
+	publish()
+
+func damage(amount: int) -> void:
+	if not active or prep > 0. or amount<=0:return
+	var threshold := MAX_HP-phase*SEGMENT
+	hp = maxi(threshold,hp-amount)
+	if hp>threshold:return
+	patterns.reset()
+	if phase==6:
+		active = false
+		actor.hide()
+		for i in 7:
+			var dir := Vector3(cos(TAU*i/7.),.3,sin(TAU*i/7.))
+			combat.pool.burst(actor.position+dir*.86,true,true)
+		wave_age = 0.
+		wave.position = actor.position
+		reward.position = Vector3(actor.position.x,1.65,actor.position.z)
+		reward.show()
+		stage.pack.crystal_pending = true
+		stage.pack.crystal_pos = reward.position
+		stage._sync_journal()
+		announce("冰之结界已解除 · 琪露诺的冰晶落在湖面上")
+	else:
+		phase += 1
+		flight_time = 0.
+		notice = 2.3
+		prep = .7 if phase%2==0 else .35
+	publish()
+
+func strike() -> void:
+	if not active or immune>0.: return
+	life -= 1
+	immune = 1.5
+	combat.pool.burst(core(),true,true)
+	if life<=0:
+		reset_fight()
+		combat.cancel()
+		combat.pool.clear()
+		field.friendly.count = 0
+		field.friendly.publish_bounds()
+		var seat: Vector3 = stage.geo.point(stage.geo.lake_spawn)
+		seat.y = stage._camera_floor(seat)+(stage.MODEL_CLEARANCE if stage.pilot.mounted else 0.)
+		stage.pilot.snap(seat,home)
+		stage._update_pilot_camera()
+		last_player = core()
+		announce("已在湖岸恢复 · 再靠近琪露诺可重新挑战")
+	publish()
+
+func graze() -> void:
+	grazes += 1
+	combat.power = minf(4.,combat.power+.08)
+	combat.pool.burst(core(),true)
+	combat._sound("graze")
+
+func claim(dt: float, player: Vector3) -> void:
+	reward.rotate_y(dt*1.7)
+	var distance := reward.position.distance_to(player)
+	if distance>12.:return
+	reward.position = reward.position.move_toward(player,dt*(7.+(12.-distance)*2.5))
+	if reward.position.distance_squared_to(player)>.9:return
+	if stage.pack.store_item(Inventory.CRYSTAL):
+		stage.pack.crystal_pending = false
+		reward.hide()
+		stage._sync_journal()
+		combat._sound("pickup")
+		announce("获得琪露诺的冰晶 · 可带到魔法森林炼药台")
+	elif notice<=0.:
+		notice = 4.
+		announce("背包已满 · 腾出一个位置即可拾取冰晶")
+
+func step(dt: float) -> void:
+	if stage.overview or stage.cinematic>0.:return
+	ice_cd = maxf(0.,ice_cd-dt)
+	notice = maxf(0.,notice-dt)
+	immune = maxf(0.,immune-dt)
+	var player := core()
+	if field.friendly.count>0:field.step_friendly(dt,combat)
+	if reward.visible:claim(dt,player)
+	if active or barrier.level>0.:barrier.advance(dt,active)
+	if actor.visible and (active or player.distance_squared_to(actor.position)<220.*220.):
+		clock += dt
+		if not active and player.distance_squared_to(actor.position)<=35.*35.:begin()
+		var prior := velocity
+		var goal := home+Vector3.UP*sin(clock*1.85)*.22
+		if active:
+			var safe: Vector3 = barrier.confine(stage.pilot.position,dt)
+			var correction: Vector3 = safe-stage.pilot.position
+			if correction.length_squared()>.000001:
+				stage.pilot.position = safe
+				stage.cam.position += correction
+				var out := -correction.normalized()
+				stage.pilot.velocity -= out*maxf(0.,stage.pilot.velocity.dot(out))
+				player = core()
+				if notice<=0.:
+					announce("冰之结界封锁中")
+					notice = 2.
+			if prep<=0.:flight_time += dt
+			var chase := player+Vector3(0,3.,-18.)
+			center = center.move_toward(chase,dt*minf(38.,maxf(0.,center.distance_to(chase)-12.)*.8))
+			var phase_altitude := 13. if phase==6 else 0.
+			var span := 10. if phase==2 else 4.
+			goal = center+Vector3(sin(flight_time*.58)*span,phase_altitude+sin(clock*1.15)*1.3,cos(flight_time*.42)*3.)
+			goal.y = maxf(2.8,goal.y)
+			if prep>0.:
+				goal = actor.position
+				prep = maxf(0.,prep-dt)
+			else:
+				patterns.advance(dt,phase,actor.position,player)
+				if patterns.flash>.99:
+					wave_age = 0.
+					wave.position = actor.position
+			field.step_enemy(dt,last_player,player,self)
+			if not active:
+				last_player = core()
+				return
+		var desired := ((goal-actor.position)*2.2).limit_length(47.)
+		velocity = velocity.lerp(desired,1.-exp(-dt*4.))
+		actor.position += velocity*dt
+		var lift := smoothstep(.0,.30,.7-prep) if prep>0. and phase%2==0 else 0.
+		actor.animate(dt,velocity,(velocity-prior)/maxf(.001,dt),player,lift,patterns.attack,patterns.flash)
+	if wave_age<1.:
+		wave_age += dt
+		wave.visible = wave_age<1.
+		wave.scale = Vector3.ONE*(.35+wave_age*19.)
+	last_player = player
+	hud_clock -= dt
+	if hud_clock<=0.:
+		hud_clock = .10
+		publish()
+
+func publish() -> void:
+	if not stage or not stage.api:return
+	var label: String = SPELLS[phase] if phase%2==0 else "非符 · %d" % ((phase+1)/2)
+	var next := [active,hp,MAX_HP,phase,life,grazes,label if notice>0. and active else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
+	if next==hud:return
+	hud = next
+	stage.api.bossState(next[0],next[1],next[2],next[3],next[4],next[5],next[6],next[7],next[8])

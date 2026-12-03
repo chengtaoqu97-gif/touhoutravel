@@ -1,6 +1,6 @@
 # Android 导出
 
-v0.12.4 提供 Godot 原生 Android 安装包。原生版包含独立触屏界面，游戏可离线运行，存档保存在应用本地。早期网页封装版的 WebView 存档需要另行迁移。运行时优先使用 Godot Mobile（Vulkan），不支持时由 Godot 回退至 OpenGL 兼容渲染。
+v0.13.0 提供 Godot 原生 Android 安装包。原生版包含独立触屏界面，游戏可离线运行，存档保存在应用本地。早期网页封装版的 WebView 存档需要另行迁移。运行时优先使用 Godot Mobile（Vulkan），不支持时由 Godot 回退至 OpenGL 兼容渲染。
 
 1. 安装 Godot 4.6.3、同版本 Android 导出模板、JDK 17 或更新版本，以及 Android SDK Build Tools 35.0.0 或更新版本。将 Java 与 SDK 路径填入 Godot 编辑器设置。
 2. 若要打包魔理莎，将获得许可的模型移入 `godot/rider/local_assets/`。GLB 内嵌贴图推荐使用 ASCII 文件名，确保 APK 归档条目能够通过签名和安装校验。运行飞行回归测试确认模型。

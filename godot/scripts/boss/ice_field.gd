@@ -1,0 +1,102 @@
+extends Node3D
+## Positions stay in world space. Batch removal swaps the complete per-shot record.
+const Batch = preload("res://scripts/combat/combat_pool.gd").Batch
+const ICE := preload("res://boss/ice.gdshader")
+enum Kind { LANCE, FLAKE, ORB, FROZEN, HAIL, PLAYER }
+var enemy: Batch
+var friendly: Batch
+var rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	enemy = Batch.new(self,"EnemyIce",0,512,ICE)
+	friendly = Batch.new(self,"PlayerIce",0,25,ICE)
+
+func clear_enemy() -> void:
+	enemy.count = 0
+	enemy.publish_bounds()
+
+func emit(at: Vector3, direction: Vector3, speed: float, kind: Kind, curve: float = 0.) -> void:
+	var i := enemy.add(at,direction.normalized()*clampf(speed,8.,14.),kind,7.8,rng.randf())
+	if i >= 0:
+		enemy.ground[i] = curve # Signed turn rate; grazed state lives in seed's integer part.
+
+func freeze_orbs() -> void:
+	for i in enemy.count:
+		if enemy.kinds[i] == Kind.ORB:
+			enemy.kinds[i] = Kind.FROZEN
+			enemy.velocities[i] = Vector3.ZERO
+
+func thaw_orbs() -> void:
+	for i in enemy.count:
+		if enemy.kinds[i] == Kind.FROZEN:
+			var y := rng.randf_range(-.52,.52)
+			var angle := rng.randf()*TAU
+			var planar := sqrt(1.-y*y)
+			enemy.kinds[i] = Kind.ORB
+			enemy.velocities[i] = Vector3(planar*cos(angle),y,planar*sin(angle))*9.
+
+func step_enemy(dt: float, last: Vector3, player: Vector3, encounter: Node) -> void:
+	for i in range(enemy.count-1,-1,-1):
+		var start := enemy.positions[i]
+		var velocity := enemy.velocities[i].rotated(Vector3.UP,enemy.ground[i]*dt)
+		var end := start+velocity*dt
+		var from := start-last
+		var delta := end-player-from
+		var t := clampf(-from.dot(delta)/maxf(.000001,delta.length_squared()),0.,1.)
+		var distance := (from+delta*t).length_squared()
+		if distance <= .35*.35:
+			enemy.remove(i)
+			encounter.strike()
+			if not encounter.active: break
+			continue
+		if distance <= 4. and enemy.seeds[i] < 1.:
+			enemy.seeds[i] += 1.
+			encounter.graze()
+		enemy.positions[i] = end
+		enemy.velocities[i] = velocity
+		enemy.ages[i] += dt
+		if enemy.ages[i] > enemy.lifetimes[i] or end.y < -.8:
+			enemy.remove(i)
+	draw_batch(enemy)
+
+func volley(origin: Vector3, direction: Vector3, up: Vector3) -> void:
+	for i in range(-2,3):
+		friendly.add(origin,direction.rotated(up,i*.093)*48.,Kind.PLAYER,3.2,rng.randf())
+
+func step_friendly(dt: float, combat: Node) -> void:
+	for i in range(friendly.count-1,-1,-1):
+		var start := friendly.positions[i]
+		var velocity := friendly.velocities[i]
+		var closest := .90
+		var steer := velocity.normalized()
+		for target in combat.ice_targets():
+			var offset: Vector3 = target.global_position-start
+			if offset.length_squared() > 55.*55.: continue
+			var alignment := velocity.normalized().dot(offset.normalized())
+			if alignment > closest:
+				closest = alignment
+				steer = offset.normalized()
+		velocity = velocity.normalized().slerp(steer,1.-exp(-1.7*dt))*48.
+		var end := start+velocity*dt
+		var hit: Dictionary = combat.trace_shot(start,end)
+		if not hit.is_empty():
+			combat._hit(hit,14)
+			combat.pool.burst(hit.position,true,true)
+			combat._sound("shatter")
+			friendly.remove(i)
+			continue
+		friendly.ages[i] += dt
+		if friendly.ages[i] >= friendly.lifetimes[i]:
+			friendly.remove(i)
+			continue
+		friendly.positions[i] = end
+		friendly.velocities[i] = velocity
+	draw_batch(friendly)
+
+func draw_batch(batch: Batch) -> void:
+	for i in batch.count:
+		var dir := batch.velocities[i].normalized()
+		var basis := Basis.IDENTITY if dir.is_zero_approx() else Basis.looking_at(-dir,Vector3.RIGHT if absf(dir.y)>.98 else Vector3.UP)
+		batch.mesh.set_instance_transform(i,Transform3D(basis,batch.positions[i]))
+		batch.mesh.set_instance_custom_data(i,Color(batch.kinds[i]/5.,fposmod(batch.seeds[i],1.),0.,1.))
+	batch.publish_bounds()

@@ -5,8 +5,8 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 ## 立即游玩与下载
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
-- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.12.4.apk)
-- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.12.4)
+- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.13.0.apk)
+- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.13.0)
 
 ## 运行
 
@@ -17,6 +17,8 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 电脑用 WASD 或方向键移动，鼠标拖动转向。步行时按 Shift 跑步、空格跳跃。R 上下扫帚，骑行时用空格和 Q 升降，向前飞时可随视线俯仰，按住 Shift 加速。V 切换第一和第三人称，E 互动，左键射击、右键激光、轻点 Q 释放极限火花。B 打开背包，J 打开飞行手记。第三人称可在视角按钮旁调节镜头距离。手机端可双指同时移动和转向，并用屏幕按钮跑、跳、上下扫帚、升降和全力加速。
 
 ## 玩法
+
+- 从雾之湖南岸朝湖面飞，靠近琪露诺约 35 米后进入六阶段弹幕战。擦弹回 0.08 P；击败后收取冰晶，在森林炼药台永久习得冰锥（F 或触屏冰锥键）。
 
 - 背包容量为 24 件。同种道具合并显示，每件都占用容量。网页版保留原有采集记录、背包和任务进度。
 - 魔法森林小屋旁有两处制作点。西侧用三朵米色蘑菇炖火锅，东侧用红色、蓝色或彩虹蘑菇炼药。料理与药剂收入背包，使用后会短时间改变扫帚的飞行性能。

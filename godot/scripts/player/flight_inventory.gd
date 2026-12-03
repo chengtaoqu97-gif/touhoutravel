@@ -1,7 +1,9 @@
 extends RefCounted
 ## An item occupies one place even when several of the same kind share a row.
 const CAPACITY := 24
-const ITEMS := ["米色普通蘑菇", "红色帽蘑菇", "蓝色帽蘑菇", "彩虹色奇幻蘑菇", "苹果", "梨", "蘑菇火锅", "疾风药", "浮空药", "虹彩药"]
+const CRYSTAL := 10
+const ICE_RECIPE := 11
+const ITEMS := ["米色普通蘑菇", "红色帽蘑菇", "蓝色帽蘑菇", "彩虹色奇幻蘑菇", "苹果", "梨", "蘑菇火锅", "疾风药", "浮空药", "虹彩药", "琪露诺的冰晶"]
 const RECIPES := {
 	6: {"station": "hotpot", "parts": {0: 3}},
 	7: {"station": "alchemy", "parts": {1: 2}},
@@ -12,6 +14,9 @@ const GOALS := ["hotpot", "alchemy", "ridge", "visit"]
 
 var amounts := PackedInt32Array()
 var completed := {}
+var crystal_pending := false
+var crystal_pos := Vector3.ZERO
+var ice_unlocked := false
 
 func _init() -> void:
 	amounts.resize(ITEMS.size())
@@ -24,6 +29,11 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 		for i in mini(source.size(), ITEMS.size()):
 			if source[i] is float or source[i] is int:
 				amounts[i] = clampi(int(source[i]), 0, 10000)
+	ice_unlocked = data.get("ice_unlocked",false) == true
+	var drop: Variant = data.get("crystal_pos",[])
+	if drop is Array and drop.size()==3:
+		crystal_pos = Vector3(float(drop[0]),float(drop[1]),float(drop[2]))
+	crystal_pending = data.get("crystal_pending",false)==true and not ice_unlocked and amounts[CRYSTAL]==0
 	var tasks: Variant = data.get("goals", {})
 	if tasks is Dictionary:
 		for goal in GOALS:
@@ -42,6 +52,10 @@ func store_item(item: int) -> bool:
 	return true
 
 func craft(item: int, station: String) -> bool:
+	if item==ICE_RECIPE:
+		if station!="alchemy" or ice_unlocked or not take_one(CRYSTAL):return false
+		ice_unlocked = true
+		return true
 	if not RECIPES.has(item): return false
 	var recipe: Dictionary = RECIPES[item]
 	if recipe.station != station: return false
@@ -59,4 +73,4 @@ func take_one(item: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"items": Array(amounts), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate()}
+	return {"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate()}

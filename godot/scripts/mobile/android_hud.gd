@@ -17,6 +17,14 @@ var camera_button: Button
 var laser_button: Button
 var spark_button: Button
 var up_button: Button
+var ice_voice := AudioStreamPlayer.new()
+var ice_tones: Dictionary = {}
+var last_chime := -200
+var ice_button: Button
+var boss_strip := VBoxContainer.new()
+var boss_line := Label.new()
+var boss_caption := Label.new()
+var boss_meter := preload("res://scripts/boss/health_meter.gd").new()
 var down_button: Button
 var jump_button: Button
 var bag: PanelContainer
@@ -38,6 +46,9 @@ var current_speed := 0
 
 func _ready() -> void:
 	layer = 10
+	add_child(ice_voice)
+	for sound in ["ice","shatter","graze"]:
+		ice_tones[sound] = ice_chime(sound)
 	Input.emulate_mouse_from_touch = false
 	root = Control.new()
 	add_child(root)
@@ -57,6 +68,13 @@ func _ready() -> void:
 	camera_button = _button(menu,"视角",func(): world._command(["camera",not world.pilot.first_person]),false)
 	_button(menu,"背包 / 手记",_toggle_bag,false)
 	_button(menu,"返回起点",_toggle_starts,false)
+
+	header.add_child(boss_strip)
+	boss_strip.add_child(boss_line)
+	boss_strip.add_child(boss_meter)
+	boss_meter.custom_minimum_size = Vector2(265,6)
+	boss_strip.add_child(boss_caption)
+	boss_strip.hide()
 
 	var move_label := Label.new()
 	move_label.text = "滑动移动"
@@ -91,6 +109,8 @@ func _ready() -> void:
 
 	var nearby := HBoxContainer.new()
 	controls.add_child(nearby)
+	ice_button = _button(nearby,"冰锥",func(): world._command(["combat","ice"]))
+	ice_button.hide()
 	interact_button = _button(nearby,"互动",func(): world._command(["interact",0]))
 	_button(nearby,"巡游",func(): world._command(["tour",0]))
 	interact_button.hide()
@@ -255,7 +275,38 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 	laser_button.text = ("激光 %.1f" % left) if left>0.05 else (("冷却 %d" % ceili(laser_wait)) if laser_wait>0.05 else "激光")
 	spark_button.disabled = not enabled or power<1.0 or spark_wait>0.01
 	spark_button.text = ("火花 %d" % ceili(spark_wait)) if spark_wait>0.05 else "极限火花"
+func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: int,label: String,learned: bool,cooldown: float) -> void:
+	boss_strip.visible = live
+	boss_line.text = "琪露诺  %d/6  %s   生命 %d   GRAZE %d" % [stage_no,"★".repeat(3-floori((stage_no-1)/2.)),life,graze]
+	boss_meter.fraction = float(hp)/maximum
+	boss_meter.queue_redraw()
+	boss_caption.text = label
+	boss_caption.visible = not label.is_empty()
+	ice_button.visible = learned
+	ice_button.disabled = cooldown>.01
+	ice_button.text = ("冰锥 %.1f" % cooldown) if cooldown>.01 else "冰锥"
+
+func ice_chime(kind: String) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var samples := PackedByteArray()
+	var n := 3308
+	samples.resize(n*2)
+	var f := 1460. if kind=="graze" else 1890.
+	for i in n:
+		var t := float(i)/wav.mix_rate
+		var tone := TAU*(f*t+(2300. if kind=="graze" else -3000.)*t*t)
+		var value := (sin(tone)+.34*sin(1.52*tone))*minf(t*270.,1.)*exp(-t*34.)
+		samples.encode_s16(i*2,roundi(2700.*value))
+	wav.data = samples
+	return wav
+
 func combatEvent(event: String,_strength: int) -> void:
+	if ice_tones.has(event) and world.audio_enabled and Time.get_ticks_msec()-last_chime>=65:
+		last_chime = Time.get_ticks_msec()
+		ice_voice.stream = ice_tones[event]
+		ice_voice.play()
 	if event == "charge":
 		spell.text = "恋符「极限火花」"
 		spell_timer.start(1.8)
@@ -302,7 +353,7 @@ func _show_bag(station_id: String) -> void:
 	var items: Array = save_data.get("items",[])
 	for i in mini(items.size(),Inventory.ITEMS.size()):
 		if int(items[i]) <= 0: continue
-		_button(bag_rows,"%s × %d" % [Inventory.ITEMS[i],int(items[i])],(_use.bind(i) if i >= 4 else Callable()),false)
+		_button(bag_rows,"%s × %d" % [Inventory.ITEMS[i],int(items[i])],(_use.bind(i) if i >= 4 and i<Inventory.CRYSTAL else Callable()),false)
 	var goals: Dictionary = save_data.get("goals",{})
 	var note := Label.new()
 	var labels: PackedStringArray = []
@@ -310,6 +361,8 @@ func _show_bag(station_id: String) -> void:
 		labels.append(("✓ " if goals.get(id,false) else "· ")+GOAL_LABELS[id])
 	note.text = "   ".join(labels)
 	bag_rows.add_child(note)
+	if station_id=="alchemy" and items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0:
+		_button(bag_rows,"用冰晶炼制冰锥魔法",_craft.bind(Inventory.ICE_RECIPE,station_id),false)
 	if not station_id.is_empty():
 		for recipe: int in Inventory.RECIPES:
 			if Inventory.RECIPES[recipe].station == station_id:
