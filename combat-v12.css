@@ -59,3 +59,14 @@
 @media(prefers-reduced-motion:reduce) { .combat-declare.is-declared { animation:none } }
 
 #loading:not([hidden]) ~ #combatHUD { display:none }
+.cirno-hud { position:absolute; top:max(14px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); width:min(36vw,440px); padding:7px 12px; color:#eff8fb; background:#152332dc; border:1px solid #91b2b3; border-radius:6px; }
+.cirno-hud header { display:flex; align-items:baseline; gap:9px; }
+.cirno-hud .stars { color:#e7cd8c; letter-spacing:2px; }
+.cirno-hud small { margin-left:auto; color:#d7e8ee; font-variant-numeric:tabular-nums; }
+.cirno-hp { position:relative; height:5px; margin-top:4px; background:#30404e; }
+.cirno-hp i { display:block; height:100%; background:linear-gradient(90deg,#5f9fca,#ccf7ff); }
+.cirno-hp::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 calc(16.6667% - 1px),#27384c calc(16.6667% - 1px) 16.6667%); }
+.cirno-hud p { margin:4px 0 0; font-weight:600; color:#f2e1b5; }
+.cirno-hud p:empty { display:none; }
+.cirno-hud[hidden],.combat-ice[hidden] { display:none; }
+@media(max-width:720px) { .cirno-hud { top:max(120px,calc(env(safe-area-inset-top) + 115px)); left:auto; right:12px; transform:none; width:min(53vw,245px); padding:4px 7px; font-size:12px; } }

@@ -3,14 +3,16 @@
 window.CombatHUD = (() => {
   const $ = id => document.getElementById(id);
   const clamp = (x, max = 1) => Math.max(0, Math.min(max, Number(x) || 0));
-  const names = {press: '射击', laser: '激光', spark: '极限火花'};
-  const keys = {press: '左键', laser: '右键 / E', spark: '轻点 Q'};
+  const names = {press: '射击', laser: '激光', spark: '极限火花', ice: '冰锥'};
+  const keys = {press: '左键', laser: '右键 / E', spark: '轻点 Q', ice: 'F'};
   const tips = {
+    ice: '扇形齐射五枚冰锥，冷却 3.5 秒',
     press: '点按射击，长按连射',
     laser: '右键或 E 开启激光，再按一次中断。有互动提示时 E 优先互动',
     spark: '轻点 Q 释放恋符，长按 Q 骑扫帚下降。消耗 1.00 P'
   };
   const icons = {
+    ice: '<path d="m18 2 2 5-14 14 5-13zM12 8l6-6M6 21 16 7"/>',
     press: '<path d="M3 21l6-4m-2 6 5-6"/><path d="m16.8 4 1.1 4.1L22 9.2l-4.1 1.1-1.1 4.2-1.2-4.2-4.1-1.1 4.1-1.1z"/><circle cx="10.2" cy="14.5" r="2.2"/>',
     laser: '<path d="m3.3 20.7 3-6.7L20.8 3.3l-10.7 14.5z"/><path d="m6.3 18 10.5-10.8M17.7 3l1-1m2.4 5.1 1.4-.5"/>',
     spark: '<path d="m12 1.6 1.9 6.7 6.2-2.8-3.5 5.6 6 1.6-6.5 1.1 3.4 6-5.9-3.2-2.3 6.1-1.2-6.8-6.7 2.6 4.2-5.7-6.4-1.5L8 10.2 5 4.5l5.1 3.3z"/><path d="m9.4 14.7 5.4-5.4"/>'
@@ -135,10 +137,15 @@ window.CombatHUD = (() => {
     function event(name) {
       if (!attach()) return;
       const t = ctx.currentTime;
-      const gaps = {shoot:.065, hit:.09, pickup:.045, water:.16};
+      const gaps = {shoot:.065, hit:.09, pickup:.045, water:.16,graze:.09,shatter:.08};
       if (t - (recent.get(name) ?? -10) < (gaps[name] || 0)) return;
       recent.set(name, t);
-      if (name === 'shoot') {
+      if (name === 'graze') {
+        pitched('sine', 1450, 2280, .085, .083);
+      } else if (name === 'ice' || name === 'shatter') {
+        pitched('triangle', 1870, 710, .13, .072);
+        pitched('sine', 2330, 1330, .09, .04, output, .025);
+      } else if (name === 'shoot') {
         pitched('triangle', 1110, 368, .11, .067);
         pitched('sine', 1661, 1120, .075, .037);
       } else if (name === 'hit') {
@@ -281,11 +288,28 @@ window.CombatHUD = (() => {
         if (qDown !== null && performance.now() - qDown < 220) aimInput('spark');
         qDown = null;
       }
+    } else if (e.type === 'keydown' && e.code === 'KeyF' && !controls.ice.hidden) {
+      e.preventDefault();
+      if (!e.repeat) aimInput('ice');
     } else if (e.type === 'keydown' && e.code === 'KeyE' && $('interact').hidden) {
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat) aimInput('laser');
     }
+  }
+  let bossBar, bossFill, bossStars, bossStatus, bossCaption, lastGraze = 0;
+  function bossState(live, hp, maximum, phase, life, grazes, label, learned, cooldown) {
+    if (!bossBar) return;
+    controls.ice.hidden = !learned;
+    setAction(controls.ice, cooldown, 3.5, '冰锥', !learned || cooldown > .001, false);
+    bossBar.hidden = !live;
+    if (!live) { lastGraze = 0; return; }
+    bossFill.style.width = (100 * clamp(hp / maximum))+'%';
+    bossStars.textContent = '★'.repeat(3-Math.floor((phase-1)/2));
+    bossStatus.textContent = '生命 '+life+'  ·  GRAZE '+grazes;
+    if (grazes > lastGraze) bossStatus.animate?.([{color:'#fff',transform:'scale(1.09)'},{transform:'scale(1)'}],230);
+    lastGraze = grazes;
+    bossCaption.textContent = label;
   }
   function makeUI() {
     root = document.createElement('div');
@@ -302,6 +326,16 @@ window.CombatHUD = (() => {
       '<div class="combat-declare" role="status" hidden><span>恋符</span><strong>「极限火花」</strong></div>';
     $('game').appendChild(root);
     controls = Object.fromEntries([...root.querySelectorAll('[data-cast]')].map(b => [b.dataset.cast, b]));
+    controls.ice.hidden = true;
+    bossBar = document.createElement('section');
+    bossBar.className = 'cirno-hud';
+    bossBar.hidden = true;
+    bossBar.innerHTML = '<header><strong>琪露诺</strong><span class="stars"></span><small></small></header><div class="cirno-hp"><i></i></div><p aria-live="polite"></p>';
+    root.appendChild(bossBar);
+    bossFill = bossBar.querySelector('i');
+    bossStars = bossBar.querySelector('.stars');
+    bossStatus = bossBar.querySelector('small');
+    bossCaption = bossBar.querySelector('p');
     gauge = root.querySelector('.combat-gauge');
     number = gauge.querySelector('b');
     fill = [...gauge.querySelectorAll('.combat-p-track i')];
@@ -347,5 +381,5 @@ window.CombatHUD = (() => {
     sound = typeof soundOn === 'undefined' ? true : !!soundOn;
     if (!root) makeUI();
   }
-  return {bind, state, event, reset};
+  return {bind, state, bossState, event, reset};
 })();

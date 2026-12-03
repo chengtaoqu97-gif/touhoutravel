@@ -2,20 +2,20 @@
 const FlightPanel = (() => {
  const names=[
   '米色普通蘑菇','红色帽蘑菇','蓝色帽蘑菇','彩虹色奇幻蘑菇','苹果','梨',
-  '蘑菇火锅','疾风药','浮空药','虹彩药'
+  '蘑菇火锅','疾风药','浮空药','虹彩药','琪露诺的冰晶','冰锥攻击'
  ];
- const kinds=['食材','炼药材料','炼药材料','稀有炼药材料','果实','果实','料理','药剂','药剂','药剂'];
- const tints=['#decba1','#ed8b70','#8fc7ec','#c4a6e5','#e99b88','#c3d17f','#ffbc74','#e98b74','#80c9df','#c5a9f1'];
+ const kinds=['食材','炼药材料','炼药材料','稀有炼药材料','果实','果实','料理','药剂','药剂','药剂','魔法材料','永久魔法'];
+ const tints=['#decba1','#ed8b70','#8fc7ec','#c4a6e5','#e99b88','#c3d17f','#ffbc74','#e98b74','#80c9df','#c5a9f1','#b7edff','#a5dceb'];
  const descriptions=[
   '健康鲜美，适合炖火锅。','两朵可炼成一瓶疾风药。','两朵可炼成一瓶浮空药。',
   '一朵可炼成一瓶虹彩药。','吃下后，短时间内升降更轻盈。','吃下后，短时间内升降更轻盈。',
   '炖好后放进背包。享用后 70 秒内，扫帚升降提高 10%。',
   '饮用后 45 秒内，水平飞行速度提高 25%。','饮用后 45 秒内，升降速度提高 45%。',
-  '饮用后 45 秒内，水平飞行速度提高 25%，升降提高 45%。'
+  '饮用后 45 秒内，水平飞行速度提高 25%，升降提高 45%。','带到魔法森林的炼药台，可领悟冰锥攻击。','习得后可从八卦炉扇射五枚冰锥。'
  ];
  const recipeList={
   hotpot:[{item:6,ingredient:0,count:3}],
-  alchemy:[{item:7,ingredient:1,count:2},{item:8,ingredient:2,count:2},{item:9,ingredient:3,count:1}]
+  alchemy:[{item:7,ingredient:1,count:2},{item:8,ingredient:2,count:2},{item:9,ingredient:3,count:1},{item:11,ingredient:10,count:1}]
  };
  const goals=[
   ['hotpot','炖一锅蘑菇','在魔法森林采集三朵米色蘑菇，到小屋西侧的松柴火锅制作。'],
@@ -41,7 +41,7 @@ const FlightPanel = (() => {
   const contents=cards.length ? '<div class="book-grid flight-items">'+cards.map(([name,i])=>
    '<article class="book-card"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+'</span>'+
    '<div><b>'+name+'</b><small>'+kinds[i]+' · ×'+available(i)+'</small><p>'+descriptions[i]+'</p>'+
-   (inGame?'<div class="item-actions">'+(i>=4?menuButton(i<=6?'享用':'饮用','use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
+   (inGame&&i<10?'<div class="item-actions">'+(i>=4?menuButton(i<=6?'享用':'饮用','use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
    '</div></article>').join('')+'</div>' : '<p class="flight-empty">背包是空的。低空飞进魔法森林，靠近蘑菇后采集。</p>';
   modal('backpack','BACKPACK','魔理莎的背包','<div class="capacity"><div><strong>'+slots+'</strong><span> / '+cap+' 件</span></div>'+
    '<progress value="'+Math.min(slots,cap)+'" max="'+cap+'" aria-label="背包容量"></progress></div>'+contents);
@@ -54,7 +54,7 @@ const FlightPanel = (() => {
   const hotpot=which==='hotpot';
   modal('flightcraft',hotpot?'CAMP COOKING':'ALCHEMY',hotpot?'松柴火锅':'森林炼药台',
    '<p>'+ (hotpot?'米色蘑菇可以炖成一份火锅，装进背包带走。':'选择配方，消耗背包里的蘑菇。炼好的药会放进背包。') +'</p>'+
-   '<div class="flight-recipes">'+recipeList[which].map(({item,ingredient,count})=>{
+   '<div class="flight-recipes">'+recipeList[which].filter(r=>r.item!==11||(!state.ice_unlocked&&available(10)>0)).map(({item,ingredient,count})=>{
     const enough=available(ingredient)>=count;
     return '<article class="book-card"><span class="book-icon" style="--tint:'+tints[item]+'">'+itemIcon(item)+'</span>'+
      '<div><b>'+names[item]+'</b><p>'+descriptions[item]+'</p>'+
