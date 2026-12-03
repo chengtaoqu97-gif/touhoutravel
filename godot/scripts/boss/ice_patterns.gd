@@ -6,7 +6,7 @@ var next := 0.
 var beat := 0
 var freeze_step := 0
 var flash := 0.
-var attack := 0.
+var last_volley := -10.
 
 func reset() -> void:
 	clock = 0.
@@ -14,7 +14,7 @@ func reset() -> void:
 	beat = 0
 	freeze_step = 0
 	flash = 0.
-	attack = 0.
+	last_volley = -10.
 	field.clear_enemy()
 
 func ring(at: Vector3, n: int, angle: float, speed: float, slope: float = 0.) -> void:
@@ -29,7 +29,6 @@ func fan(at: Vector3, aim: Vector3, n: int, spread: float, speed: float) -> void
 func advance(dt: float, phase: int, at: Vector3, player: Vector3) -> void:
 	clock += dt
 	flash = move_toward(flash,0.,dt*1.6)
-	attack = move_toward(attack,0.,dt*1.8)
 	var aim := at.direction_to(player)
 	if phase == 4:
 		if freeze_step == 0:
@@ -53,10 +52,9 @@ func advance(dt: float, phase: int, at: Vector3, player: Vector3) -> void:
 			beat += 1
 		return
 	if clock < next:
-		attack = maxf(attack,smoothstep(0.,1.,1.-(next-clock)/.23)*.86)
 		return
 	beat += 1
-	attack = 1.
+	last_volley = clock
 	match phase:
 		1:
 			fan(at,aim,3,.16,10.)

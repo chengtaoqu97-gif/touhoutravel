@@ -95,10 +95,12 @@ func reset_fight() -> void:
 	flight_time = 0.
 	velocity = Vector3.ZERO
 	actor.position = home
+	actor.reset_motion()
 	center = home
 	wave_age = 2.
 	wave.hide()
 	patterns.reset()
+	actor.animate(1./60.,Vector3.ZERO,Vector3.ZERO,core(),0,0.,patterns)
 
 func announce(text: String) -> void:
 	if stage.api:stage.api.message(text)
@@ -191,7 +193,7 @@ func step(dt: float) -> void:
 		clock += dt
 		if not active and player.distance_squared_to(actor.position)<=35.*35.:begin()
 		var prior := velocity
-		var goal := home+Vector3.UP*sin(clock*1.85)*.22
+		var goal := home+Vector3(sin(clock*.72)*2.7,sin(clock*1.43)*.47,sin(clock*1.44)*.85)
 		if active:
 			var safe: Vector3 = barrier.confine(stage.pilot.position,dt)
 			var correction: Vector3 = safe-stage.pilot.position
@@ -209,7 +211,9 @@ func step(dt: float) -> void:
 			center = center.move_toward(chase,dt*minf(38.,maxf(0.,center.distance_to(chase)-12.)*.8))
 			var phase_altitude := 13. if phase==6 else 0.
 			var span := 10. if phase==2 else 4.
-			goal = center+Vector3(sin(flight_time*.58)*span,phase_altitude+sin(clock*1.15)*1.3,cos(flight_time*.42)*3.)
+			# Bank through the turn, climb out, then dip into the next pass.
+			var arc := flight_time*(.8 if phase==2 else .63)
+			goal = center+Vector3(sin(arc)*span,phase_altitude+sin(arc*2.)*1.45,cos(arc)*3.5)
 			goal.y = maxf(2.8,goal.y)
 			if prep>0.:
 				goal = actor.position
@@ -226,8 +230,7 @@ func step(dt: float) -> void:
 		var desired := ((goal-actor.position)*2.2).limit_length(47.)
 		velocity = velocity.lerp(desired,1.-exp(-dt*4.))
 		actor.position += velocity*dt
-		var lift := smoothstep(.0,.30,.7-prep) if prep>0. and phase%2==0 else 0.
-		actor.animate(dt,velocity,(velocity-prior)/maxf(.001,dt),player,lift,patterns.attack,patterns.flash)
+		actor.animate(dt,velocity,(velocity-prior)/maxf(.001,dt),player,phase if active else 0,prep,patterns)
 	if wave_age<1.:
 		wave_age += dt
 		wave.visible = wave_age<1.
