@@ -46,6 +46,7 @@ var shrine_lights: Array[OmniLight3D] = []
 var speed_mode:=0
 var touch_turn:=Vector2.ZERO
 var sim_accum:=0.0
+var regional: RegionalForest
 var terrain_tiles: Terrain
 var tour_running:=false
 var tour_offset:=0.0
@@ -68,6 +69,7 @@ var fishes: Array[Dictionary] = []
 var fruit_trees: Array[Vector3] = []
 var selected := {}
 var prompt := ""
+var rest_save_elapsed := 0.0
 var world_time := Lighting.Clock.INITIAL_TIME
 var elapsed := 0.0
 var hint_tick := 0.0
@@ -184,6 +186,13 @@ func _command(args: Array) -> void:
 		if api:api.message("冰之结界封锁中")
 		return
 	match str(args[0]):
+		"revive":
+			var id := str(args[1])
+			if id == "cirno" and pack.rest_seconds.erase(id):
+				combat.encounter.return_to_lake()
+				_sync_journal()
+		"save_rest":
+			if not pack.rest_seconds.is_empty(): _sync_journal()
 		"combat": combat.command(str(args[1]))
 		"load":
 			suspended = false
@@ -198,6 +207,7 @@ func _command(args: Array) -> void:
 			touch_turn=Vector2.ZERO
 			_reset_motion_input()
 			if suspended:
+				if not pack.rest_seconds.is_empty(): _sync_journal()
 				combat.set_enabled(false)
 				_clear_flight_effects()
 			_sync_music()
@@ -208,6 +218,7 @@ func _command(args: Array) -> void:
 			touch_turn=Vector2.ZERO
 			_reset_motion_input()
 			if paused:
+				if not pack.rest_seconds.is_empty(): _sync_journal()
 				combat.set_enabled(false)
 				_clear_flight_effects()
 			_sync_music()
@@ -234,7 +245,7 @@ func _command(args: Array) -> void:
 		"craft": _craft(int(args[1]))
 		"use": _use_item(int(args[1]))
 		"discard":
-			if int(args[1]) != Inventory.CRYSTAL and pack.take_one(int(args[1])):_sync_journal()
+			if pack.can_discard(int(args[1])) and pack.take_one(int(args[1])):_sync_journal()
 		"overview":
 			_set_tour(false)
 			overview=not overview
@@ -331,7 +342,7 @@ func _prepare_land() -> Array[Dictionary]:
 	lighting.set_profile(low)
 	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
 	terrain_tiles.configure(cam,geo,low)
-	var regional:=RegionalForest.new()
+	regional=RegionalForest.new()
 	land.add_child(regional)
 	regional.configure(cam,geo,low)
 	return old_slots
@@ -700,6 +711,7 @@ func _check_ridge(from: Vector3, to: Vector3) -> void:
 	_sync_journal()
 
 func _sync_journal() -> void:
+	rest_save_elapsed = 0.0
 	_show_ridge_gate()
 	if api:
 		var data:=pack.snapshot()
@@ -755,6 +767,10 @@ func _update_pilot_camera() -> void:
 	pilot.view_pivot.visible=true
 	pilot.camera_transform(cam,_camera_floor,_solid_scenery)
 	if pilot.first_person:cam.near=.065
+	elif is_instance_valid(regional):
+		var pivot := pilot.eye_anchor()
+		var hit := _tree_hit(pivot,cam.global_position,.14)
+		if hit.w<=1.: cam.global_position=pivot.lerp(cam.global_position,maxf(0.,hit.w-.025))
 
 func _sign(base:Vector3,caption:String,id:String,label:String) -> void:
 	_box(base+Vector3.UP*.79,Vector3(.14,1.58,.14),"6d5038")
@@ -970,6 +986,11 @@ func _process(dt:float) -> void:
 	combat.set_enabled(not overview and cinematic <= 0.0 and not pilot.is_summoning())
 	combat.prepare_pose()
 	world_time=fposmod(world_time+dt,Lighting.Clock.SECONDS)
+	if not pack.rest_seconds.is_empty():
+		var returned := pack.advance_rest(dt)
+		if "cirno" in returned: combat.encounter.return_to_lake()
+		rest_save_elapsed += dt
+		if not returned.is_empty() or rest_save_elapsed >= 5.0: _sync_journal()
 	elapsed+=dt
 	if cinematic<=0 and touch_turn!=Vector2.ZERO:
 		pilot.look(touch_turn*sensitivity)
@@ -1031,13 +1052,48 @@ func _move_player(dt:float) -> void:
 	if overview:
 		if axes.length_squared()<.003 and absf(up)<.03 and not jump_requested:return
 		overview=false
+	var before := pilot.position
 	if pilot.mounted:
 		_fly(dt, axes, up)
 	else:
 		var sprint:=running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
 		pilot.step_ground(minf(dt,.09),axes,sprint,jump_requested,_camera_floor,_walk_blocked)
+	limit_rider_motion(before)
+	if pilot.mounted: _check_ridge(before,pilot.position)
 	jump_requested=false
 	_update_pilot_camera()
+
+func _tree_hit(a: Vector3,b: Vector3,radius: float) -> Vector4:
+	var hit := regional.tree_contact(a,b,radius)
+	var prop := combat.terrain.rider_contact(a,b,radius)
+	return prop if prop.w<hit.w else hit
+
+func limit_rider_motion(start: Vector3) -> void:
+	var delta := pilot.position-start
+	if delta.length_squared()<1e-10: return
+	var pos := start
+	for attempt in 3:
+		var low_sphere := Vector3.UP*(.18 if pilot.mounted else .43)
+		var hit := _tree_hit(pos+low_sphere,pos+delta+low_sphere,.39)
+		var high_sphere := Vector3.UP*(1.02 if pilot.mounted else 1.28)
+		var upper := _tree_hit(pos+high_sphere,pos+delta+high_sphere,.32)
+		if upper.w<hit.w: hit=upper
+		if hit.w>1.:
+			pos+=delta
+			break
+		var n := Vector3(hit.x,hit.y,hit.z)
+		if not pilot.mounted and pilot.grounded and absf(n.y)<.85:
+			n.y=0.
+			n=n.normalized()
+		pos+=delta*maxf(0.,hit.w-.015/maxf(.015,delta.length()))
+		delta=(delta*(1.-hit.w)).slide(n)
+		if pilot.velocity.dot(n)<0.: pilot.velocity=pilot.velocity.slide(n)
+		if delta.length_squared()<1e-7: break
+	pilot.position=pos
+	var floor_y:=_camera_floor(pos)
+	if pilot.mounted: floor_y+=MODEL_CLEARANCE
+	pilot.position.y=maxf(floor_y,pos.y)
+	if not pilot.mounted and pilot.grounded: pilot.position.y=floor_y
 
 func _fly(dt:float, axes:Vector2, up:float) -> void:
 	var old:=pilot.position
@@ -1059,7 +1115,6 @@ func _fly(dt:float, axes:Vector2, up:float) -> void:
 	if absf(up)<.01 and clearance<1.8 and pilot.launch_age > .075:
 		pilot.position.y+=ground-old_floor
 	pilot.position.y=clampf(pilot.position.y,ground+MODEL_CLEARANCE,6200.)
-	_check_ridge(old,pilot.position)
 
 func _ask_jump() -> void:
 	if not pilot.mounted and not paused and not suspended and cinematic<=0:

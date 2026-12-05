@@ -67,6 +67,22 @@ static func ellipsoid_fraction(a: Vector3, delta: Vector3, center: Vector3, inv:
 		return INF
 	return (-b - sqrt(discriminant)) / aa
 
+func rider_contact(a: Vector3, b: Vector3, radius: float) -> Vector4:
+	var volumes := preload("res://scripts/env/tree_volumes.gd")
+	var best := Vector4(0.,0.,0.,2.)
+	var delta := b-a
+	var lo := _cell(a.min(b)-Vector3.ONE*radius)
+	var hi := _cell(a.max(b)+Vector3.ONE*radius)
+	serial += 1
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			for id: int in cells.get(Vector2i(x,z),[]):
+				if visits[id]==serial: continue
+				visits[id]=serial
+				var hit := volumes.ellipsoid(a,delta,centers[id],Vector3.ONE/inverse_radii[id]+Vector3.ONE*radius)
+				if hit.w<best.w: best=hit
+	return best
+
 func _prop_fraction(a: Vector3, b: Vector3) -> float:
 	serial += 1
 	var cell := _cell(a)

@@ -14,7 +14,11 @@ const GOALS := ["hotpot", "alchemy", "ridge", "visit"]
 
 var amounts := PackedInt32Array()
 var completed := {}
-var crystal_pending := false
+const DAY_SECONDS := preload("res://scripts/env/day_cycle.gd").SECONDS
+var rest_seconds: Dictionary = {}
+var pending_crystals := 0
+var crystal_pending: bool:
+	get: return pending_crystals > 0
 var crystal_pos := Vector3.ZERO
 var ice_unlocked := false
 
@@ -33,11 +37,35 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 	var drop: Variant = data.get("crystal_pos",[])
 	if drop is Array and drop.size()==3:
 		crystal_pos = Vector3(float(drop[0]),float(drop[1]),float(drop[2]))
-	crystal_pending = data.get("crystal_pending",false)==true and not ice_unlocked and amounts[CRYSTAL]==0
+	pending_crystals = maxi(0, int(data.get("pending_crystals", 1 if data.get("crystal_pending", false) else 0)))
+	rest_seconds.clear()
+	var rests: Variant = data.get("rest_seconds", {})
+	if rests is Dictionary:
+		for id: String in rests:
+			var value: Variant = rests[id]
+			if (value is float or value is int) and float(value) > 0.0:
+				rest_seconds[id] = minf(float(value), DAY_SECONDS)
 	var tasks: Variant = data.get("goals", {})
 	if tasks is Dictionary:
 		for goal in GOALS:
 			completed[goal] = tasks.get(goal, false) == true
+
+func begin_rest(id: String) -> void:
+	rest_seconds[id] = DAY_SECONDS
+
+func advance_rest(dt: float) -> Array[String]:
+	var returned: Array[String] = []
+	for id: String in rest_seconds.keys():
+		var remaining := float(rest_seconds[id]) - dt
+		if remaining <= 0.00001:
+			rest_seconds.erase(id)
+			returned.append(id)
+		else:
+			rest_seconds[id] = remaining
+	return returned
+
+func can_discard(item: int) -> bool:
+	return item != CRYSTAL or ice_unlocked or amounts[CRYSTAL] > 1
 
 func total() -> int:
 	var used := 0
@@ -73,4 +101,4 @@ func take_one(item: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate()}
+	return {"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate()}

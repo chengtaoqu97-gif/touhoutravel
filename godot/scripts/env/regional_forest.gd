@@ -143,60 +143,139 @@ func _clear_work() -> void:
 		lowest[species] = INF
 		highest[species] = -INF
 
+
+class TreePlacement:
+	var origin: Vector3
+	var scale3: Vector3
+	var angle: float
+	var species: int
+	var pigment: float
+	var tint: float
+
+const Volumes = preload("res://scripts/env/tree_volumes.gd")
+var templates: Array[Volumes] = [Volumes.new(), Volumes.new()]
+var recording: Volumes
+var contact_cells: Dictionary = {}
+
+func _tree(ix: int, iz: int, far_tree: bool) -> TreePlacement:
+	if ix<0 or iz<0: return null
+	var spacing := far_step if far_tree else CLOSE_STEP
+	var seed_value := _hash(ix + iz * 16381 + (97315 if far_tree else 0))
+	var jitter := Vector2(float(seed_value & 65535), float((seed_value >> 15) & 65535)) / 65535.
+	var p := WORLD_MIN + (Vector2(ix, iz) + .08 * Vector2.ONE + jitter * .84) * spacing
+	if p.x > WORLD_MIN.x + WORLD_SIZE.x or p.y > WORLD_MIN.y + WORLD_SIZE.y:
+		return null
+	var elevation := float(geo.height(p))
+	var mountain := smoothstep(1700.,3200.,-p.y)*smoothstep(1100.,3200.,-p.x)
+	var timberline := 1080.+mountain*290.
+	if elevation < (2.8 if far_tree else 1.2) or elevation > timberline:
+		return null
+	# Leave surveyed paths and the three handcrafted foregrounds legible.
+	var forest_local := p - FOREST
+	if absf(forest_local.x) < 122. and absf(forest_local.y) < 100.:
+		return null
+	var shrine_local := p - SHRINE
+	if absf(shrine_local.x - 3.) < 66. and absf(shrine_local.y + 9.) < 73.:
+		return null
+	if p.distance_squared_to(geo.lake_spawn) < 42. * 42.:
+		return null
+	if p.x > -3700. and p.x < 2350. and p.y > 100. and p.y < 1800.:
+		if float(geo.path_distance(p)) < (10.8 if far_tree else 5.8):
+			return null
+	var patch := woodland.get_noise_2dv(p)
+	var relief_patch := breaks.get_noise_2dv(p)
+	var forest := float(geo.forest_weight(p))
+	# Western wooded slopes, broken central meadows, and lakeside groves.
+	var west := smoothstep(500., 3100., -p.x) * smoothstep(-2200., 750., p.y)
+	var riparian := 1. - smoothstep(12., 75., elevation)
+	var open_east := smoothstep(-1600., 2200., p.x) * (1. - forest)
+	var probability := clampf(.32 + .35 * west + .47 * forest + .15 * riparian + patch * 1.05 + relief_patch * .28 - open_east * .18, .015, .98)
+	probability *= 1. - smoothstep(640.+mountain*180.,timberline,elevation)
+	var noise := _hash(seed_value)
+	if float(noise & 65535) / 65535. > probability:
+		return null
+	if elevation > 180.:
+		var slope := absf(float(geo.height(p + Vector2(6., 7.))) - elevation) / 9.22
+		if slope > 1.03:
+			return null
+	var variation := _hash(noise)
+	var species := int(float((noise >> 15) & 65535) / 65535. < clampf(.045 + smoothstep(85., 680., elevation) * .71 + maxf(0., -patch) * .23, .045, .85))
+	var s := float(variation & 65535) / 65535.
+	var h := lerpf(8.7, 17.5, s) + 2.4 * forest
+	h *= 1.-.48*mountain*smoothstep(690.,1340.,elevation)
+	var width := h * (.85 + .31 * jitter.x)
+	if far_tree:
+		# A distant mesh describes several adjoining crowns in a stand.
+		width = spacing * lerpf(.63, 1.03, s)
+	var scale3 := Vector3(width, h * (1.10 if species == 1 else 1.), width * (.86 + .20 * jitter.y))
+	var angle := TAU * float((variation >> 15) & 65535) / 65535.
+	var tint := clampf(.42 * patch + .38 * s + .46 * relief_patch, -.35, .53)
+	# Use the spare instance channel for pigment family, equally at all LODs.
+	var pigment := .13
+	var grove := patch * .64 + relief_patch * .36
+	var valley_crop := (1. - smoothstep(440., 1780., absf(p.y + 340.))) * smoothstep(-4800., -200., p.x)
+	if forest > .55 and (s < .65 or grove < -.09):
+		pigment = .42
+		if grove < -.19 and s > .70: pigment = .96
+	elif s < .32 + valley_crop * .25 and grove > -.14:
+		pigment = .70
+	elif s < .26 or species == 1:
+		pigment = .42
+	elif species == 0 and s > .92 and grove > .14:
+		pigment = .96
+	var tree := TreePlacement.new()
+	tree.origin = Vector3(p.x,elevation-.22,p.y)
+	tree.scale3 = scale3
+	tree.angle = angle
+	tree.species = species
+	tree.tint = tint
+	tree.pigment = pigment
+	return tree
+
+func nearby_tree(cell: Vector2i) -> TreePlacement:
+	if not contact_cells.has(cell):
+		if contact_cells.size()>=512: contact_cells.clear()
+		contact_cells[cell] = _tree(cell.x,cell.y,false)
+	return contact_cells[cell]
+
+func tree_contact(a: Vector3, b: Vector3, radius: float) -> Vector4:
+	var best := Volumes.MISS
+	if minf(a.y,b.y)>1400. or a.distance_squared_to(b)<1e-12: return best
+	var start := Vector2(a.x,a.z)
+	var finish := Vector2(b.x,b.z)
+	# Largest broadleaf extends under 16 m from its lattice position.
+	var margin := Vector2.ONE*(16.+radius)
+	var lo := Vector2i(((start.min(finish)-WORLD_MIN-margin)/CLOSE_STEP).floor())
+	var hi := Vector2i(((start.max(finish)-WORLD_MIN+margin)/CLOSE_STEP).floor())
+	for ix in range(lo.x,hi.x+1):
+		for iz in range(lo.y,hi.y+1):
+			var tree := nearby_tree(Vector2i(ix,iz))
+			if not tree: continue
+			if minf(a.y,b.y)>tree.origin.y+tree.scale3.y*1.12+radius or maxf(a.y,b.y)<tree.origin.y-radius-1.: continue
+			var yaw := Basis(Vector3.UP,tree.angle)
+			var local_a := (a-tree.origin)*yaw/tree.scale3
+			var local_b := (b-tree.origin)*yaw/tree.scale3
+			var pad := Vector3.ONE*radius/tree.scale3
+			var bounds := AABB(Vector3(-.66,-.09,-.66)-pad,Vector3(1.32,1.22,1.32)+pad*2.)
+			if not bounds.has_point(local_a) and bounds.intersects_segment(local_a,local_b)==null: continue
+			var hit := templates[tree.species].sweep(local_a,local_b-local_a,pad)
+			if hit.w < best.w:
+				var n := (yaw*(Vector3(hit.x,hit.y,hit.z)/tree.scale3)).normalized()
+				best = Vector4(n.x,n.y,n.z,hit.w)
+	return best
+
 func _scatter_row(key: Vector3i, local_z: int) -> void:
 	var level := key.z
 	var span := spans[level]
-	var spacing := far_step if level == 2 else CLOSE_STEP
 	var iz := key.y * span + local_z
 	var cell_origin := WORLD_MIN + Vector2(key.x, key.y) * _size(level)
 	for local_x in span:
 		var ix := key.x * span + local_x
-		var seed_value := _hash(ix + iz * 16381 + (97315 if level == 2 else 0))
-		var jitter := Vector2(float(seed_value & 65535), float((seed_value >> 15) & 65535)) / 65535.
-		var p := WORLD_MIN + (Vector2(ix, iz) + .08 * Vector2.ONE + jitter * .84) * spacing
-		if p.x > WORLD_MIN.x + WORLD_SIZE.x or p.y > WORLD_MIN.y + WORLD_SIZE.y:
-			continue
-		var elevation := float(geo.height(p))
-		if elevation < (2.8 if level == 2 else 1.2) or elevation > 1080.:
-			continue
-		# Leave surveyed paths and the three handcrafted foregrounds legible.
-		var forest_local := p - FOREST
-		if absf(forest_local.x) < 122. and absf(forest_local.y) < 100.:
-			continue
-		var shrine_local := p - SHRINE
-		if absf(shrine_local.x - 3.) < 66. and absf(shrine_local.y + 9.) < 73.:
-			continue
-		if p.distance_squared_to(geo.lake_spawn) < 42. * 42.:
-			continue
-		if p.x > -3700. and p.x < 2350. and p.y > 100. and p.y < 1800.:
-			if float(geo.path_distance(p)) < (10.8 if level == 2 else 5.8):
-				continue
-		var patch := woodland.get_noise_2dv(p)
-		var relief_patch := breaks.get_noise_2dv(p)
-		var forest := float(geo.forest_weight(p))
-		# Western wooded slopes, broken central meadows, and lakeside groves.
-		var west := smoothstep(500., 3100., -p.x) * smoothstep(-2200., 750., p.y)
-		var riparian := 1. - smoothstep(12., 75., elevation)
-		var open_east := smoothstep(-1600., 2200., p.x) * (1. - forest)
-		var probability := clampf(.32 + .35 * west + .47 * forest + .15 * riparian + patch * 1.05 + relief_patch * .28 - open_east * .18, .015, .98)
-		probability *= 1. - smoothstep(640., 1080., elevation)
-		var noise := _hash(seed_value)
-		if float(noise & 65535) / 65535. > probability:
-			continue
-		if elevation > 180.:
-			var slope := absf(float(geo.height(p + Vector2(6., 7.))) - elevation) / 9.22
-			if slope > 1.03:
-				continue
-		var variation := _hash(noise)
-		var species := int(float((noise >> 15) & 65535) / 65535. < clampf(.045 + smoothstep(85., 680., elevation) * .71 + maxf(0., -patch) * .23, .045, .85))
-		var s := float(variation & 65535) / 65535.
-		var h := lerpf(8.7, 17.5, s) + 2.4 * forest
-		var width := h * (.85 + .31 * jitter.x)
-		if level == 2:
-			# A distant mesh describes several adjoining crowns in a stand.
-			width = spacing * lerpf(.63, 1.03, s)
-		var scale3 := Vector3(width, h * (1.10 if species == 1 else 1.), width * (.86 + .20 * jitter.y))
-		var angle := TAU * float((variation >> 15) & 65535) / 65535.
+		var tree := _tree(ix,iz,level==2)
+		if not tree: continue
+		var species := tree.species
+		var scale3 := tree.scale3
+		var angle := tree.angle
 		# Godot stores three transform rows followed by four colour components.
 		# Packing them while scattering keeps the final renderer submission O(1).
 		var buffer := instance_data[species]
@@ -205,33 +284,19 @@ func _scatter_row(key: Vector3i, local_z: int) -> void:
 		var si := sin(angle)
 		buffer[at] = co * scale3.x
 		buffer[at + 2] = si * scale3.z
-		buffer[at + 3] = p.x - cell_origin.x
+		buffer[at + 3] = tree.origin.x - cell_origin.x
 		buffer[at + 5] = scale3.y
-		buffer[at + 7] = elevation - .22
+		buffer[at + 7] = tree.origin.y
 		buffer[at + 8] = -si * scale3.x
 		buffer[at + 10] = co * scale3.z
-		buffer[at + 11] = p.y - cell_origin.y
-		var tint := clampf(.42 * patch + .38 * s + .46 * relief_patch, -.35, .53)
-		buffer[at + 12] = .89 + .16 * tint
-		buffer[at + 13] = .95 + .055 * tint
-		buffer[at + 14] = .89 - .08 * tint
-		# Use the spare instance channel for pigment family, equally at all LODs.
-		var pigment := .13
-		var grove := patch * .64 + relief_patch * .36
-		var valley_crop := (1. - smoothstep(440., 1780., absf(p.y + 340.))) * smoothstep(-4800., -200., p.x)
-		if forest > .55 and (s < .65 or grove < -.09):
-			pigment = .42
-			if grove < -.19 and s > .70: pigment = .96
-		elif s < .32 + valley_crop * .25 and grove > -.14:
-			pigment = .70
-		elif s < .26 or species == 1:
-			pigment = .42
-		elif species == 0 and s > .92 and grove > .14:
-			pigment = .96
-		buffer[at + 15] = pigment
+		buffer[at + 11] = tree.origin.z - cell_origin.y
+		buffer[at + 12] = .89 + .16 * tree.tint
+		buffer[at + 13] = .95 + .055 * tree.tint
+		buffer[at + 14] = .89 - .08 * tree.tint
+		buffer[at + 15] = tree.pigment
 		counts[species] += 1
-		lowest[species] = minf(lowest[species], elevation - .22)
-		highest[species] = maxf(highest[species], elevation - .22)
+		lowest[species] = minf(lowest[species], tree.origin.y)
+		highest[species] = maxf(highest[species], tree.origin.y)
 
 func _hash(n: int) -> int:
 	var k := ((n ^ (n >> 16)) * 73244475) & 0x7fffffff
@@ -272,6 +337,7 @@ func _commit_tile(key: Vector3i) -> void:
 # A shared one-surface mesh per tree, including bark, leaf masses and close
 # foliage cutouts. The round broadleaf and layered cedar have distinct skylines.
 func _build_mesh(level: int, cedar: bool, material: Material) -> ArrayMesh:
+	recording = templates[int(cedar)] if level==0 else null
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_material(material)
@@ -309,6 +375,14 @@ func _build_mesh(level: int, cedar: bool, material: Material) -> ArrayMesh:
 				var c := Vector3(sin(i * 1.8) * .021, lerpf(.24, .84, t), cos(i * 2.8) * .022)
 				var edge_sides := 9 if near_tree and not compact else (8 if near_tree else 7)
 				_conifer_skirt(st, c, lerpf(.295, .105, t), lerpf(.49, .26, t), edge_sides, i, false, near_tree and not compact and i < 2)
+				if near_tree:
+					# Fingered branch tips break up the stacked silhouette at close range.
+					var tips := 4 if compact else 7
+					for j in tips:
+						var phi := j*TAU/tips+i*2.4
+						var spread := Vector3(cos(phi),0.,sin(phi))
+						var tip := c+spread*lerpf(.285,.095,t)+Vector3.UP*lerpf(.13,.058,t)
+						_leaf_card(st,tip,(spread+Vector3.UP*.3).normalized(),lerpf(.067,.031,t),FIR_LIT,j%4,phi*.17)
 		else:
 			var fork := Vector3(.04, .36, -.012)
 			var heart := Vector3(.012, .71, .036)
@@ -364,6 +438,7 @@ func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3, col:
 	_vertex(st, a, n, col, kind, Vector2.ZERO)
 
 func _branch(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, sides: int) -> void:
+	if recording: recording.add_branch(a,b,maxf(ra,rb))
 	var axis := a.direction_to(b)
 	var tangent := axis.cross(Vector3.FORWARD if absf(axis.y) > .8 else Vector3.UP).normalized()
 	var bitangent := axis.cross(tangent)
@@ -378,6 +453,7 @@ func _branch(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, side
 		_face(st, a + u * ra, b + v * rb, b + u * rb, n, col, 0.)
 
 func _crown(st: SurfaceTool, center: Vector3, radius: Vector3, sides: int, rows: int, variant: int, dark: Color, lit: Color) -> void:
+	if recording: recording.add_crown(center,radius*1.12)
 	var pos := PackedVector3Array()
 	var norm := PackedVector3Array()
 	var colors := PackedColorArray()

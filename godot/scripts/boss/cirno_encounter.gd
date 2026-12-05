@@ -74,7 +74,7 @@ func configure(world: Node, caster: Node) -> void:
 	field.friendly.publish_bounds()
 	reward.visible = stage.pack.crystal_pending
 	reward.position = stage.pack.crystal_pos if stage.pack.crystal_pending else home
-	actor.visible = not (reward.visible or stage.pack.ice_unlocked or stage.pack.amounts[Inventory.CRYSTAL]>0)
+	actor.visible = not stage.pack.rest_seconds.has("cirno")
 	last_player = core()
 	hud.clear()
 	publish()
@@ -102,6 +102,13 @@ func reset_fight() -> void:
 	patterns.reset()
 	actor.animate(1./60.,Vector3.ZERO,Vector3.ZERO,core(),0,0.,patterns)
 
+func return_to_lake() -> void:
+	reset_fight()
+	actor.show()
+	last_player = core()
+	publish()
+	announce("琪露诺已在雾之湖恢复元气")
+
 func announce(text: String) -> void:
 	if stage.api:stage.api.message(text)
 
@@ -126,12 +133,14 @@ func damage(amount: int) -> void:
 			combat.pool.burst(actor.position+dir*.86,true,true)
 		wave_age = 0.
 		wave.position = actor.position
-		reward.position = Vector3(actor.position.x,1.65,actor.position.z)
+		stage.pack.begin_rest("cirno")
+		if not stage.pack.crystal_pending:
+			reward.position = Vector3(actor.position.x,1.65,actor.position.z)
+			stage.pack.crystal_pos = reward.position
+		stage.pack.pending_crystals += 1
 		reward.show()
-		stage.pack.crystal_pending = true
-		stage.pack.crystal_pos = reward.position
 		stage._sync_journal()
-		announce("冰之结界已解除 · 琪露诺的冰晶落在湖面上")
+		announce("冰晶落在湖面上 · 琪露诺将在一个昼夜后恢复元气")
 	else:
 		phase += 1
 		flight_time = 0.
@@ -171,8 +180,9 @@ func claim(dt: float, player: Vector3) -> void:
 	reward.position = reward.position.move_toward(player,dt*(7.+(12.-distance)*2.5))
 	if reward.position.distance_squared_to(player)>.9:return
 	if stage.pack.store_item(Inventory.CRYSTAL):
-		stage.pack.crystal_pending = false
-		reward.hide()
+		stage.pack.pending_crystals -= 1
+		reward.visible = stage.pack.crystal_pending
+		if reward.visible: reward.position = stage.pack.crystal_pos
 		stage._sync_journal()
 		combat._sound("pickup")
 		announce("获得琪露诺的冰晶 · 可带到魔法森林炼药台")

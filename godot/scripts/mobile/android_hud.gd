@@ -11,6 +11,7 @@ var root: Control
 var stats: Label
 var toast: Label
 var spell: Label
+var revive_button: Button
 var interact_button: Button
 var mount_button: Button
 var camera_button: Button
@@ -67,6 +68,7 @@ func _ready() -> void:
 	header.add_child(menu)
 	camera_button = _button(menu,"视角",func(): world._command(["camera",not world.pilot.first_person]),false)
 	_button(menu,"背包 / 手记",_toggle_bag,false)
+	_button(menu,"设置",_show_settings,false)
 	_button(menu,"返回起点",_toggle_starts,false)
 
 	header.add_child(boss_strip)
@@ -318,8 +320,25 @@ func progress(serialized: String) -> void:
 	save_data = data
 	var file := FileAccess.open(SAVE_PATH,FileAccess.WRITE)
 	if file: file.store_string(serialized)
+	_refresh_revival()
+
+func _show_settings() -> void:
+	_reset_panel()
+	var lore := Label.new()
+	lore.text = "妖精与首领战败后休养一个昼夜\n游玩 10 分钟后，便会重返原地。"
+	bag_rows.add_child(lore)
+	revive_button = _button(bag_rows,"",func(): world._command(["revive","cirno"]),false)
+	_refresh_revival()
+	_button(bag_rows,"关闭",bag.hide,false)
+
+func _refresh_revival() -> void:
+	if not is_instance_valid(revive_button): return
+	var seconds := ceili(float(world.pack.rest_seconds.get("cirno",0.0)))
+	revive_button.disabled = seconds <= 0
+	revive_button.text = "琪露诺 · 立即复活（%d:%02d）" % [floori(seconds/60.0),seconds%60] if seconds>0 else "琪露诺 · 已在雾之湖"
 
 func _reset_panel() -> void:
+	revive_button = null
 	move_axis = Vector2.ZERO
 	_set_rise(0.0)
 	for child in bag_rows.get_children():
@@ -354,6 +373,8 @@ func _show_bag(station_id: String) -> void:
 	for i in mini(items.size(),Inventory.ITEMS.size()):
 		if int(items[i]) <= 0: continue
 		_button(bag_rows,"%s × %d" % [Inventory.ITEMS[i],int(items[i])],(_use.bind(i) if i >= 4 and i<Inventory.CRYSTAL else Callable()),false)
+	if items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0 and world.pack.can_discard(Inventory.CRYSTAL):
+		_button(bag_rows,"丢弃一颗冰晶",func(): world._command(["discard",Inventory.CRYSTAL]); _show_bag(station_id),false)
 	var goals: Dictionary = save_data.get("goals",{})
 	var note := Label.new()
 	var labels: PackedStringArray = []
@@ -361,7 +382,7 @@ func _show_bag(station_id: String) -> void:
 		labels.append(("✓ " if goals.get(id,false) else "· ")+GOAL_LABELS[id])
 	note.text = "   ".join(labels)
 	bag_rows.add_child(note)
-	if station_id=="alchemy" and items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0:
+	if station_id=="alchemy" and not world.pack.ice_unlocked and items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0:
 		_button(bag_rows,"用冰晶炼制冰锥魔法",_craft.bind(Inventory.ICE_RECIPE,station_id),false)
 	if not station_id.is_empty():
 		for recipe: int in Inventory.RECIPES:

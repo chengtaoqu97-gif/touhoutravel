@@ -243,6 +243,18 @@ void fragment() {
 		// lower edges of rock outcrops.
 		float talus = smoothstep(.36,.74,strata.b)*(1.-smoothstep(.21,.48,slope))*(1.-high_rock);
 		stone = mix(stone,mix(vec3(.41,.459,.353),vec3(.569,.526,.408),brush.b),talus*.46);
+		// Wind-scoured slate, pale bedding edges and ochre lichen in the Youkai massif.
+		float mountain = smoothstep(1700.,3200.,-p.y)*smoothstep(1100.,3200.,-p.x);
+		float bed = (wp.y+.19*p.x-.12*p.y)*.042 + (regions.g-.5)*3.1 + (brush.b-.5)*.38;
+		float layer = abs(fract(bed)-.5);
+		float aa = clamp(fwidth(bed),.012,.25);
+		float shelf = (1.-smoothstep(.038,.038+aa,layer))*(1.-smoothstep(.13,.42,aa));
+		float seam = smoothstep(.53,.83,strata.b)*smoothstep(.29,.70,slope);
+		vec3 schist = mix(stone*vec3(.78,.86,.99),stone*vec3(1.12,1.045,.92),smoothstep(.16,.84,lamina+.22*(regions.g-.5)));
+		schist += vec3(.105,.095,.076)*shelf*(.3+.7*lamina);
+		schist *= 1.-.17*seam;
+		float lichen = smoothstep(.53,.74,brush.g*.55+strata.g*.45)*(1.-smoothstep(.26,.70,slope));
+		stone = mix(stone,mix(schist,vec3(.50,.49,.345),lichen*.52),mountain);
 		cover = mix(cover,stone,bare*(1.-biome.z)*(1.-.85*beach));
 	}
 	// One gradient lookup near the viewer. The coarse terrain (and the

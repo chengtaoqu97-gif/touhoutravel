@@ -69,6 +69,25 @@ func run() -> void:
 			b.damage(120)
 			check(b.hp==hp_before and is_equal_approx(b.prep,.7),"spell charge protected for 0.7 s")
 	check(w.pack.crystal_pending and b.reward.visible and not b.actor.visible,"victory opens barrier and drops one crystal")
+	check(w.pack.rest_seconds.cirno==600.,"defeated fairy rests one whole world day")
+	w._command(["revive","unknown"])
+	check(not b.actor.visible and b.reward.visible,"unknown boss cannot revive Cirno")
+	w._command(["pause",true])
+	w._process(12.)
+	w._command(["pause",false])
+	check(w.pack.rest_seconds.cirno==600.,"paused time does not count")
+	w.pack.advance_rest(599.5)
+	b.configure(w,c)
+	check(not b.actor.visible and w.pack.rest_seconds.cirno==.5,"changing region does not revive early")
+	w._process(.49)
+	check(not b.actor.visible,"remains at rest until the last instant")
+	w._process(.011)
+	check(b.actor.visible and b.hp==720 and b.reward.visible and w.pack.rest_seconds.is_empty(),"returns at 600 seconds with pending loot intact")
+	b.begin()
+	for segment in 6:
+		b.prep=0.
+		b.damage(1000)
+	check(w.pack.pending_crystals==2,"second victory banks another unclaimed crystal")
 	w.pack.amounts[0]=24
 	w.pilot.position=b.reward.position-Vector3.UP*.81
 	b.step(.05)
@@ -76,10 +95,10 @@ func run() -> void:
 	var snap: Dictionary=w.pack.snapshot()
 	var restored:=Inv.new()
 	restored.restore(snap)
-	check(restored.crystal_pending and restored.crystal_pos==w.pack.crystal_pos,"save/load preserves pending drop")
+	check(restored.pending_crystals==2 and restored.rest_seconds.cirno==600. and restored.crystal_pos==w.pack.crystal_pos,"save/load preserves pending drop")
 	w.pack.take_one(0)
 	b.step(.05)
-	check(not w.pack.crystal_pending and w.pack.amounts[10]==1 and not b.reward.visible,"nearby crystal goes into available inventory slot")
+	check(w.pack.pending_crystals==1 and w.pack.amounts[10]==1 and b.reward.visible,"nearby crystal goes into available inventory slot")
 	w._command(["craft",11])
 	check(w.pack.amounts[10]==1 and not w.pack.ice_unlocked,"lake cannot forge the spell remotely")
 	for place: Dictionary in w.places:
@@ -98,8 +117,11 @@ func run() -> void:
 	f.volley(tgt.global_position+Vector3.BACK*1.7,Vector3.FORWARD,Vector3.UP)
 	f.step_friendly(.06,c)
 	check(tgt.hp<100,"new ice volley hits actual practice target")
-	w.pack.ice_unlocked=false
 	c.configure(w)
+	check(not b.actor.visible,"reloading the arena preserves rest after ice magic unlock")
+	w._command(["revive","cirno"])
+	check(b.actor.visible and b.phase==1 and w.pack.ice_unlocked and w.pack.pending_crystals==1,"settings revives only Cirno without resetting progress")
+	w._command(["revive","cirno"])
 	w.pilot.position=b.home
 	b.step(.01)
 	for j in 3:

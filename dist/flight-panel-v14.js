@@ -41,7 +41,7 @@ const FlightPanel = (() => {
   const contents=cards.length ? '<div class="book-grid flight-items">'+cards.map(([name,i])=>
    '<article class="book-card"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+'</span>'+
    '<div><b>'+name+'</b><small>'+kinds[i]+' · ×'+available(i)+'</small><p>'+descriptions[i]+'</p>'+
-   (inGame&&i<10?'<div class="item-actions">'+(i>=4?menuButton(i<=6?'享用':'饮用','use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
+   (inGame&&(i<10||state.ice_unlocked||available(10)>1)?'<div class="item-actions">'+(i>=4&&i<10?menuButton(i<=6?'享用':'饮用','use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
    '</div></article>').join('')+'</div>' : '<p class="flight-empty">背包是空的。低空飞进魔法森林，靠近蘑菇后采集。</p>';
   modal('backpack','BACKPACK','魔理莎的背包','<div class="capacity"><div><strong>'+slots+'</strong><span> / '+cap+' 件</span></div>'+
    '<progress value="'+Math.min(slots,cap)+'" max="'+cap+'" aria-label="背包容量"></progress></div>'+contents);
@@ -82,10 +82,22 @@ const FlightPanel = (() => {
    '</p></div><div class="modal-actions"><button class="primary" id="endVisit">告辞，再去飞一圈</button></div>');
   $('#endVisit').onclick=close;
  }
+ function refreshBossSetting(){
+  const button=$('#reviveCirno'), status=$('#cirnoRest');
+  if(!button||!status)return;
+  const seconds=Math.ceil(state.rest_seconds?.cirno||0);
+  button.disabled=seconds<=0;
+  status.textContent=seconds>0?'恢复元气中 · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'已在雾之湖';
+  button.onclick=()=>{
+   if(gameBound)gameBound('revive','cirno');
+   else if(state.rest_seconds?.cirno){delete state.rest_seconds.cirno;progress(JSON.stringify(state));toast('琪露诺已在雾之湖恢复元气')}
+  };
+ }
  function progress(json){
   try { state=JSON.parse(json); save('flight-save-v5',state) } catch { return }
   updateHud();
-  if(opened==='backpack') backpack();
+  if(opened==='settings') refreshBossSetting();
+  else if(opened==='backpack') backpack();
   else if(opened==='flightcraft') station(activeStation);
   else if(opened==='flightjournal') journal();
  }
@@ -183,6 +195,6 @@ const FlightPanel = (() => {
   });
   updateHud();
  }
- return {attach,options,progress,station,visit,camera,flightMode,telemetry,target,updateHud,backpack,state:()=>state};
+ return {attach,options,refreshBossSetting,progress,station,visit,camera,flightMode,telemetry,target,updateHud,backpack,state:()=>state};
 })();
 FlightPanel.attach();

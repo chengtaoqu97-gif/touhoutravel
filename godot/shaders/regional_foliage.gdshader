@@ -88,6 +88,12 @@ void fragment() {
 			pigment *= 1. + (m - .31) * .20 * (1. - smoothstep(.15, .75, length(fwidth(p))));
 		}
 	}
+	float ridge = smoothstep(1800.,3200.,-world_p.z)*smoothstep(1100.,3200.,-world_p.x);
+	if (surface_type>.15) {
+		float tips = smoothstep(.38,.96,local_p.y);
+		vec3 alpine = pigment*mix(vec3(.82,.93,1.03),vec3(1.12,1.08,.88),tips);
+		pigment = mix(pigment,alpine,ridge);
+	}
 	ALBEDO = pigment;
 	EMISSION=bounce_tint*pigment;
 	ROUGHNESS = .96;

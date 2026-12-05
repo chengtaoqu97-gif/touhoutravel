@@ -5,8 +5,8 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 ## 立即游玩与下载
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
-- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.13.1.apk)
-- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.13.1)
+- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.14.0.apk)
+- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.14.0)
 
 ## 运行
 
@@ -18,6 +18,7 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 玩法
 
+- 妖精和首领战败后会回到自然中休养。游玩满一个幻想乡昼夜（10 分钟）后，琪露诺会回到雾之湖。也可打开设置，点琪露诺旁的「立即复活」。休养进度与冰晶分别存档。
 - 从雾之湖南岸朝湖面飞，靠近琪露诺约 35 米后进入六阶段弹幕战。擦弹回 0.08 P；击败后收取冰晶，在森林炼药台永久习得冰锥（F 或触屏冰锥键）。
 
 - 背包容量为 24 件。同种道具合并显示，每件都占用容量。网页版保留原有采集记录、背包和任务进度。

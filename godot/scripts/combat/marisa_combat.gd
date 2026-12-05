@@ -337,7 +337,8 @@ func _beam_tick(dt: float) -> void:
 			var xz := Vector2(dest.x,dest.z)
 			if Rect2(stage.geo.MIN_BOUND,stage.geo.MAX_BOUND-stage.geo.MIN_BOUND).has_point(xz) and not stage._solid_scenery(dest):
 				stage.pilot.global_position = dest
-				stage.cam.global_position += dest-pos
+				stage.limit_rider_motion(pos)
+				stage.cam.global_position += stage.pilot.global_position-pos
 
 func _set_field(active: bool) -> void:
 	if active:
