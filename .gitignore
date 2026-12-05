@@ -20,3 +20,5 @@ __pycache__/
 *.apk.idsig
 *.keystore
 *.p12
+
+/godot/boss/rumia/local/

@@ -201,7 +201,7 @@ func step(dt: float) -> void:
 	if active or barrier.level>0.:barrier.advance(dt,active)
 	if actor.visible and (active or player.distance_squared_to(actor.position)<220.*220.):
 		clock += dt
-		if not active and player.distance_squared_to(actor.position)<=35.*35.:begin()
+		if not active and not combat.rumia.active and player.distance_squared_to(actor.position)<=35.*35.:begin()
 		var prior := velocity
 		var goal := home+Vector3(sin(clock*.72)*2.7,sin(clock*1.43)*.47,sin(clock*1.44)*.85)
 		if active:
@@ -253,8 +253,13 @@ func step(dt: float) -> void:
 
 func publish() -> void:
 	if not stage or not stage.api:return
+	var dark: Node=combat.rumia
 	var label: String = SPELLS[phase] if phase%2==0 else "非符 · %d" % ((phase+1)/2)
 	var next := [active,hp,MAX_HP,phase,life,grazes,label if notice>0. and active else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
+	if dark.active:
+		var spell: String=dark.SPELLS[dark.phase] if dark.phase%2==0 else "非符 · %d"%((dark.phase+1)/2)
+		next=[true,dark.hp,dark.MAX_HP,dark.phase,dark.life,dark.grazes,spell if dark.notice>0. else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
+	next.append_array(["露米娅" if dark.active else "琪露诺",stage.pack.moon_unlocked,ceili(dark.moon_cd*10.)*.1])
 	if next==hud:return
 	hud = next
-	stage.api.bossState(next[0],next[1],next[2],next[3],next[4],next[5],next[6],next[7],next[8])
+	stage.api.bossState(next[0],next[1],next[2],next[3],next[4],next[5],next[6],next[7],next[8],next[9],next[10],next[11])

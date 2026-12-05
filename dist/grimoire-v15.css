@@ -1,0 +1,40 @@
+.combat-action[hidden]{display:none!important}
+.cirno-hud.dusk{border-color:#b59bcc;background:linear-gradient(105deg,#181322ee,#30283be0)}
+.dusk .cirno-hp i{background:linear-gradient(90deg,#986cb2,#edc8fa)}
+.touch-mode{--touch-icon:clamp(44px,7.6vmin,58px);--safe-r:max(10px,env(safe-area-inset-right));--safe-b:max(10px,env(safe-area-inset-bottom))}
+.touch-mode #worldHUD{left:max(6px,env(safe-area-inset-left));right:var(--safe-r)}
+.touch-mode .hud-tools,.touch-mode .flight-shortcuts{gap:1px}
+.touch-mode .flight-shortcuts{right:var(--safe-r);top:calc(env(safe-area-inset-top) + 60px)}
+.touch-mode :is(#gameMap,#gameSettings,#dayLabel,#photoCapture,#questPanel,#packQuick,#mountControl,#runTouch,#boostTouch,#jumpTouch,[data-rise],.combat-action){
+ box-sizing:border-box;width:var(--touch-icon);height:var(--touch-icon);min-width:var(--touch-icon);min-height:var(--touch-icon);
+ padding:0;border:0;border-radius:50%;background:var(--emblem) center/contain no-repeat;box-shadow:none;backdrop-filter:none;
+ font-size:0;filter:drop-shadow(0 1px 2px #15121bcc);touch-action:none}
+.touch-mode :is(#gameMap,#gameSettings,#dayLabel,#photoCapture,#questPanel,#packQuick,#mountControl)>*,
+.touch-mode .combat-action :is(svg,kbd,.combat-name){display:none}
+.touch-mode #gameMap{--emblem:url(assets/grimoire/map.png)}
+.touch-mode #gameSettings{--emblem:url(assets/grimoire/settings.png)}
+.touch-mode #questPanel{--emblem:url(assets/grimoire/journal.png)}
+.touch-mode #packQuick{--emblem:url(assets/grimoire/bag.png)}
+.touch-mode #photoCapture{--emblem:url(assets/grimoire/photo.png)}
+.touch-mode #dayLabel{--emblem:url(assets/grimoire/clock.png)}
+.touch-mode #mountControl{--emblem:url(assets/grimoire/broom.png)}
+.touch-mode :is(#runTouch,#boostTouch){--emblem:url(assets/grimoire/run.png)}
+.touch-mode :is(#jumpTouch,[data-rise]){--emblem:url(assets/grimoire/jump.png)}
+.touch-mode [data-rise="-1"]{transform:rotate(180deg)}
+.touch-mode .combat-press{--emblem:url(assets/grimoire/shot.png)}
+.touch-mode .combat-laser{--emblem:url(assets/grimoire/laser.png)}
+.touch-mode .combat-spark{--emblem:url(assets/grimoire/spark.png)}
+.touch-mode .combat-ice{--emblem:url(assets/grimoire/ice.png)}
+.touch-mode .combat-moon{--emblem:url(assets/grimoire/moon.png)}
+.touch-mode .combat-actions{display:grid;grid-template-columns:repeat(3,var(--touch-icon));justify-content:end;align-content:end;gap:3px;bottom:var(--safe-b);right:calc(var(--safe-r) + var(--touch-icon) + 7px);pointer-events:none}
+.touch-mode .combat-action{pointer-events:auto}
+.touch-mode .vertical{right:var(--safe-r);bottom:var(--safe-b);gap:3px}
+.touch-mode .combat-action.is-cooling:after{content:"";position:absolute;inset:5%;border-radius:50%;background:conic-gradient(#090813aa 0 var(--arc),transparent var(--arc) 360deg);pointer-events:none}
+.touch-mode .combat-time{z-index:1;top:50%;right:50%;transform:translate(50%,-50%);font:700 14px sans-serif;text-shadow:0 1px 3px #09070c}
+.touch-mode .combat-action.is-full::before{content:"";position:absolute;inset:4%;border-radius:50%;box-shadow:0 0 5px 2px #ffe191;animation:grimoireGlow 1.9s ease-in-out infinite alternate}
+@keyframes grimoireGlow{from{opacity:.18}to{opacity:.86}}
+.touch-mode :is(#stick,#stick.held){background:transparent url(assets/grimoire/stick.png) center/contain no-repeat;border:0;box-shadow:none}
+.touch-mode #stick span{background:transparent url(assets/grimoire/knob.png) center/contain no-repeat;border:0;box-shadow:none}
+@media (max-width:440px){.touch-mode #worldHUD{align-items:flex-start}.touch-mode .hud-town{gap:2px}.touch-mode #gameHelp{min-width:26px;padding:2px}.touch-mode .hud-tools{gap:0}.touch-mode .combat-gauge{pointer-events:none}}
+@media (max-height:500px){.touch-mode .cirno-hud{top:max(6px,env(safe-area-inset-top));left:45%;right:auto;transform:translateX(-50%);width:25vw}.touch-mode .combat-gauge{bottom:auto;top:calc(env(safe-area-inset-top) + 146px)}}
+@media (prefers-reduced-motion:reduce){.touch-mode .combat-action.is-full::before{animation:none}}

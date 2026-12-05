@@ -11,7 +11,14 @@ var root: Control
 var stats: Label
 var toast: Label
 var spell: Label
-var revive_button: Button
+const EMBLEMS := {"射击":"shot","激光":"laser","极限火花":"spark","冰锥":"ice","宵暗月光弹":"moon","骑扫帚":"broom","疾行":"run","跳跃":"jump","升":"jump","降":"jump","地图":"map","背包":"bag","手记":"journal","设置":"settings","留影":"photo","昼夜":"clock"}
+var revivals: Dictionary = {}
+var moon_button: Button
+var stick := TextureRect.new()
+var knob := TextureRect.new()
+var last_photo := ""
+var clock_preview := -1
+var last_caption := ""
 var interact_button: Button
 var mount_button: Button
 var camera_button: Button
@@ -57,6 +64,8 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = Theme.new()
 	root.theme.default_font = preload("res://scripts/mobile/NativeHud.otf")
+	get_viewport().size_changed.connect(_safe_area,CONNECT_DEFERRED)
+	_safe_area.call_deferred()
 	root.hide()
 	var header := VBoxContainer.new()
 	header.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -67,9 +76,12 @@ func _ready() -> void:
 	var menu := HBoxContainer.new()
 	header.add_child(menu)
 	camera_button = _button(menu,"视角",func(): world._command(["camera",not world.pilot.first_person]),false)
-	_button(menu,"背包 / 手记",_toggle_bag,false)
+	_button(menu,"背包",_toggle_bag,false)
+	_button(menu,"手记",_journal,false)
+	_button(menu,"留影",func(): world._command(["photo",0]),false)
+	_button(menu,"昼夜",_clock_preview,false)
 	_button(menu,"设置",_show_settings,false)
-	_button(menu,"返回起点",_toggle_starts,false)
+	_button(menu,"地图",_toggle_starts,false)
 
 	header.add_child(boss_strip)
 	boss_strip.add_child(boss_line)
@@ -78,15 +90,20 @@ func _ready() -> void:
 	boss_strip.add_child(boss_caption)
 	boss_strip.hide()
 
-	var move_label := Label.new()
-	move_label.text = "滑动移动"
-	move_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	move_label.add_theme_font_size_override("font_size",18)
-	move_label.custom_minimum_size = Vector2(150,36)
-	_pin(move_label,Vector2(0,1),Vector2(12,-74))
+	_pin(stick,Vector2(0,1),Vector2(18,-125))
+	stick.size=Vector2(106,106)
+	stick.texture=preload("res://ui/grimoire/stick.png")
+	stick.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	stick.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stick.add_child(knob)
+	knob.texture=preload("res://ui/grimoire/knob.png")
+	knob.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	knob.size=Vector2(44,44)
+	knob.position=Vector2(31,31)
+	knob.mouse_filter=Control.MOUSE_FILTER_IGNORE
 
 	var controls := VBoxContainer.new()
-	_pin(controls,Vector2(1,1),Vector2(-298,-252))
+	_pin(controls,Vector2(1,1),Vector2(-244,-178))
 	var actions := HBoxContainer.new()
 	controls.add_child(actions)
 	var shoot_button := _button(actions,"射击",Callable())
@@ -113,6 +130,8 @@ func _ready() -> void:
 	controls.add_child(nearby)
 	ice_button = _button(nearby,"冰锥",func(): world._command(["combat","ice"]))
 	ice_button.hide()
+	moon_button=_button(nearby,"宵暗月光弹",func(): world._command(["combat","moon"]))
+	moon_button.hide()
 	interact_button = _button(nearby,"互动",func(): world._command(["interact",0]))
 	_button(nearby,"巡游",func(): world._command(["tour",0]))
 	interact_button.hide()
@@ -144,6 +163,43 @@ func _ready() -> void:
 	bag.hide()
 	flightMode(false)
 
+func _safe_area() -> void:
+	var area := DisplayServer.get_display_safe_area()
+	var pixels := DisplayServer.window_get_size()
+	if not area.has_area() or pixels.x<=0 or pixels.y<=0: return
+	var factor := get_viewport().get_visible_rect().size/Vector2(pixels)
+	root.offset_left=maxf(0.,area.position.x*factor.x)
+	root.offset_top=maxf(0.,area.position.y*factor.y)
+	root.offset_right=-maxf(0.,(pixels.x-area.end.x)*factor.x)
+	root.offset_bottom=-maxf(0.,(pixels.y-area.end.y)*factor.y)
+
+func _clock_preview() -> void:
+	clock_preview=(clock_preview+2)%5-1
+	world._command(["lighting",clock_preview])
+	message("自动昼夜" if clock_preview<0 else ["大白天","黄昏","午夜","凌晨"][clock_preview])
+
+func remember_photo(path: String) -> void:
+	last_photo=path
+	var config:=ConfigFile.new()
+	config.set_value("journal","photo",path)
+	config.save("user://photo.cfg")
+
+func _journal() -> void:
+	_show_bag("")
+	if last_photo.is_empty():
+		var config:=ConfigFile.new()
+		if config.load("user://photo.cfg")==OK:last_photo=config.get_value("journal","photo","")
+	if not last_photo.is_empty() and FileAccess.file_exists(last_photo):
+		var image:=Image.load_from_file(last_photo)
+		if image:
+			var preview:=TextureRect.new()
+			preview.texture=ImageTexture.create_from_image(image)
+			preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+			preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			preview.custom_minimum_size=Vector2(220,100)
+			bag_rows.add_child(preview)
+			bag_rows.move_child(preview,1)
+
 func _pin(control: Control, anchor: Vector2, offset: Vector2) -> void:
 	root.add_child(control)
 	control.set_anchor(SIDE_LEFT,anchor.x)
@@ -168,6 +224,25 @@ func _button(parent: Control, title: String, action: Callable, large: bool = tru
 	var pressed := style.duplicate() as StyleBoxFlat
 	pressed.bg_color = Color("#62603e")
 	button.add_theme_stylebox_override("pressed",pressed)
+	if EMBLEMS.has(title):
+		button.text=""
+		button.tooltip_text=title
+		button.accessibility_name=title
+		button.custom_minimum_size=Vector2(48,48)
+		for state_name in ["normal","pressed","focus","hover","disabled","hover_pressed"]:
+			button.add_theme_stylebox_override(state_name,StyleBoxEmpty.new())
+		var art:=TextureRect.new()
+		button.add_child(art)
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.texture=load("res://ui/grimoire/%s.png" % EMBLEMS[title])
+		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var seal:=ShaderMaterial.new()
+		seal.shader=preload("res://ui/grimoire/seal.gdshader")
+		seal.set_shader_parameter("down",title=="降")
+		art.material=seal
+		button.set_meta("seal",seal)
 	parent.add_child(button)
 	buttons.append(button)
 	button.tree_exiting.connect(func(): buttons.erase(button))
@@ -175,6 +250,7 @@ func _button(parent: Control, title: String, action: Callable, large: bool = tru
 	return button
 
 func _send_axes() -> void:
+	knob.position=Vector2(31,31)+move_axis*30.
 	world._command(["touch",move_axis.x,move_axis.y,rise,0.0,0.0])
 
 func _set_rise(value: float) -> void:
@@ -202,6 +278,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		if event.index == move_finger:
 			move_finger = -1
+			stick.position = Vector2(18,root.size.y-125)
 			move_axis = Vector2.ZERO
 			_send_axes()
 		if event.index == look_finger: look_finger = -1
@@ -212,6 +289,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.position.x < root.size.x * 0.47 and move_finger == -1:
 			move_finger = event.index
 			move_origin = event.position
+			stick.global_position = move_origin-stick.size*.5
 		elif look_finger == -1:
 			look_finger = event.index
 	elif event is InputEventScreenDrag:
@@ -260,7 +338,7 @@ func touring(active: bool) -> void:
 func clockPhase(stage: int) -> void:
 	phase = ["白昼","黄昏","午夜","凌晨"][posmod(stage,4)]
 func flightMode(mounted: bool) -> void:
-	mount_button.text = "收扫帚" if mounted else "骑扫帚"
+	mount_button.accessibility_name = "收扫帚" if mounted else "骑扫帚"
 	jump_button.visible = not mounted
 	up_button.visible = mounted
 	down_button.visible = mounted
@@ -274,19 +352,32 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 		stats.set_meta("power",power)
 		_refresh_stats()
 	laser_button.disabled = not enabled or (mode!="laser" and laser_wait>0.01)
-	laser_button.text = ("激光 %.1f" % left) if left>0.05 else (("冷却 %d" % ceili(laser_wait)) if laser_wait>0.05 else "激光")
+	_seal(laser_button,left/5. if mode=="laser" else laser_wait/7.)
 	spark_button.disabled = not enabled or power<1.0 or spark_wait>0.01
-	spark_button.text = ("火花 %d" % ceili(spark_wait)) if spark_wait>0.05 else "极限火花"
-func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: int,label: String,learned: bool,cooldown: float) -> void:
+	_seal(spark_button,spark_wait/4.,power>=3.995 and spark_wait<=0.01)
+
+func _seal(button: Button, remaining: float, charged := false) -> void:
+	var mat := button.get_meta("seal") as ShaderMaterial
+	mat.set_shader_parameter("remaining",clampf(remaining,0.,1.))
+	mat.set_shader_parameter("charged",1. if charged else 0.)
+
+func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: int,label: String,learned: bool,cooldown: float,boss_name: String="琪露诺",moon_learned: bool=false,moon_cd: float=0.) -> void:
 	boss_strip.visible = live
-	boss_line.text = "琪露诺  %d/6  %s   生命 %d   GRAZE %d" % [stage_no,"★".repeat(3-floori((stage_no-1)/2.)),life,graze]
+	boss_line.text = "%s  %d/6  %s   生命 %d   GRAZE %d" % [boss_name,stage_no,"★".repeat(3-floori((stage_no-1)/2.)),life,graze]
 	boss_meter.fraction = float(hp)/maximum
 	boss_meter.queue_redraw()
 	boss_caption.text = label
 	boss_caption.visible = not label.is_empty()
+	if live and label!=last_caption and not label.is_empty():
+		boss_caption.modulate.a=0.
+		create_tween().tween_property(boss_caption,"modulate:a",1.,.25)
+	last_caption=label
+	moon_button.visible=moon_learned
+	moon_button.disabled=moon_cd>.01
+	_seal(moon_button,moon_cd/4.)
 	ice_button.visible = learned
 	ice_button.disabled = cooldown>.01
-	ice_button.text = ("冰锥 %.1f" % cooldown) if cooldown>.01 else "冰锥"
+	_seal(ice_button,cooldown/3.5)
 
 func ice_chime(kind: String) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()
@@ -327,18 +418,25 @@ func _show_settings() -> void:
 	var lore := Label.new()
 	lore.text = "妖精与首领战败后休养一个昼夜\n游玩 10 分钟后，便会重返原地。"
 	bag_rows.add_child(lore)
-	revive_button = _button(bag_rows,"",func(): world._command(["revive","cirno"]),false)
+	for id: String in ["cirno","rumia"]:
+		revivals[id]=_button(bag_rows,"",_revive.bind(id),false)
 	_refresh_revival()
 	_button(bag_rows,"关闭",bag.hide,false)
 
+func _revive(id: String) -> void:
+	world._command(["revive",id])
+
 func _refresh_revival() -> void:
-	if not is_instance_valid(revive_button): return
-	var seconds := ceili(float(world.pack.rest_seconds.get("cirno",0.0)))
-	revive_button.disabled = seconds <= 0
-	revive_button.text = "琪露诺 · 立即复活（%d:%02d）" % [floori(seconds/60.0),seconds%60] if seconds>0 else "琪露诺 · 已在雾之湖"
+	for id: String in revivals:
+		var button: Button=revivals[id]
+		var seconds:=ceili(float(world.pack.rest_seconds.get(id,0.)))
+		var who:="露米娅" if id=="rumia" else "琪露诺"
+		var site:="魔法森林" if id=="rumia" else "雾之湖"
+		button.disabled=seconds<=0
+		button.text=who+(" · 立即复活（%d:%02d）" % [floori(seconds/60.),seconds%60] if seconds>0 else " · 已在"+site)
 
 func _reset_panel() -> void:
-	revive_button = null
+	revivals.clear()
 	move_axis = Vector2.ZERO
 	_set_rise(0.0)
 	for child in bag_rows.get_children():
@@ -384,6 +482,8 @@ func _show_bag(station_id: String) -> void:
 	bag_rows.add_child(note)
 	if station_id=="alchemy" and not world.pack.ice_unlocked and items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0:
 		_button(bag_rows,"用冰晶炼制冰锥魔法",_craft.bind(Inventory.ICE_RECIPE,station_id),false)
+	if station_id=="alchemy" and not world.pack.moon_unlocked and items.size()>Inventory.DUSK and int(items[Inventory.DUSK])>0:
+		_button(bag_rows,"用宵暗结晶炼制月光弹",_craft.bind(Inventory.MOON_RECIPE,station_id),false)
 	if not station_id.is_empty():
 		for recipe: int in Inventory.RECIPES:
 			if Inventory.RECIPES[recipe].station == station_id:

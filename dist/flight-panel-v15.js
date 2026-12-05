@@ -2,20 +2,20 @@
 const FlightPanel = (() => {
  const names=[
   '米色普通蘑菇','红色帽蘑菇','蓝色帽蘑菇','彩虹色奇幻蘑菇','苹果','梨',
-  '蘑菇火锅','疾风药','浮空药','虹彩药','琪露诺的冰晶','冰锥攻击'
+  '蘑菇火锅','疾风药','浮空药','虹彩药','琪露诺的冰晶','宵暗结晶','宵暗月光弹'
  ];
- const kinds=['食材','炼药材料','炼药材料','稀有炼药材料','果实','果实','料理','药剂','药剂','药剂','魔法材料','永久魔法'];
- const tints=['#decba1','#ed8b70','#8fc7ec','#c4a6e5','#e99b88','#c3d17f','#ffbc74','#e98b74','#80c9df','#c5a9f1','#b7edff','#a5dceb'];
+ const kinds=['食材','炼药材料','炼药材料','稀有炼药材料','果实','果实','料理','药剂','药剂','药剂','魔法材料','魔法材料','永久魔法'];
+ const tints=['#decba1','#ed8b70','#8fc7ec','#c4a6e5','#e99b88','#c3d17f','#ffbc74','#e98b74','#80c9df','#c5a9f1','#b7edff','#bd9ce4','#a98ae5'];
  const descriptions=[
   '健康鲜美，适合炖火锅。','两朵可炼成一瓶疾风药。','两朵可炼成一瓶浮空药。',
   '一朵可炼成一瓶虹彩药。','吃下后，短时间内升降更轻盈。','吃下后，短时间内升降更轻盈。',
   '炖好后放进背包。享用后 70 秒内，扫帚升降提高 10%。',
   '饮用后 45 秒内，水平飞行速度提高 25%。','饮用后 45 秒内，升降速度提高 45%。',
-  '饮用后 45 秒内，水平飞行速度提高 25%，升降提高 45%。','带到魔法森林的炼药台，可领悟冰锥攻击。','习得后可从八卦炉扇射五枚冰锥。'
+  '饮用后 45 秒内，水平飞行速度提高 25%，升降提高 45%。','带到魔法森林的炼药台，可领悟冰锥攻击。','露米娅留下的结晶，可带到森林炼药台。','从八卦炉发射追踪月光弹，冷却四秒。'
  ];
  const recipeList={
   hotpot:[{item:6,ingredient:0,count:3}],
-  alchemy:[{item:7,ingredient:1,count:2},{item:8,ingredient:2,count:2},{item:9,ingredient:3,count:1},{item:11,ingredient:10,count:1}]
+  alchemy:[{item:7,ingredient:1,count:2},{item:8,ingredient:2,count:2},{item:9,ingredient:3,count:1},{item:11,ingredient:10,count:1},{item:12,ingredient:11,count:1}]
  };
  const goals=[
   ['hotpot','炖一锅蘑菇','在魔法森林采集三朵米色蘑菇，到小屋西侧的松柴火锅制作。'],
@@ -41,7 +41,7 @@ const FlightPanel = (() => {
   const contents=cards.length ? '<div class="book-grid flight-items">'+cards.map(([name,i])=>
    '<article class="book-card"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+'</span>'+
    '<div><b>'+name+'</b><small>'+kinds[i]+' · ×'+available(i)+'</small><p>'+descriptions[i]+'</p>'+
-   (inGame&&(i<10||state.ice_unlocked||available(10)>1)?'<div class="item-actions">'+(i>=4&&i<10?menuButton(i<=6?'享用':'饮用','use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
+   (inGame&&(i<10||(i===10?state.ice_unlocked:state.moon_unlocked)||available(i)>1)?'<div class="item-actions">'+(i>=4&&i<10?menuButton(i<=6?'享用':'饮用','use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
    '</div></article>').join('')+'</div>' : '<p class="flight-empty">背包是空的。低空飞进魔法森林，靠近蘑菇后采集。</p>';
   modal('backpack','BACKPACK','魔理莎的背包','<div class="capacity"><div><strong>'+slots+'</strong><span> / '+cap+' 件</span></div>'+
    '<progress value="'+Math.min(slots,cap)+'" max="'+cap+'" aria-label="背包容量"></progress></div>'+contents);
@@ -53,11 +53,11 @@ const FlightPanel = (() => {
   activeStation=which;
   const hotpot=which==='hotpot';
   modal('flightcraft',hotpot?'CAMP COOKING':'ALCHEMY',hotpot?'松柴火锅':'森林炼药台',
-   '<p>'+ (hotpot?'米色蘑菇可以炖成一份火锅，装进背包带走。':'选择配方，消耗背包里的蘑菇。炼好的药会放进背包。') +'</p>'+
-   '<div class="flight-recipes">'+recipeList[which].filter(r=>r.item!==11||(!state.ice_unlocked&&available(10)>0)).map(({item,ingredient,count})=>{
+   '<p>'+ (hotpot?'米色蘑菇可以炖成一份火锅，装进背包带走。':'选择配方。蘑菇可炼制药剂，首领结晶可用于领悟魔法。') +'</p>'+
+   '<div class="flight-recipes">'+recipeList[which].filter(r=>r.item<11||(!(r.item===11?state.ice_unlocked:state.moon_unlocked)&&available(r.ingredient)>0)).map(({item,ingredient,count})=>{
     const enough=available(ingredient)>=count;
     return '<article class="book-card"><span class="book-icon" style="--tint:'+tints[item]+'">'+itemIcon(item)+'</span>'+
-     '<div><b>'+names[item]+'</b><p>'+descriptions[item]+'</p>'+
+     '<div><b>'+(item===11?'冰锥攻击':names[item])+'</b><p>'+(item===11?'从八卦炉扇射五枚冰锥。':descriptions[item])+'</p>'+
      '<small class="'+(enough?'':'shortage')+'">'+names[ingredient]+' · 已有 '+available(ingredient)+' / 需要 '+count+'</small></div>'+
      menuButton(hotpot?'炖制':'炼制','craft',item,!enough)+'</article>';
    }).join('')+'</div>');
@@ -83,15 +83,17 @@ const FlightPanel = (() => {
   $('#endVisit').onclick=close;
  }
  function refreshBossSetting(){
-  const button=$('#reviveCirno'), status=$('#cirnoRest');
-  if(!button||!status)return;
-  const seconds=Math.ceil(state.rest_seconds?.cirno||0);
-  button.disabled=seconds<=0;
-  status.textContent=seconds>0?'恢复元气中 · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'已在雾之湖';
-  button.onclick=()=>{
-   if(gameBound)gameBound('revive','cirno');
-   else if(state.rest_seconds?.cirno){delete state.rest_seconds.cirno;progress(JSON.stringify(state));toast('琪露诺已在雾之湖恢复元气')}
-  };
+  for (const [id,cap,name,region] of [['cirno','Cirno','琪露诺','雾之湖'],['rumia','Rumia','露米娅','魔法森林']]){
+   const button=$('#revive'+cap), status=$('#'+id+'Rest');
+   if(!button||!status)continue;
+   const seconds=Math.ceil(state.rest_seconds?.[id]||0);
+   button.disabled=seconds<=0;
+   status.textContent=seconds?'恢复元气中 · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'已在'+region;
+   button.onclick=()=>{
+    if(gameBound)gameBound('revive',id);
+    else if(seconds){delete state.rest_seconds[id];progress(JSON.stringify(state));toast(name+'已在'+region+'恢复元气')}
+   };
+  }
  }
  function progress(json){
   try { state=JSON.parse(json); save('flight-save-v5',state) } catch { return }

@@ -182,14 +182,15 @@ func _sync_music() -> void:
 	music.set_enabled(audio_enabled and not suspended and not paused)
 
 func _command(args: Array) -> void:
-	if combat.encounter.active and (args[0] in ["overview","tour"] or (args[0]=="load" and not suspended)):
-		if api:api.message("冰之结界封锁中")
+	if combat.current_boss().active and (args[0] in ["overview","tour"] or (args[0]=="load" and not suspended)):
+		if api:api.message("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中")
 		return
 	match str(args[0]):
 		"revive":
 			var id := str(args[1])
-			if id == "cirno" and pack.rest_seconds.erase(id):
-				combat.encounter.return_to_lake()
+			if id in ["cirno","rumia"] and pack.rest_seconds.erase(id):
+				if id=="cirno":combat.encounter.return_to_lake()
+				else:combat.rumia.revive()
 				_sync_journal()
 		"save_rest":
 			if not pack.rest_seconds.is_empty(): _sync_journal()
@@ -222,6 +223,7 @@ func _command(args: Array) -> void:
 				combat.set_enabled(false)
 				_clear_flight_effects()
 			_sync_music()
+		"photo": _save_photo()
 		"audio":
 			audio_enabled = bool(args[1])
 			_sync_music()
@@ -491,6 +493,7 @@ func _forest() -> void:
 	var cabin:=Geography.FOREST+COTTAGE_OFFSET
 	for i in (310 if low else 565):
 		var uv:=Geography.FOREST+Vector2(rng.randf_range(-142,128),rng.randf_range(-100,125))
+		if uv.distance_squared_to(combat.rumia.CLEARING)<41.*41.:continue
 		if geo.forest_weight(uv)<.17 or geo.coast(uv)<8 or geo.path_distance(uv)<4.1 or uv.distance_to(cabin)<7 or _near_camp(uv,3.6):continue
 		var detailed:=uv.distance_to(Geography.FOREST)<56
 		nature.add_tree(geo.point(uv),rng.randf_range(7.4,17.8),1 if detailed else 3)
@@ -734,7 +737,7 @@ func _craft(item: int) -> void:
 			break
 	if pack.craft(item,station):
 		_sync_journal()
-		if item==Inventory.ICE_RECIPE:
+		if item in [Inventory.ICE_RECIPE,Inventory.MOON_RECIPE]:
 			for place in places:
 				if place.action=="alchemy":
 					combat.pool.burst(place.pos+Vector3.UP,true,true)
@@ -742,7 +745,7 @@ func _craft(item: int) -> void:
 					break
 			combat.encounter.publish()
 			combat._sound("ice")
-			if api:api.message("已领悟新魔法：冰锥攻击")
+			if api:api.message("已领悟新魔法：宵暗月光弹" if item==Inventory.MOON_RECIPE else "已领悟新魔法：冰锥攻击")
 		elif api:api.message("放入背包 · "+Inventory.ITEMS[item])
 	elif api:api.message("材料不足，或已离开对应的制作台")
 
@@ -799,9 +802,9 @@ func _airlight() -> void:
 	var shader:=preload("res://shaders/airlight.gdshader")
 	var mist:=ShaderMaterial.new()
 	mist.shader=shader
-	mist.set_shader_parameter("span",Vector2(265,7.3))
+	mist.set_shader_parameter("span",Vector2(310,7.5))
 	var banks:Array[Vector3]=[
-		Vector3(-106,3.7,geo.lake_spawn.y-36.), Vector3(185,4.8,geo.lake_spawn.y-83.),
+		Vector3(-106,3.7,geo.lake_spawn.y-36.), Vector3(185,4.25,geo.lake_spawn.y-83.),
 		Vector3(-421,6.5,472), Vector3(306,7.5,330),
 		Vector3(-299,6.8,-202), Vector3(166,5.,-318), Vector3(-198,7.2,-975),
 	]
@@ -810,6 +813,15 @@ func _airlight() -> void:
 		bank.custom_aabb=AABB(Vector3(-143,-7,-143),Vector3(286,14,286))
 		bank.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bank.layers=2
+	var upper:=mist.duplicate() as ShaderMaterial
+	upper.set_shader_parameter("span",Vector2(420,3.2))
+	upper.set_shader_parameter("density",.63)
+	for i in (3 if low else 6):
+		var wisp:=_mesh(quad,upper,banks[i]+Vector3(66.,0.,-125.))
+		wisp.position.y=6.3
+		wisp.custom_aabb=AABB(Vector3(-220,-4,-220),Vector3(440,8,440))
+		wisp.layers=2
+		wisp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var shaft:=ShaderMaterial.new()
 	var additive := Shader.new()
 	additive.code = shader.code.replace("unshaded,","unshaded, blend_add,")
@@ -819,6 +831,11 @@ func _airlight() -> void:
 	var broad:=shaft.duplicate() as ShaderMaterial
 	broad.set_shader_parameter("span",Vector2(7.7,28.5))
 	broad.set_shader_parameter("density",.61)
+	for i in (2 if low else 4):
+		var godray:=_mesh(quad,broad,Vector3(-52.+i*51.,6.,geo.lake_spawn.y-37.-i*17.))
+		godray.layers=2
+		godray.custom_aabb=AABB(Vector3(-21,-21,-21),Vector3(42,42,42))
+		godray.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in (5 if low else 12):
 		var uv:=geo.trail.sample_baked(12.+i*8.3)+Vector2(sin(i*2.11)*5.,cos(i*.8)*2.9)
 		var ray:=_mesh(quad,broad if i%3==0 else shaft,geo.point(uv)+Vector3(-.5,6.0,0))
@@ -932,7 +949,7 @@ func _interact() -> void:
 				api.sfx("coin")
 				api.message("已投入一枚赛钱")
 		"sign":
-			if combat.encounter.active:return
+			if combat.current_boss().active:return
 			_set_tour(false)
 			cinematic=4.7
 			gold_trail.clear()
@@ -972,6 +989,7 @@ func _look(delta:Vector2) -> void:
 func _lighting(dt:float=0.0) -> void:
 	var xz:=Vector2(cam.position.x,cam.position.z)
 	var clearance:=cam.position.y-geo.height(xz)
+	lighting.dusk_arena=combat.rumia.level
 	var stage:=lighting.advance(world_time,lighting_preview,dt,geo.forest_weight(xz),clearance)
 	var lantern_glow:=1.-smoothstep(.13,.81,lighting.cycle.tones.x)
 	for lantern in shrine_lights:
@@ -988,6 +1006,7 @@ func _process(dt:float) -> void:
 	world_time=fposmod(world_time+dt,Lighting.Clock.SECONDS)
 	if not pack.rest_seconds.is_empty():
 		var returned := pack.advance_rest(dt)
+		if "rumia" in returned:combat.rumia.revive()
 		if "cirno" in returned: combat.encounter.return_to_lake()
 		rest_save_elapsed += dt
 		if not returned.is_empty() or rest_save_elapsed >= 5.0: _sync_journal()
@@ -1250,3 +1269,18 @@ func _tour(dt:float) -> void:
 			pilot.pose_rider.call(dt,0.0,0.0,pilot.velocity.length())
 	_update_pilot_camera()
 	if tour_offset<=.01 or tour_offset>=length-.01:_set_tour(false)
+
+func _save_photo() -> void:
+	var native := api as CanvasLayer if OS.has_feature("android") else null
+	if native: native.hide()
+	await RenderingServer.frame_post_draw
+	var picture := get_viewport().get_texture().get_image()
+	if native: native.show()
+	if not picture or picture.is_empty(): return
+	if OS.has_feature("web") and api:
+		api.photo(Marshalls.raw_to_base64(picture.save_jpg_to_buffer(.9)))
+	elif OS.has_feature("android") and api:
+		var path := "user://幻想乡留影-%d.jpg" % int(Time.get_unix_time_from_system())
+		if picture.save_jpg(path,.9)==OK:
+			api.message("留影已保存 · 在手记中查看")
+			api.remember_photo(path)

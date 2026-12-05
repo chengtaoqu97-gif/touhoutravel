@@ -3,15 +3,17 @@
 window.CombatHUD = (() => {
   const $ = id => document.getElementById(id);
   const clamp = (x, max = 1) => Math.max(0, Math.min(max, Number(x) || 0));
-  const names = {press: '射击', laser: '激光', spark: '极限火花', ice: '冰锥'};
-  const keys = {press: '左键', laser: '右键 / E', spark: '轻点 Q', ice: 'F'};
+  const names = {press: '射击', laser: '激光', spark: '极限火花', ice: '冰锥', moon: '宵暗月光弹'};
+  const keys = {press: '左键', laser: '右键 / E', spark: '轻点 Q', ice: 'F', moon: 'G'};
   const tips = {
+    moon: '释放追踪月光弹，冷却 4 秒',
     ice: '扇形齐射五枚冰锥，冷却 3.5 秒',
     press: '点按射击，长按连射',
     laser: '右键或 E 开启激光，再按一次中断。有互动提示时 E 优先互动',
     spark: '轻点 Q 释放恋符，长按 Q 骑扫帚下降。消耗 1.00 P'
   };
   const icons = {
+    moon: '<path d="M18 3a9 9 0 1 0 3 13A9 9 0 0 1 18 3Z"/>',
     ice: '<path d="m18 2 2 5-14 14 5-13zM12 8l6-6M6 21 16 7"/>',
     press: '<path d="M3 21l6-4m-2 6 5-6"/><path d="m16.8 4 1.1 4.1L22 9.2l-4.1 1.1-1.1 4.2-1.2-4.2-4.1-1.1 4.1-1.1z"/><circle cx="10.2" cy="14.5" r="2.2"/>',
     laser: '<path d="m3.3 20.7 3-6.7L20.8 3.3l-10.7 14.5z"/><path d="m6.3 18 10.5-10.8M17.7 3l1-1m2.4 5.1 1.4-.5"/>',
@@ -270,6 +272,7 @@ window.CombatHUD = (() => {
       laserOn ? '中断激光' : '激光', !laserOn && (laserCD > .001 || sparkOn), laserOn);
     setAction(controls.spark, sparkCD, 4, '恋符「极限火花」', amount < 1 || sparkCD > .001 || sparkOn, sparkOn);
     controls.spark.classList.toggle('has-power', amount >= 1 && sparkCD <= .001 && !sparkOn);
+    controls.spark.classList.toggle('is-full', amount >= 3.995 && !sparkCD && !sparkOn);
     root.dataset.spell = mode;
     if (available()) {
       if (mode === 'charge' && previous !== mode) announce();
@@ -288,6 +291,9 @@ window.CombatHUD = (() => {
         if (qDown !== null && performance.now() - qDown < 220) aimInput('spark');
         qDown = null;
       }
+    } else if (e.type === 'keydown' && e.code === 'KeyG' && !controls.moon.hidden) {
+      e.preventDefault();
+      if (!e.repeat) aimInput('moon');
     } else if (e.type === 'keydown' && e.code === 'KeyF' && !controls.ice.hidden) {
       e.preventDefault();
       if (!e.repeat) aimInput('ice');
@@ -298,17 +304,23 @@ window.CombatHUD = (() => {
     }
   }
   let bossBar, bossFill, bossStars, bossStatus, bossCaption, lastGraze = 0;
-  function bossState(live, hp, maximum, phase, life, grazes, label, learned, cooldown) {
+  function bossState(live, hp, maximum, phase, life, grazes, label, learned, cooldown, bossName='琪露诺', moonLearned=false, moonCD=0) {
     if (!bossBar) return;
+    controls.moon.hidden = !moonLearned;
+    setAction(controls.moon, moonCD, 4, '宵暗月光弹', !moonLearned || moonCD>.001, false);
     controls.ice.hidden = !learned;
     setAction(controls.ice, cooldown, 3.5, '冰锥', !learned || cooldown > .001, false);
     bossBar.hidden = !live;
     if (!live) { lastGraze = 0; return; }
+    bossBar.querySelector('strong').textContent = bossName;
+    bossBar.classList.toggle('dusk',bossName==='露米娅');
     bossFill.style.width = (100 * clamp(hp / maximum))+'%';
     bossStars.textContent = '★'.repeat(3-Math.floor((phase-1)/2));
     bossStatus.textContent = '生命 '+life+'  ·  GRAZE '+grazes;
     if (grazes > lastGraze) bossStatus.animate?.([{color:'#fff',transform:'scale(1.09)'},{transform:'scale(1)'}],230);
     lastGraze = grazes;
+    if (label && bossCaption.textContent!==label)
+      bossCaption.animate?.([{transform:'translateX(18px)',opacity:0},{transform:'translateX(0)',opacity:1}],260);
     bossCaption.textContent = label;
   }
   function makeUI() {
@@ -326,7 +338,7 @@ window.CombatHUD = (() => {
       '<div class="combat-declare" role="status" hidden><span>恋符</span><strong>「极限火花」</strong></div>';
     $('game').appendChild(root);
     controls = Object.fromEntries([...root.querySelectorAll('[data-cast]')].map(b => [b.dataset.cast, b]));
-    controls.ice.hidden = true;
+    controls.ice.hidden = controls.moon.hidden = true;
     bossBar = document.createElement('section');
     bossBar.className = 'cirno-hud';
     bossBar.hidden = true;

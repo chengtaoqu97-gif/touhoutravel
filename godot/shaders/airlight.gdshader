@@ -14,6 +14,7 @@ uniform float density=1.;
 varying float seed;
 varying float distance_fade;
 varying float scattering;
+varying float low_angle;
 
 void vertex() {
 	vec3 origin=MODEL_MATRIX[3].xyz;
@@ -21,6 +22,7 @@ void vertex() {
 	vec3 eye_delta=CAMERA_POSITION_WORLD-origin;
 	vec3 eye=normalize(eye_delta);
 	vec3 light_axis=normalize(mix(genso_moon_direction,genso_sun_direction,smoothstep(.32,.64,genso_daylight)) + vec3(.0001));
+	low_angle=1.-smoothstep(.13,.62,abs(light_axis.y));
 	vec3 axis=shaft ? light_axis : vec3(0.,1.,0.);
 	vec3 right=normalize(cross(axis,eye)+vec3(.0001));
 	float taper=shaft ? mix(1.62,.20,UV.y) : 1.;
@@ -41,7 +43,7 @@ void fragment() {
 	float feather=longitudinal*exp(-6.8*pow(p.y-movement,2.));
 	float tendril=sin(UV.x*19.2+seed+TIME*.43+UV.y*3.8);
 	feather*=.72+.28*smoothstep(-.1,.66,tendril);
-	float opacity=.23;
+	float opacity=.285;
 	if (shaft) {
 		float dappling=.73+.27*sin(seed+UV.y*6.7+TIME*.31+sin(UV.x*13.));
 		float strands=.43+.57*smoothstep(-.55,.84,sin(UV.x*13.+seed+UV.y*4.3+TIME*.26));
@@ -57,5 +59,5 @@ void fragment() {
 	color=mix(color,vec3(.80,.85,.90),genso_dawn*.63);
 	color=mix(color,shaft?vec3(.89,.70,.57):vec3(.67,.63,.72),genso_dusk*.83);
 	ALBEDO=color;
-	ALPHA=feather*opacity*density*distance_fade*scattering;
+	ALPHA=feather*opacity*density*distance_fade*scattering*(1.+low_angle*.36);
 }

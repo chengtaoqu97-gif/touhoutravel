@@ -23,6 +23,8 @@ var moon := DirectionalLight3D.new()
 var atmosphere := Environment.new()
 var sky_material := ShaderMaterial.new()
 
+var dusk_arena := 0.
+
 func _ready() -> void:
 	name="SummerLighting"
 	var backdrop:=WorldEnvironment.new()
@@ -46,8 +48,8 @@ func _ready() -> void:
 	atmosphere.adjustment_color_correction = preload("res://shaders/paint_curve.tres")
 	atmosphere.glow_enabled = true
 	atmosphere.glow_bloom = 0.0
-	atmosphere.glow_intensity = 0.32
-	atmosphere.glow_hdr_threshold = 1.12
+	atmosphere.glow_intensity = 0.37
+	atmosphere.glow_hdr_threshold = 1.16
 	atmosphere.glow_hdr_scale = 0.55
 	atmosphere.glow_hdr_luminance_cap = 3.4
 	atmosphere.fog_mode = Environment.FOG_MODE_EXPONENTIAL
@@ -122,10 +124,11 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	atmosphere.fog_light_energy=lerpf(.60,.70,daylight)
 	var canopy:=forest_cover*(1.0-smoothstep(8.,175.,clearance))
 	var altitude_thinning := lerpf(1., .42, smoothstep(180., 1650., clearance))
-	var valley_haze := lerpf(.00032, .00034, daylight) * altitude_thinning
-	atmosphere.fog_density = lerpf(valley_haze, .0010, canopy) * (1. + .18*dawn + .07*dusk)
+	var valley_haze := lerpf(.00036, .00040, daylight) * altitude_thinning
+	atmosphere.fog_density = lerpf(valley_haze, .00119, canopy) * (1. + .18*dawn + .07*dusk)
 	atmosphere.fog_height_density = .0017 + .0012*dawn
-	atmosphere.fog_sun_scatter = .046 + .044*daylight
+	atmosphere.fog_sun_scatter = .072 + .075*daylight + .078*(dawn+dusk)
+	atmosphere.tonemap_exposure=.98-.105*dusk_arena
 	return cycle.phase
 
 func _set_light(light:DirectionalLight3D, direction:Vector3, tint:Color, energy:float, shadows:float, blur:float) -> void:

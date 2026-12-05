@@ -73,5 +73,5 @@ void fragment() {
 	color = mix(color, vec3(1.14, 1.12, 1.04), spell.z * .86) + vec3(.37, .255, .135) * spell.w;
 	color *= 1.-rider_contact(surface_world);
 	float coverage=smoothstep(.006,.14+min(.18,fwidth(depth)),depth);
-	ALBEDO = mix(dry_edge,water_air(color, length(to_eye)),coverage);
+	ALBEDO = mix(dry_edge,lake_veil(water_air(color,length(to_eye)),surface_world,CAMERA_POSITION_WORLD,TIME),coverage);
 }

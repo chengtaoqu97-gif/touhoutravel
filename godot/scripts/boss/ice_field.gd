@@ -2,7 +2,8 @@ extends Node3D
 ## Positions stay in world space. Batch removal swaps the complete per-shot record.
 const Batch = preload("res://scripts/combat/combat_pool.gd").Batch
 const ICE := preload("res://boss/ice.gdshader")
-enum Kind { LANCE, FLAKE, ORB, FROZEN, HAIL, PLAYER }
+enum Kind { LANCE, FLAKE, ORB, FROZEN, HAIL, PLAYER, RED, BLUE, GREEN, GOLD, PURPLE, PEARL, INDIGO, GUIDED, MOON }
+var boundary_frozen := false
 var enemy: Batch
 var friendly: Batch
 var rng := RandomNumberGenerator.new()
@@ -12,10 +13,11 @@ func _ready() -> void:
 	friendly = Batch.new(self,"PlayerIce",0,25,ICE)
 
 func clear_enemy() -> void:
+	boundary_frozen = false
 	enemy.count = 0
 	enemy.publish_bounds()
 
-func emit(at: Vector3, direction: Vector3, speed: float, kind: Kind, curve: float = 0.) -> void:
+func emit(at: Vector3, direction: Vector3, speed: float, kind: int, curve: float = 0.) -> void:
 	var i := enemy.add(at,direction.normalized()*clampf(speed,8.,14.),kind,7.8,rng.randf())
 	if i >= 0:
 		enemy.ground[i] = curve # Signed turn rate; grazed state lives in seed's integer part.
@@ -39,7 +41,11 @@ func step_enemy(dt: float, last: Vector3, player: Vector3, encounter: Node) -> v
 	for i in range(enemy.count-1,-1,-1):
 		var start := enemy.positions[i]
 		var velocity := enemy.velocities[i].rotated(Vector3.UP,enemy.ground[i]*dt)
-		var end := start+velocity*dt
+		if boundary_frozen:
+			velocity=enemy.velocities[i]
+		elif enemy.kinds[i]==Kind.GUIDED and enemy.ages[i]<1.1:
+			velocity=velocity.normalized().slerp(start.direction_to(player),1.-exp(-.65*dt))*velocity.length()
+		var end := start if boundary_frozen else start+velocity*dt
 		var from := start-last
 		var delta := end-player-from
 		var t := clampf(-from.dot(delta)/maxf(.000001,delta.length_squared()),0.,1.)
@@ -59,6 +65,9 @@ func step_enemy(dt: float, last: Vector3, player: Vector3, encounter: Node) -> v
 			enemy.remove(i)
 	draw_batch(enemy)
 
+func moonshot(origin: Vector3, direction: Vector3) -> bool:
+	return friendly.add(origin,direction*35.,Kind.MOON,3.8,rng.randf())>=0
+
 func volley(origin: Vector3, direction: Vector3, up: Vector3) -> void:
 	for i in range(-2,3):
 		friendly.add(origin,direction.rotated(up,i*.093)*48.,Kind.PLAYER,3.2,rng.randf())
@@ -76,11 +85,12 @@ func step_friendly(dt: float, combat: Node) -> void:
 			if alignment > closest:
 				closest = alignment
 				steer = offset.normalized()
-		velocity = velocity.normalized().slerp(steer,1.-exp(-1.7*dt))*48.
+		var moon := friendly.kinds[i]==Kind.MOON
+		velocity = velocity.normalized().slerp(steer,1.-exp(-(3.3 if moon else 1.7)*dt))*(35. if moon else 48.)
 		var end := start+velocity*dt
 		var hit: Dictionary = combat.trace_shot(start,end)
 		if not hit.is_empty():
-			combat._hit(hit,14)
+			combat._hit(hit,32 if moon else 14)
 			combat.pool.burst(hit.position,true,true)
 			combat._sound("shatter")
 			friendly.remove(i)
@@ -98,5 +108,5 @@ func draw_batch(batch: Batch) -> void:
 		var dir := batch.velocities[i].normalized()
 		var basis := Basis.IDENTITY if dir.is_zero_approx() else Basis.looking_at(-dir,Vector3.RIGHT if absf(dir.y)>.98 else Vector3.UP)
 		batch.mesh.set_instance_transform(i,Transform3D(basis,batch.positions[i]))
-		batch.mesh.set_instance_custom_data(i,Color(batch.kinds[i]/5.,fposmod(batch.seeds[i],1.),0.,1.))
+		batch.mesh.set_instance_custom_data(i,Color(batch.kinds[i]/15.,fposmod(batch.seeds[i],1.),0.,1.))
 	batch.publish_bounds()

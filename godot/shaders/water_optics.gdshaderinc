@@ -238,3 +238,22 @@ vec3 water_air(vec3 color, float distance_m) {
 	tint = mix(tint,vec3(.45,.405,.508),genso_dusk*.71);
 	return mix(color,tint,haze*.62);
 }
+
+// Integrate the camera ray through the 0.5–8 m lake layer in closed form.
+// World-anchored drift keeps the veil stationary when the camera turns.
+vec3 lake_veil(vec3 water, vec3 surface, vec3 camera, float time){
+	vec3 delta=camera-surface;
+	float dy=max(.001,delta.y);
+	float a=clamp((.5-surface.y)/dy,0.,1.);
+	float b=clamp((8.-surface.y)/dy,0.,1.);
+	float travel=length(delta)*max(0.,b-a);
+	vec2 mid=surface.xz+delta.xz*(a+b)*.5;
+	float folds=.52+.26*sin(dot(mid,vec2(.020,.014))+time*.075+.8*sin(mid.y*.047))+.18*cos(dot(mid,vec2(.013,-.027))-time*.052);
+	vec3 axis=normalize(mix(genso_moon_direction,genso_sun_direction,smoothstep(.28,.68,genso_daylight))+vec3(.00001));
+	float forward=pow(max(dot(-normalize(delta+vec3(.0001)),axis),0.),5.);
+	vec3 mist=mix(vec3(.27,.36,.55),vec3(.75,.84,.90),genso_daylight);
+	mist=mix(mist,vec3(.91,.73,.63),genso_dusk*.62);
+	mist+=mix(vec3(.22,.30,.48),vec3(.45,.34,.20),genso_daylight)*forward;
+	float density=.00095*(.65+folds)*(1.+.7*genso_dawn+.32*genso_night);
+	return mix(water,mist,min(.16,1.-exp(-travel*density)));
+}

@@ -61,5 +61,5 @@ void fragment() {
 	color = water_wake_color(color,wake.z);
 	color = mix(color, vec3(1.14, 1.12, 1.04), spell.z * .86) + vec3(.37, .255, .135) * spell.w;
 	color*=1.-rider_contact(surface_world);
-	ALBEDO = water_air(color,length(to_eye));
+	ALBEDO = lake_veil(water_air(color,length(to_eye)),surface_world,CAMERA_POSITION_WORLD,TIME);
 }

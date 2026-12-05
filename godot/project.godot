@@ -14,6 +14,7 @@ window/size/viewport_height.android=540
 window/stretch/mode.android="canvas_items"
 window/stretch/aspect.android="expand"
 window/handheld/orientation=0
+window/handheld/orientation.android=6
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
