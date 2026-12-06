@@ -5,9 +5,9 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 ## 立即游玩与下载
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
-- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.16.2.apk)
-- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.16.2)
-- **寻找露米娅**　白天到雾之湖南岸，在观蛙告示牌东侧的水边与她交谈。午夜从魔法森林起点面向小径抬头，她会在半径 5.5 米内绕圈飞行，向她靠近即可挑战。设置中的「露米娅模型」支持在本机导入 Aluda 柔軟剤版 PMX 与原贴图。[公开版模型三视图](docs/rumia-three-views.webp)
+- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.16.3.apk)
+- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.16.3)
+- **寻找露米娅**　白天到雾之湖南岸，在观蛙告示牌东侧的水边与她交谈。午夜从魔法森林起点面向小径抬头，她会在半径 5.5 米内绕圈飞行，向她靠近即可挑战。在湖边与露米娅互动，或打开设置中的「露米娅模型」，即可在本机导入 Aluda 柔軟剤版 PMX 与原贴图。[直接打开网页模型面板](https://chengtaoqu97-gif.github.io/touhoutravel/?rumia=1)[公开版模型三视图](docs/rumia-three-views.webp)
 
 
 ## 运行
