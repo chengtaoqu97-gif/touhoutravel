@@ -1,9 +1,12 @@
 extends Node3D
 ## Three fixed-size draw batches. Active entries are contiguous; removal swaps the last entry.
 const SPRITE := preload("res://shaders/combat/pool_sprite.gdshader")
+const FLARE_SPRITE := preload("res://shaders/combat/pool_flare.gdshader")
 const SHOT_CAPACITY := 80
 const PICKUP_CAPACITY := 128
 const MOTE_CAPACITY := 192
+const FLARE_CAPACITY := 640
+enum Flare { HIT, PLAYER_HIT, CANCEL, BREAK, POINT }
 const MAGNET_RADIUS := 12.0
 const SHOT_SPEED := 102.0
 const SHOT_LIFE := 2.15
@@ -84,6 +87,8 @@ class Batch:
 var _shots: Batch
 var _items: Batch
 var _motes: Batch
+var _flares: Batch
+var _sizes := PackedFloat32Array()
 var _rng := RandomNumberGenerator.new()
 var shots_fired := 0
 var shot_impacts := 0
@@ -98,6 +103,8 @@ var pickup_count: int:
 	get: return _items.count if _items != null else 0
 var mote_count: int:
 	get: return _motes.count if _motes != null else 0
+var flare_count: int:
+	get: return _flares.count if _flares != null else 0
 
 func _ready() -> void:
 	top_level = true
@@ -105,9 +112,11 @@ func _ready() -> void:
 	_shots = Batch.new(self, "Danmaku", 0, SHOT_CAPACITY, SPRITE)
 	_items = Batch.new(self, "RedPowerItems", 1, PICKUP_CAPACITY, SPRITE)
 	_motes = Batch.new(self, "ImpactGlints", 2, MOTE_CAPACITY, SPRITE)
+	_flares = Batch.new(self, "HitFlares", 3, FLARE_CAPACITY, FLARE_SPRITE)
+	_sizes.resize(FLARE_CAPACITY)
 
 func clear() -> void:
-	for batch: Batch in [_shots, _items, _motes]:
+	for batch: Batch in [_shots, _items, _motes, _flares]:
 		batch.count = 0
 		batch.mesh.visible_instance_count = 0
 	_has_player_sample = false
@@ -144,6 +153,21 @@ func burst(at: Vector3, water: bool, strong: bool = false) -> void:
 		if _motes.add(at, velocity, kind, lifetime, _rng.randf()) < 0:
 			break
 
+## Hit feedback sprites. Size is the world-space radius of the quad.
+func flare(at: Vector3, kind: int, size: float, lifetime: float) -> void:
+	var idx := _flares.add(at, Vector3.ZERO, kind, lifetime, _rng.randf())
+	if idx >= 0:
+		_sizes[idx] = size
+
+## Turns cancelled enemy bullets into points that drift out, then home in on Marisa.
+func cancel_points(spots: PackedVector3Array) -> void:
+	for at in spots:
+		var spread := Vector3(_rng.randf_range(-1.,1.),_rng.randf_range(.4,1.6),_rng.randf_range(-1.,1.)) * 2.4
+		var idx := _flares.add(at, spread, Flare.POINT, 1.6, _rng.randf())
+		if idx < 0:
+			break
+		_sizes[idx] = 0.22
+
 func advance(dt: float, player_pos: Vector3, trace: Callable, on_hit: Callable,
 		on_pickup: Callable, ground_height: Callable) -> void:
 	if dt <= 0.0:
@@ -154,6 +178,7 @@ func advance(dt: float, player_pos: Vector3, trace: Callable, on_hit: Callable,
 	_step_shots(dt, trace, on_hit)
 	_step_items(dt, player_pos, player_velocity, on_pickup, ground_height)
 	_step_motes(dt)
+	_step_flares(dt, player_pos)
 
 func _step_shots(dt: float, trace: Callable, on_hit: Callable) -> void:
 	for i in range(_shots.count - 1, -1, -1):
@@ -248,3 +273,35 @@ func _step_motes(dt: float) -> void:
 		_motes.mesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), _motes.positions[i]))
 		_motes.mesh.set_instance_custom_data(i, Color(float(_motes.kinds[i]) * 0.5, _motes.seeds[i], t, 1.0))
 	_motes.publish_bounds()
+
+
+func _step_flares(dt: float, player: Vector3) -> void:
+	for i in range(_flares.count - 1, -1, -1):
+		var age := _flares.ages[i] + dt
+		_flares.ages[i] = age
+		if _flares.kinds[i] == Flare.POINT:
+			var pos := _flares.positions[i]
+			var velocity := _flares.velocities[i]
+			if age > 0.22:
+				var offset := player - pos
+				var distance := offset.length()
+				if distance < 0.6:
+					_remove_flare(i)
+					continue
+				velocity = velocity.lerp(offset / maxf(distance, 0.001) * (16.0 + distance * 2.2), 1.0 - exp(-7.0 * dt))
+			else:
+				velocity *= exp(-4.0 * dt)
+			_flares.velocities[i] = velocity
+			_flares.positions[i] = pos + velocity * dt
+		if age >= _flares.lifetimes[i]:
+			_remove_flare(i)
+	for i in _flares.count:
+		var t := _flares.ages[i] / _flares.lifetimes[i]
+		_flares.mesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * _sizes[i]), _flares.positions[i]))
+		_flares.mesh.set_instance_custom_data(i, Color(float(_flares.kinds[i]) * 0.25, _flares.seeds[i], t, 1.0))
+	_flares.publish_bounds()
+
+func _remove_flare(i: int) -> void:
+	_flares.remove(i)
+	if i < _flares.count:
+		_sizes[i] = _sizes[_flares.count]

@@ -38,8 +38,19 @@ var _rng := RandomNumberGenerator.new()
 var _q_since := -1
 var fov_kick := 0.0
 var _shoulder := 0.0
+const FLASH := preload("res://shaders/combat/hit_flash.gdshader")
+var _shake := 0.0
+var _shake_decay := 6.0
+var _shake_clock := 0.0
+var _stop_until := 0
+var _flash_material := ShaderMaterial.new()
+var _flash_meshes: Dictionary = {}
+var _flash_level := 0.0
+var _flash_actor: Node = null
+var _flare_wait := 0.0
 
 func _ready() -> void:
+	_flash_material.shader = FLASH
 	add_child(pool)
 	add_child(art)
 	add_child(encounter)
@@ -106,6 +117,7 @@ func cancel() -> void:
 	pulse = 0.0
 	fov_kick = 0.0
 	_shoulder = 0.0
+	_shake = 0.0
 	_needs_aim = true
 	if is_instance_valid(stage):
 		stage.cam.h_offset = 0.0
@@ -298,10 +310,83 @@ func trace_shot(a: Vector3,b: Vector3) -> Dictionary:
 		return {"position":a.lerp(end,best),"water":false,"target":nearest}
 	return solid
 
+## Hit feedback ------------------------------------------------------------
+func shake(strength: float, decay: float = 6.0) -> void:
+	if strength > _shake:
+		_shake = strength
+		_shake_decay = decay
+
+## Briefly slows the whole scene. Uses wall-clock time so it always ends.
+func hitstop(seconds: float, scale: float = 0.08) -> void:
+	if not is_inside_tree() or stage == null:
+		return
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	if until <= _stop_until:
+		return
+	_stop_until = until
+	Engine.time_scale = scale
+	get_tree().create_timer(seconds, true, false, true).timeout.connect(func():
+		if Time.get_ticks_msec() + 2 >= _stop_until:
+			Engine.time_scale = 1.0)
+
+func _boss_flash(actor: Node, level: float) -> void:
+	if actor != _flash_actor:
+		_set_overlay(_flash_actor, null)
+		_flash_actor = actor
+	_flash_level = maxf(_flash_level, level)
+	_set_overlay(actor, _flash_material)
+
+func _set_overlay(actor: Node, material: Material) -> void:
+	if actor == null or not is_instance_valid(actor):
+		return
+	if not _flash_meshes.has(actor):
+		var found: Array[GeometryInstance3D] = []
+		for node in actor.find_children("*", "MeshInstance3D", true, false):
+			found.append(node)
+		_flash_meshes[actor] = found
+	for mesh: GeometryInstance3D in _flash_meshes[actor]:
+		if is_instance_valid(mesh):
+			mesh.material_overlay = material
+
+func _impact_flare(at: Vector3, big: bool = false) -> void:
+	pool.flare(at, Pool.Flare.HIT, 0.85 if big else 0.55, 0.16 if big else 0.12)
+
+## Called by a boss right before its patterns reset at a phase change or defeat.
+func spell_break(at: Vector3, field: Node, final: bool) -> void:
+	var spots := PackedVector3Array()
+	var enemy = field.enemy
+	var step := maxi(1, enemy.count / 260)
+	for i in range(0, enemy.count, step):
+		spots.append(enemy.positions[i])
+	pool.cancel_points(spots)
+	pool.flare(at, Pool.Flare.BREAK, 7.0 if final else 4.8, 0.9 if final else 0.7)
+	pool.flare(at, Pool.Flare.CANCEL, 16.0, 0.75)
+	shake(0.16 if final else 0.10, 4.0)
+	hitstop(0.14 if final else 0.09, 0.12)
+	_boss_flash(current_boss().actor, 1.0)
+	if stage.api:
+		stage.api.combatEvent("break" if not final else "defeat", 1)
+
+## Marisa was struck by an enemy bullet or beam.
+func player_hit(field: Node) -> void:
+	var at: Vector3 = stage.pilot.global_position + Vector3.UP * 0.81
+	field.request_cancel(at, 18.0)
+	pool.flare(at, Pool.Flare.PLAYER_HIT, 3.4, 0.55)
+	pool.flare(at, Pool.Flare.HIT, 1.3, 0.2)
+	shake(0.20, 3.2)
+	hitstop(0.20, 0.06)
+	if stage.api:
+		stage.api.combatEvent("pichuun", 1)
+
 func _hit(impact: Dictionary, damage: int) -> void:
 	if impact.get("boss",false):
 		var boss:=current_boss()
 		if boss.active and boss.prep<=0.:
+			var at: Vector3 = impact.get("position", boss.actor.global_position + Vector3(_rng.randf_range(-.45,.45),_rng.randf_range(-.2,.6),_rng.randf_range(-.45,.45)))
+			if impact.has("position") or _flare_wait <= 0.0:
+				_impact_flare(at, damage >= 12)
+				_flare_wait = 0.07
+			_boss_flash(boss.actor, 0.55 if damage < 12 else 0.85)
 			boss.damage(damage)
 			power = minf(4.,power+.014*minf(damage,8.)/7.)
 			peaceful = 0.
@@ -312,9 +397,13 @@ func _hit(impact: Dictionary, damage: int) -> void:
 	power = minf(4.0,power + 0.014 * minf(damage,8.0)/7.0)
 	peaceful = 0.0
 	_sound("hit")
+	_impact_flare(impact.get("position", target.global_position), damage >= 12)
 	if target.hit(damage):
 		pool.drops(target.global_position,_rng.randi_range(3,5))
 		pool.burst(target.global_position,false,true)
+		pool.flare(target.global_position, Pool.Flare.BREAK, 1.6, 0.4)
+		shake(0.045, 9.0)
+		hitstop(0.045, 0.15)
 
 func _pickup() -> void:
 	power = minf(4.0,power+0.12)
@@ -421,11 +510,22 @@ func advance(dt: float) -> void:
 	presence = move_toward(presence,1.0 if peaceful <= 5.0 else 0.0,dt*3.6)
 	if presence>0.002 or art.visible or mode!="idle":
 		art.update_visuals(muzzle,beam_end,mode,age,presence,pulse,dt)
+	_flare_wait -= dt
+	if _flash_level > 0.0:
+		_flash_level = maxf(0.0, _flash_level - dt * 9.0)
+		_flash_material.set_shader_parameter("amount", _flash_level)
+		if _flash_level <= 0.0:
+			_set_overlay(_flash_actor, null)
 	fov_kick = 8.0 if mode=="spark" else 0.0
 	if mode=="spark":
 		var envelope := smoothstep(0.0,0.12,age)*(1.-smoothstep(2.94,3.2,age))
 		stage.cam.h_offset = 0.044*sin(age*44.0)*envelope
 		stage.cam.v_offset = 0.029*sin(age*37.0+0.7)*envelope
+	if _shake > 0.0005:
+		_shake_clock += dt
+		_shake = _shake * exp(-_shake_decay * dt)
+		stage.cam.h_offset += _shake * sin(_shake_clock * 61.0) * (0.6 + 0.4 * sin(_shake_clock * 13.0))
+		stage.cam.v_offset += _shake * 0.8 * sin(_shake_clock * 53.0 + 1.3)
 	pool.advance(dt,stage.pilot.global_position+Vector3.UP*0.78,trace_shot,_hit,_pickup,terrain.surface)
 	_hud_clock -= dt
 	if _hud_clock<=0.0:

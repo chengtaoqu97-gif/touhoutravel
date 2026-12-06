@@ -72,6 +72,7 @@ func configure(scene: Node,caster: Node) -> void:
 	world=scene
 	combat=caster
 	patterns.field=field
+	field.cancel_sink=combat.pool.cancel_points
 	routine.configure(world.geo, clock_time())
 	home=routine.forest
 	dome.position=home-Vector3.UP*9.
@@ -135,6 +136,7 @@ func strike() -> void:
 	immune=1.5
 	life-=1
 	combat.pool.burst(combat.encounter.core(),true,true)
+	combat.player_hit(field)
 	if life==0:
 		reset()
 		combat.cancel()
@@ -148,6 +150,7 @@ func damage(amount: int) -> void:
 	if not active or prep>0.:return
 	hp=maxi(MAX_HP-phase*120,hp-amount)
 	if hp!=MAX_HP-phase*120:return
+	combat.spell_break(actor.position,field,phase==6)
 	patterns.reset()
 	if phase<6:
 		phase+=1

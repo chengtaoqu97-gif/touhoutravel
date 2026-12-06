@@ -5,20 +5,23 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 ## 立即游玩与下载
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
-- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.15.1.apk)
-- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.15.1)
+- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。[下载 APK](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.16.0.apk)
+- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.16.0)
 - **寻找露米娅**　白天到雾之湖南岸，在观蛙告示牌东侧的水边与她交谈。午夜从魔法森林起点面向小径抬头，向她靠近即可挑战。[游戏模型三视图](docs/rumia-three-views.webp)
 
 
 ## 运行
 
-用 Godot **4.6.3** 导入 `godot/project.godot`，按 F5 进入场景。全新克隆使用棱晶标记和程序化扫帚，可探索、采集并使用战斗技能。
+用 Godot **4.6.3** 导入 `godot/project.godot`，按 F5 进入场景。源码内置配布版魔理莎和扫帚。
 
 安装同版本 Godot 的单线程 Web 导出模板，在工程根目录先运行 `python3 build_web.py`。导出后运行 `python3 -m http.server 8080 --directory dist`，在支持 WebGL 2 的浏览器打开 `http://localhost:8080`。网页开局可选电脑或手机。电脑默认 1440p，手机默认 1080p。资源缓存需使用 HTTPS 或 localhost。
 
 电脑用 WASD 或方向键移动，鼠标拖动转向。步行时按 Shift 跑步、空格跳跃。R 上下扫帚，骑行时用空格和 Q 升降，向前飞时可随视线俯仰，按住 Shift 加速。V 切换第一和第三人称，E 互动，左键射击、右键激光、轻点 Q 释放极限火花。B 打开背包，J 打开飞行手记。第三人称可在视角按钮旁调节镜头距离。手机端可双指同时移动和转向，并用屏幕按钮跑、跳、上下扫帚、升降和全力加速。
 
 ## 玩法
+
+- 设置里可切换四种界面风格：原作、手账、和风和经典。手机端右上角为手记、背包和菜单，其余功能收在菜单里。
+- 琪露诺与露米娅的弹幕采用原作式弹型。命中、符卡击破和被弹都有闪光、消弹和镜头震动，手机上还会振动。
 
 - 妖精和首领战败后会回到自然中休养。游玩满一个幻想乡昼夜（10 分钟）后，琪露诺会回到雾之湖。也可打开设置，点琪露诺旁的「立即复活」。休养进度与冰晶分别存档。
 - 从雾之湖南岸朝湖面飞，靠近琪露诺约 35 米后进入六阶段弹幕战。擦弹回 0.08 P；击败后收取冰晶，在森林炼药台永久习得冰锥（F 或触屏冰锥键）。
@@ -30,7 +33,7 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 可选角色素材
 
-GitHub Pages 与 Android 发布包内置配布版魔理莎。自行从源码导出时可按下列方式接入角色模型。
+源码、GitHub Pages 和 Android 发布包均内置配布版魔理莎。以下说明适用于自行更换素材。
 
 将已获许可的 `marisa.glb`、`marisa_broom.glb` 和配套 UV 贴图放到 `godot/rider/local_assets/`，由 Godot 自动导入。模型沿用 v0.12 工程的骨骼及表情形态。可将已适配的 `walk.tres` 和 `run.tres` 放到该目录的 `gaits/` 子目录，或运行 `python3 bake_ground_gaits.py walk.vmd run.vmd` 从本地 VMD 烘焙。烘焙需要 NumPy 和 SciPy，走路压缩包需先解出 VMD。
 

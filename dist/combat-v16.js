@@ -147,6 +147,13 @@ window.CombatHUD = (() => {
       } else if (name === 'ice' || name === 'shatter') {
         pitched('triangle', 1870, 710, .13, .072);
         pitched('sine', 2330, 1330, .09, .04, output, .025);
+      } else if (name === 'pichuun') {
+        // The classic "pichuun": a falling square sweep over a short sine drop.
+        pitched('square', 1180, 120, .38, .055);
+        pitched('sine', 760, 95, .42, .07, output, .02);
+      } else if (name === 'break' || name === 'defeat') {
+        pitched('sine', 520, 1560, name === 'defeat' ? .5 : .26, .06);
+        pitched('triangle', 1040, 2600, name === 'defeat' ? .45 : .22, .035, output, .04);
       } else if (name === 'shoot') {
         pitched('triangle', 1110, 368, .11, .067);
         pitched('sine', 1661, 1120, .075, .037);
@@ -227,6 +234,7 @@ window.CombatHUD = (() => {
     }, 1800);
   }
   function event(name, value) {
+    window.UITheme?.combatEvent(name);
     if (name === 'audio') {
       sound = !!value;
       if (!sound) audio.silence();

@@ -63,6 +63,7 @@ func _ready() -> void:
 func configure(world: Node, caster: Node) -> void:
 	stage = world
 	combat = caster
+	field.cancel_sink = combat.pool.cancel_points
 	var bank: Vector2 = stage.geo.lake_spawn
 	home = Vector3(bank.x-12.,4.3,bank.y-58.)
 	barrier.setup(stage.geo)
@@ -124,6 +125,7 @@ func damage(amount: int) -> void:
 	var threshold := MAX_HP-phase*SEGMENT
 	hp = maxi(threshold,hp-amount)
 	if hp>threshold:return
+	combat.spell_break(actor.position,field,phase==6)
 	patterns.reset()
 	if phase==6:
 		active = false
@@ -153,6 +155,7 @@ func strike() -> void:
 	life -= 1
 	immune = 1.5
 	combat.pool.burst(core(),true,true)
+	combat.player_hit(field)
 	if life<=0:
 		reset_fight()
 		combat.cancel()

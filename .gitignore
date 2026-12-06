@@ -6,7 +6,15 @@ godot/.godot-editor/
 __pycache__/
 
 # Developer-provided models, textures and motion data
-/godot/rider/local_assets/
+/godot/rider/local_assets/*
+!/godot/rider/local_assets/marisa.glb
+!/godot/rider/local_assets/marisa_broom.glb
+!/godot/rider/local_assets/marisa.glb.import
+!/godot/rider/local_assets/marisa_broom.glb.import
+!/godot/rider/local_assets/marisa*.jpg
+!/godot/rider/local_assets/marisa*.png
+!/godot/rider/local_assets/marisa*.jpg.import
+!/godot/rider/local_assets/marisa*.png.import
 
 # Generated Web export
 /dist/world/

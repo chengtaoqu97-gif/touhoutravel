@@ -1,6 +1,20 @@
 # AI_CONTEXT
 
-版本 **v0.15.1**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+版本 **v0.16.0**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## v0.16.0 · 界面风格与原作弹幕
+
+**界面风格**　网页与 Android 设置里新增「界面风格」：原作（STG 白字描边、符卡宣言、八卦炉魔法阵）、手账（魔理莎笔记本、贴纸、手写字）、和风（木牌、绘马、御札、八卦炉）、经典（v0.15 魔法阵图标）。网页存于 `localStorage['ui-theme-v16']`，Android 存于 `user://ui.cfg`，默认原作。
+- 网页：`dist/themes-v16.css` 以 `html[data-ui]` 限定，经典不受影响；`dist/ui-theme-v16.js` 负责切换、触屏菜单抽屉（地图/留影/昼夜/视角/远近/设置/说明代理原按钮）和被弹闪屏与振动。触屏布局为右下弧形技能盘、左侧移动键、右上手记·背包·菜单。
+- Android：`android_hud.gd` 重写为 `_build()`/`_rebuild()`，切换风格时整体重建，世界接口不变；`--native-ui` 可在桌面检视。
+- 图标与纹理：`dist/assets/ui/<风格>/*.webp` 与 `godot/ui/themes/<风格>/*.png` 同源，由 HTML/SVG 渲染。字体为马善政、龙藏（OFL），按工程用字子集化为 `assets/ui/fonts/*.woff2` 与 `godot/ui/themes/fonts/*.ttf`；新增 UI 文案若出现子集外的字，需重新子集化。
+- 网页文件与缓存版本升至 v16（`app-v16.js`、`combat-v16.js`、`flight-panel-v16.js`、`summer-v16.pck`、`resources-v16.json`）。
+
+**弹幕**　`boss/ice.gdshader` 改为原作式白芯、彩体、深边与光晕：琪露诺米弹与冰晶弹、完美冻结七色中玉与白色冻结玉、露米娅小玉与大玉。魔理莎普攻为半透明星弹。`ice_field.gd` 的 kind 编号未变。
+
+**受击**　`combat_pool.gd` 新增 `HitFlares`（`pool_flare.gdshader`，加法混合、关闭深度测试）：命中闪光、被弹环、消弹环、符卡击破，以及飞向魔理莎的消弹点。`marisa_combat.gd` 提供 `shake()`、`hitstop()`（真实时间计时恢复 `Engine.time_scale`）、首领受击叠加闪白（`hit_flash.gdshader` 作为 material_overlay），以及 `spell_break()`、`player_hit()`。首领阶段切换与击破时清屏转点；被弹时 18 米内消弹（在 `step_enemy` 迭代结束后执行）。事件 `pichuun`/`break`/`defeat` 驱动网页与 Android 的闪屏、音效和振动。
+
+验证：combat_smoke、cirno_battle、rumia_schedule、cirno_motion、audio_smoke、mountain_trees 共 114 项通过；Godot 4.6.3 软件渲染截取弹幕、击破、被弹画面；Android 四种风格以 `--native-ui` 截图核对；Web 导出包在无头浏览器手机模式进场、开菜单无脚本错误。本轮未在实体手机测试帧率与振动；APK 未重新签名打包。
 
 ## v0.15.1 · 露米娅的昼夜行程
 

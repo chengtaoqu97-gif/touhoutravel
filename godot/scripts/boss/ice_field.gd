@@ -7,6 +7,9 @@ var boundary_frozen := false
 var enemy: Batch
 var friendly: Batch
 var rng := RandomNumberGenerator.new()
+var _cancel_at := Vector3.ZERO
+var _cancel_radius := -1.0
+var cancel_sink: Callable
 
 func _ready() -> void:
 	enemy = Batch.new(self,"EnemyIce",0,512,ICE)
@@ -16,6 +19,21 @@ func clear_enemy() -> void:
 	boundary_frozen = false
 	enemy.count = 0
 	enemy.publish_bounds()
+
+## Clears bullets around a point once the current step has finished iterating.
+func request_cancel(at: Vector3, radius: float) -> void:
+	_cancel_at = at
+	_cancel_radius = maxf(_cancel_radius, radius)
+
+func _apply_cancel() -> void:
+	var spots := PackedVector3Array()
+	var r2 := _cancel_radius * _cancel_radius
+	for i in range(enemy.count-1,-1,-1):
+		if enemy.positions[i].distance_squared_to(_cancel_at) <= r2:
+			if spots.size() < 260: spots.append(enemy.positions[i])
+			enemy.remove(i)
+	_cancel_radius = -1.0
+	if cancel_sink.is_valid() and not spots.is_empty(): cancel_sink.call(spots)
 
 func emit(at: Vector3, direction: Vector3, speed: float, kind: int, curve: float = 0.) -> void:
 	var i := enemy.add(at,direction.normalized()*clampf(speed,8.,14.),kind,7.8,rng.randf())
@@ -63,6 +81,7 @@ func step_enemy(dt: float, last: Vector3, player: Vector3, encounter: Node) -> v
 		enemy.ages[i] += dt
 		if enemy.ages[i] > enemy.lifetimes[i] or end.y < -.8:
 			enemy.remove(i)
+	if _cancel_radius > 0.: _apply_cancel()
 	draw_batch(enemy)
 
 func moonshot(origin: Vector3, direction: Vector3) -> bool:

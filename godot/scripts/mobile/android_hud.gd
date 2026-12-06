@@ -1,17 +1,65 @@
 extends CanvasLayer
 ## Native touch controls use the same world commands as the browser HUD.
+## v0.16: three switchable skins (原作 / 手账 / 和风) plus the v0.15 look ("经典").
 
 const Inventory = preload("res://scripts/player/flight_inventory.gd")
+const Meter = preload("res://scripts/boss/health_meter.gd")
 const SAVE_PATH := "user://flight-progress.json"
+const UI_PATH := "user://ui.cfg"
 const REGIONS := {"forest":"魔法森林","lake":"雾之湖","shrine":"博丽神社","ridge":"妖怪之山"}
 const GOAL_LABELS := {"hotpot":"做蘑菇火锅","alchemy":"炼制药剂","ridge":"飞越妖怪之山","visit":"拜访灵梦"}
+const THEMES := ["stg","note","wa","classic"]
+const THEME_NAMES := {"stg":"原作","note":"手账","wa":"和风","classic":"经典"}
+const BODY_FONT := preload("res://scripts/mobile/NativeHud.otf")
+const BRUSH_FONT := preload("res://ui/themes/fonts/ui-Brush.ttf")
+const HAND_FONT := preload("res://ui/themes/fonts/ui-Hand.ttf")
+const SEAL := preload("res://ui/grimoire/seal.gdshader")
+# Classic theme reuses the v0.15 grimoire set.
+const CLASSIC := {"shot":"shot","laser":"laser","spark":"spark","ice":"ice","moon":"moon","broom":"broom","run":"run","boost":"run",
+	"jump":"jump","up":"jump","down":"jump","map":"map","bag":"bag","journal":"journal","settings":"settings","photo":"photo",
+	"clock":"clock","menu":"settings","camera":"photo","help":"settings","back":"map","expand":"map","stick":"stick","knob":"knob"}
+
+## Four small pips for P (bars, stars or seals depending on the skin).
+class PMeter extends Control:
+	var power := 4.0
+	var look := "stg"
+	func _draw() -> void:
+		var w := size.x / 4.0
+		for i in 4:
+			var f := clampf(power - i, 0.0, 1.0)
+			var r := Rect2(i*w + 2, 0, w - 4, size.y)
+			match look:
+				"note":
+					var c := r.get_center()
+					var pts := PackedVector2Array()
+					for k in 10:
+						var a := -PI/2 + k*PI/5
+						var rr := (size.y*.55) if k%2==0 else (size.y*.24)
+						pts.append(c + Vector2(cos(a),sin(a))*rr)
+					draw_colored_polygon(pts, Color("#2f262033"))
+					if f > 0.01:
+						draw_colored_polygon(pts, Color(0.95,0.76,0.24,0.35+0.65*f))
+					draw_polyline(pts + PackedVector2Array([pts[0]]), Color("#2f2620"), 1.2)
+				"wa":
+					var s := Rect2(r.position.x, 0, minf(r.size.x, size.y), size.y)
+					draw_rect(s, Color("#f4ecd92e"))
+					draw_rect(Rect2(s.position, Vector2(s.size.x*f, s.size.y)), Color("#B8372B"))
+				_:
+					var bar := Rect2(r.position.x, size.y*.5-2, r.size.x, 4)
+					draw_rect(bar, Color("#ffffff2e"))
+					draw_rect(Rect2(bar.position, Vector2(bar.size.x*f, bar.size.y)), Color.WHITE)
 
 var world: Node
 var root: Control
+var ui_theme := "stg"
+var place_label: Label
 var stats: Label
+var power_label: Label
+var pmeter: PMeter
+var toast_box: PanelContainer
 var toast: Label
 var spell: Label
-const EMBLEMS := {"射击":"shot","激光":"laser","极限火花":"spark","冰锥":"ice","宵暗月光弹":"moon","骑扫帚":"broom","疾行":"run","跳跃":"jump","升":"jump","降":"jump","地图":"map","背包":"bag","手记":"journal","设置":"settings","留影":"photo","昼夜":"clock"}
+var flash: ColorRect
 var revivals: Dictionary = {}
 var moon_button: Button
 var stick := TextureRect.new()
@@ -25,18 +73,22 @@ var camera_button: Button
 var laser_button: Button
 var spark_button: Button
 var up_button: Button
+var run_button: Button
+var bag_count: Label
 var ice_voice := AudioStreamPlayer.new()
 var ice_tones: Dictionary = {}
 var last_chime := -200
 var ice_button: Button
-var boss_strip := VBoxContainer.new()
-var boss_line := Label.new()
-var boss_caption := Label.new()
-var boss_meter := preload("res://scripts/boss/health_meter.gd").new()
+var boss_strip: PanelContainer
+var boss_line: Label
+var boss_status: Label
+var boss_caption: Label
+var boss_meter: Meter
 var down_button: Button
 var jump_button: Button
 var bag: PanelContainer
 var bag_rows: VBoxContainer
+var menu_panel: PanelContainer
 var toast_timer: Timer
 var spell_timer: Timer
 var move_finger := -1
@@ -51,122 +103,384 @@ var place := "forest"
 var height_m := 0
 var phase := "白昼"
 var current_speed := 0
+var mounted_now := false
+var first_person := false
+var last_boss: Array = []
+var stick_home := Vector2.ZERO
 
 func _ready() -> void:
 	layer = 10
 	add_child(ice_voice)
-	for sound in ["ice","shatter","graze"]:
+	for sound in ["ice","shatter","graze","pichuun","break"]:
 		ice_tones[sound] = ice_chime(sound)
 	Input.emulate_mouse_from_touch = false
+	var config := ConfigFile.new()
+	if config.load(UI_PATH) == OK:
+		var saved: String = config.get_value("ui","theme","stg")
+		if saved in THEMES: ui_theme = saved
+	toast_timer = Timer.new()
+	toast_timer.one_shot = true
+	toast_timer.timeout.connect(func(): if is_instance_valid(toast_box): toast_box.hide())
+	add_child(toast_timer)
+	spell_timer = Timer.new()
+	spell_timer.one_shot = true
+	spell_timer.timeout.connect(func(): if is_instance_valid(spell): spell.text = "")
+	add_child(spell_timer)
+	get_viewport().size_changed.connect(_safe_area,CONNECT_DEFERRED)
+	_build()
+	root.hide()
+
+# ------------------------------------------------------------------ theme helpers
+func _tex(name: String) -> Texture2D:
+	if ui_theme == "classic":
+		return load("res://ui/grimoire/%s.png" % CLASSIC.get(name,"map"))
+	return load("res://ui/themes/%s/%s.png" % [ui_theme, name])
+
+func _title_font() -> Font:
+	return HAND_FONT if ui_theme == "note" else (BRUSH_FONT if ui_theme in ["wa","stg"] else BODY_FONT)
+
+func _text_font() -> Font:
+	return HAND_FONT if ui_theme == "note" else BODY_FONT
+
+func _ink() -> Color:
+	match ui_theme:
+		"note": return Color("#2f2620")
+		"wa": return Color("#F4ECD9")
+		_: return Color("#fff8ec")
+
+func _style_label(label: Label, size: int, title := false, color := Color(0,0,0,0)) -> void:
+	label.add_theme_font_override("font", _title_font() if title else _text_font())
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", _ink() if color.a == 0 else color)
+	if ui_theme == "stg" or ui_theme == "classic":
+		label.add_theme_color_override("font_outline_color", Color("#081228"))
+		label.add_theme_constant_override("outline_size", 6 if ui_theme == "stg" else 4)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _panel_style(kind := "hud") -> StyleBox:
+	match ui_theme:
+		"note":
+			var s := StyleBoxTexture.new()
+			s.texture = load("res://ui/themes/note/texture.png")
+			s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+			s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+			s.set_content_margin_all(12 if kind == "hud" else 22)
+			return s
+		"wa":
+			var s := StyleBoxTexture.new()
+			s.texture = load("res://ui/themes/wa/%s.png" % ("texture" if kind == "hud" else "washi"))
+			s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+			s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+			s.set_content_margin_all(12 if kind == "hud" else 22)
+			return s
+		"stg":
+			var s := StyleBoxFlat.new()
+			if kind == "hud":
+				s.bg_color = Color(0,0,0,0)
+				s.set_content_margin_all(4)
+			else:
+				s.bg_color = Color("#0d1838f2")
+				s.border_color = Color("#ffffff66")
+				s.set_border_width_all(1)
+				s.set_content_margin_all(22)
+			return s
+		_:
+			var s := StyleBoxFlat.new()
+			s.bg_color = Color("#152e27f2") if kind != "hud" else Color("#122721cb")
+			s.border_color = Color("#ccad6a")
+			s.set_border_width_all(1)
+			s.set_corner_radius_all(9)
+			s.set_content_margin_all(12 if kind == "hud" else 18)
+			return s
+
+func _panel_ink() -> Color:
+	# Text colour inside opened panels (bag, settings, menu).
+	match ui_theme:
+		"note": return Color("#2f2620")
+		"wa": return Color("#2a1a0f")
+		_: return Color("#fff8ec")
+
+func save_theme(next: String) -> void:
+	if not next in THEMES: return
+	ui_theme = next
+	var config := ConfigFile.new()
+	config.set_value("ui","theme",next)
+	config.save(UI_PATH)
+	_rebuild()
+	message("界面风格 · " + THEME_NAMES[next])
+
+# ------------------------------------------------------------------ layout
+func _build() -> void:
 	root = Control.new()
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = Theme.new()
-	root.theme.default_font = preload("res://scripts/mobile/NativeHud.otf")
-	get_viewport().size_changed.connect(_safe_area,CONNECT_DEFERRED)
+	root.theme.default_font = BODY_FONT
 	_safe_area.call_deferred()
-	root.hide()
-	var header := VBoxContainer.new()
-	header.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_pin(header,Vector2.ZERO,Vector2(16,14))
-	stats = Label.new()
-	stats.add_theme_font_size_override("font_size",20)
-	header.add_child(stats)
-	var menu := HBoxContainer.new()
-	header.add_child(menu)
-	camera_button = _button(menu,"视角",func(): world._command(["camera",not world.pilot.first_person]),false)
-	_button(menu,"背包",_toggle_bag,false)
-	_button(menu,"手记",_journal,false)
-	_button(menu,"留影",func(): world._command(["photo",0]),false)
-	_button(menu,"昼夜",_clock_preview,false)
-	_button(menu,"设置",_show_settings,false)
-	_button(menu,"地图",_toggle_starts,false)
 
-	header.add_child(boss_strip)
-	boss_strip.add_child(boss_line)
-	boss_strip.add_child(boss_meter)
-	boss_meter.custom_minimum_size = Vector2(265,6)
-	boss_strip.add_child(boss_caption)
+	# Top-left: place, readouts and P.
+	var info := PanelContainer.new()
+	info.add_theme_stylebox_override("panel", _panel_style())
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pin(info, Vector2.ZERO, Vector2(14,10))
+	var info_rows := VBoxContainer.new()
+	info_rows.add_theme_constant_override("separation", 2)
+	info.add_child(info_rows)
+	place_label = Label.new()
+	_style_label(place_label, 30 if ui_theme in ["note","wa"] else 24, true)
+	info_rows.add_child(place_label)
+	stats = Label.new()
+	_style_label(stats, 17 if ui_theme == "note" else 16)
+	info_rows.add_child(stats)
+	var prow := HBoxContainer.new()
+	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_rows.add_child(prow)
+	power_label = Label.new()
+	_style_label(power_label, 18, false, Color("#f4a7c0") if ui_theme == "stg" else (Color("#b33b2e") if ui_theme == "note" else (Color("#e9c97f") if ui_theme == "wa" else Color(0,0,0,0))))
+	prow.add_child(power_label)
+	pmeter = PMeter.new()
+	pmeter.look = ui_theme
+	pmeter.custom_minimum_size = Vector2(120, 18)
+	pmeter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prow.add_child(pmeter)
+
+	# Top centre: boss strip.
+	boss_strip = PanelContainer.new()
+	boss_strip.add_theme_stylebox_override("panel", _panel_style())
+	boss_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pin(boss_strip, Vector2(0.5,0), Vector2(-230,10))
+	boss_strip.custom_minimum_size.x = 460
+	var boss_rows := VBoxContainer.new()
+	boss_strip.add_child(boss_rows)
+	var head := HBoxContainer.new()
+	boss_rows.add_child(head)
+	boss_line = Label.new()
+	_style_label(boss_line, 22, true)
+	head.add_child(boss_line)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	boss_status = Label.new()
+	_style_label(boss_status, 15)
+	head.add_child(boss_status)
+	boss_meter = Meter.new()
+	boss_meter.custom_minimum_size = Vector2(440, 4 if ui_theme == "stg" else 9)
+	match ui_theme:
+		"stg": boss_meter.back = Color("#ffffff30"); boss_meter.fill = Color.WHITE; boss_meter.tick = Color("#0d1838"); boss_meter.glow = Color("#82d2ff66")
+		"note": boss_meter.back = Color("#2f262022"); boss_meter.fill = Color("#6f9fd8"); boss_meter.tick = Color("#2f2620")
+		"wa": boss_meter.back = Color("#00000055"); boss_meter.fill = Color("#B8372B"); boss_meter.tick = Color("#3f2716")
+	boss_rows.add_child(boss_meter)
+	boss_caption = Label.new()
+	_style_label(boss_caption, 30 if ui_theme != "classic" else 22, true, Color("#b33b2e") if ui_theme == "note" else (Color("#e9c97f") if ui_theme == "wa" else Color(0,0,0,0)))
+	boss_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if ui_theme == "stg" else HORIZONTAL_ALIGNMENT_LEFT
+	boss_rows.add_child(boss_caption)
 	boss_strip.hide()
 
-	_pin(stick,Vector2(0,1),Vector2(18,-125))
-	stick.size=Vector2(106,106)
-	stick.texture=preload("res://ui/grimoire/stick.png")
-	stick.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	stick.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	stick.add_child(knob)
-	knob.texture=preload("res://ui/grimoire/knob.png")
-	knob.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	knob.size=Vector2(44,44)
-	knob.position=Vector2(31,31)
-	knob.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	# Top-right: journal, bag, menu.
+	var corner := HBoxContainer.new()
+	corner.add_theme_constant_override("separation", 6)
+	_pin(corner, Vector2(1,0), Vector2(-14-3*64-12,8))
+	_icon_button(corner,"手记","journal",_journal,Vector2(64,64))
+	var bag_button := _icon_button(corner,"背包","bag",_toggle_bag,Vector2(64,64))
+	bag_count = Label.new()
+	_style_label(bag_count, 14, false, Color.WHITE if ui_theme != "stg" else Color("#ffe28a"))
+	bag_count.position = Vector2(8, 52)
+	bag_count.custom_minimum_size = Vector2(48, 0)
+	bag_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if ui_theme in ["note","wa"]:
+		var pill := StyleBoxFlat.new()
+		pill.bg_color = Color("#b33b2e") if ui_theme == "note" else Color("#B8372B")
+		pill.set_corner_radius_all(10 if ui_theme == "note" else 0)
+		bag_count.add_theme_stylebox_override("normal", pill)
+	bag_button.add_child(bag_count)
+	_icon_button(corner,"菜单","menu",_toggle_menu,Vector2(64,64))
 
-	var controls := VBoxContainer.new()
-	_pin(controls,Vector2(1,1),Vector2(-244,-178))
-	var actions := HBoxContainer.new()
-	controls.add_child(actions)
-	var shoot_button := _button(actions,"射击",Callable())
+	# Joystick.
+	stick = TextureRect.new()
+	knob = TextureRect.new()
+	_pin(stick,Vector2(0,1),Vector2(18,-182))
+	stick.size = Vector2(160,160)
+	stick.texture = _tex("stick")
+	stick.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stick.add_child(knob)
+	knob.texture = _tex("knob")
+	knob.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	knob.size = Vector2(62,62)
+	knob.position = Vector2(49,49)
+	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	# Bottom-right thumb cluster: the shot in the corner, skills on an arc.
+	var cluster := Control.new()
+	cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cluster.size = Vector2(250,250)
+	_pin(cluster, Vector2(1,1), Vector2(-260,-260))
+	cluster.size = Vector2(250,250)
+	var shoot_button := _icon_button(cluster,"射击","shot",Callable(),Vector2(104,104) if ui_theme == "wa" else Vector2(94,94))
+	_place(shoot_button, 0, 0)
 	shoot_button.button_down.connect(func(): world._command(["combat","press"]))
 	shoot_button.button_up.connect(func(): world._command(["combat","release"]))
-	laser_button = _button(actions,"激光",func(): world._command(["combat","laser"]))
-	spark_button = _button(actions,"极限火花",func(): world._command(["combat","spark"]))
+	var skill := Vector2(59,118) if ui_theme == "wa" else Vector2(70,70)
+	laser_button = _icon_button(cluster,"激光","laser",func(): world._command(["combat","laser"]),skill)
+	spark_button = _icon_button(cluster,"极限火花","spark",func(): world._command(["combat","spark"]),skill)
+	ice_button = _icon_button(cluster,"冰锥","ice",func(): world._command(["combat","ice"]),skill)
+	moon_button = _icon_button(cluster,"宵暗月光弹","moon",func(): world._command(["combat","moon"]),skill)
+	if ui_theme == "wa":
+		_place(laser_button,159,46,-16.)
+		_place(spark_button,113,103,-6.)
+		_place(ice_button,59,127,4.)
+		_place(moon_button,3,124,14.)
+	else:
+		_place(laser_button,152,12)
+		_place(spark_button,134,82)
+		_place(ice_button,82,134)
+		_place(moon_button,12,152)
+	ice_button.hide()
+	moon_button.hide()
 
-	var motion := HBoxContainer.new()
-	controls.add_child(motion)
-	mount_button = _button(motion,"骑扫帚",func(): world._command(["mount",0]))
-	jump_button = _button(motion,"跳跃",func(): world._command(["jump",0]))
-	up_button = _button(motion,"升",Callable())
-	down_button = _button(motion,"降",Callable())
+	# Movement column left of the cluster.
+	var motion := Control.new()
+	motion.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	motion.size = Vector2(170,170)
+	_pin(motion, Vector2(1,1), Vector2(-260-178,-178))
+	motion.size = Vector2(170,170)
+	jump_button = _icon_button(motion,"跳跃","jump",func(): world._command(["jump",0]),Vector2(78,78))
+	_place(jump_button,4,4)
+	up_button = _icon_button(motion,"升","up",Callable(),Vector2(70,70))
+	_place(up_button,8,88)
+	down_button = _icon_button(motion,"降","down",Callable(),Vector2(70,70))
+	_place(down_button,8,8)
 	up_button.button_down.connect(func(): _set_rise(1.0))
 	up_button.button_up.connect(func(): _set_rise(0.0))
 	down_button.button_down.connect(func(): _set_rise(-1.0))
 	down_button.button_up.connect(func(): _set_rise(0.0))
-	var run_button := _button(motion,"疾行",Callable())
+	run_button = _icon_button(motion,"疾行","run",Callable(),Vector2(70,70))
+	_place(run_button,8,92)
 	run_button.toggle_mode = true
-	run_button.toggled.connect(func(value: bool): world._command(["run",value]))
+	run_button.toggled.connect(func(value: bool):
+		world._command(["run",value])
+		_highlight(run_button, value))
+	mount_button = _icon_button(root,"骑扫帚","broom",func(): world._command(["mount",0]),Vector2(70,70))
+	_pin(mount_button, Vector2(1,1), Vector2(-14-70,-260-90))
 
-	var nearby := HBoxContainer.new()
-	controls.add_child(nearby)
-	ice_button = _button(nearby,"冰锥",func(): world._command(["combat","ice"]))
-	ice_button.hide()
-	moon_button=_button(nearby,"宵暗月光弹",func(): world._command(["combat","moon"]))
-	moon_button.hide()
-	interact_button = _button(nearby,"互动",func(): world._command(["interact",0]))
-	_button(nearby,"巡游",func(): world._command(["tour",0]))
+	# Interact pill, toast, spell banner, flash.
+	interact_button = _button(root,"互动",func(): world._command(["interact",0]),false)
+	interact_button.custom_minimum_size = Vector2(170,50)
+	_pin(interact_button, Vector2(0.5,1), Vector2(-85,-70))
+	if ui_theme != "classic":
+		var pill := _panel_style()
+		if ui_theme == "stg":
+			var dark := StyleBoxFlat.new()
+			dark.bg_color = Color("#0a1230b0")
+			dark.border_color = Color("#ffffffaa")
+			dark.set_border_width_all(1)
+			pill = dark
+		pill.content_margin_left = 18
+		pill.content_margin_right = 18
+		for state_name in ["normal","hover","pressed"]:
+			interact_button.add_theme_stylebox_override(state_name, pill)
+		for state_name in ["font_color","font_hover_color","font_pressed_color"]:
+			interact_button.add_theme_color_override(state_name, _ink())
 	interact_button.hide()
-
+	toast_box = PanelContainer.new()
+	toast_box.add_theme_stylebox_override("panel", _panel_style("panel") if ui_theme != "stg" else _panel_style())
+	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pin(toast_box, Vector2(0.5,0), Vector2(-260,132))
+	toast_box.custom_minimum_size.x = 520
+	toast = Label.new()
+	_style_label(toast, 20, ui_theme == "wa", _panel_ink() if ui_theme in ["note","wa"] else Color(0,0,0,0))
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	toast_box.add_child(toast)
+	toast_box.hide()
+	spell = Label.new()
+	_style_label(spell, 40 if ui_theme != "classic" else 28, true, Color("#ffe3a0") if ui_theme == "classic" else (Color("#b33b2e") if ui_theme == "note" else Color.WHITE))
+	if ui_theme == "note" or ui_theme == "wa":
+		spell.add_theme_color_override("font_outline_color", Color("#F3EAD3"))
+		spell.add_theme_constant_override("outline_size", 10)
+	_pin(spell,Vector2(0.38,0.30),Vector2(0,0))
 	var reticle := Label.new()
 	reticle.text = "＋"
 	reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pin(reticle,Vector2(0.5,0.5),Vector2(-10,-10))
-	toast = Label.new()
-	toast.add_theme_font_size_override("font_size",20)
-	_pin(toast,Vector2(0,1),Vector2(16,-42))
-	spell = Label.new()
-	spell.add_theme_font_size_override("font_size",28)
-	spell.modulate = Color("#ffe3a0")
-	_pin(spell,Vector2(0.45,0),Vector2(0,37))
-	toast_timer = Timer.new()
-	toast_timer.one_shot = true
-	toast_timer.timeout.connect(func(): toast.text = "")
-	add_child(toast_timer)
-	spell_timer = Timer.new()
-	spell_timer.one_shot = true
-	spell_timer.timeout.connect(func(): spell.text = "")
-	add_child(spell_timer)
+	flash = ColorRect.new()
+	flash.color = Color(1.0,0.45,0.55,0.0) if ui_theme != "note" else Color(0.7,0.23,0.18,0.0)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(flash)
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	# Panels: bag/settings in the centre, menu as a right-hand drawer.
 	bag = PanelContainer.new()
-	_pin(bag,Vector2(0.5,0.12),Vector2(-211,0))
+	bag.add_theme_stylebox_override("panel", _panel_style("panel"))
+	_pin(bag,Vector2(0.5,0.08),Vector2(-250,0))
 	bag_rows = VBoxContainer.new()
+	bag_rows.add_theme_constant_override("separation", 8)
 	bag.add_child(bag_rows)
-	bag.custom_minimum_size.x = 420
+	bag.custom_minimum_size.x = 500
 	bag.hide()
-	flightMode(false)
+	menu_panel = PanelContainer.new()
+	menu_panel.add_theme_stylebox_override("panel", _panel_style("panel"))
+	_pin(menu_panel, Vector2(1,0), Vector2(-400,0))
+	menu_panel.custom_minimum_size = Vector2(400, 540)
+	var menu_rows := VBoxContainer.new()
+	menu_rows.add_theme_constant_override("separation", 12)
+	menu_panel.add_child(menu_rows)
+	var menu_title := Label.new()
+	menu_title.text = "幻想乡巡游 · " + THEME_NAMES[ui_theme]
+	_style_label(menu_title, 30, true, _panel_ink())
+	menu_rows.add_child(menu_title)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	menu_rows.add_child(grid)
+	_menu_item(grid,"地图","map",_toggle_starts)
+	_menu_item(grid,"留影","photo",func(): world._command(["photo",0]))
+	_menu_item(grid,"昼夜","clock",_clock_preview)
+	camera_button = _menu_item(grid,"第一人称" if first_person else "第三人称","camera",func(): world._command(["camera",not world.pilot.first_person]))
+	_menu_item(grid,"巡游","back",func(): world._command(["tour",0]))
+	_menu_item(grid,"设置","settings",_show_settings)
+	var foot := HBoxContainer.new()
+	menu_rows.add_child(foot)
+	var cycle := _button(foot,"换界面风格",func(): save_theme(THEMES[(THEMES.find(ui_theme)+1) % THEMES.size()]),false)
+	cycle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var shut := _button(foot,"关闭",func(): menu_panel.hide(),false)
+	shut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_panel.hide()
+	flightMode(mounted_now)
+	_refresh_stats()
+	_refresh_count()
+
+func _rebuild() -> void:
+	var was_visible := root.visible
+	for button: Button in touch_buttons.values():
+		if is_instance_valid(button): button.button_up.emit()
+	touch_buttons.clear()
+	move_finger = -1
+	look_finger = -1
+	move_axis = Vector2.ZERO
+	buttons.clear()
+	revivals.clear()
+	root.queue_free()
+	_build()
+	root.visible = was_visible
+	if not last_boss.is_empty(): callv("bossState", last_boss)
+	if is_instance_valid(world) and world.get("combat") != null:
+		world.combat._previous_hud.clear()
+
+func _place(control: Control, right: float, bottom: float, degrees := 0.0) -> void:
+	var parent_size: Vector2 = control.get_parent().size
+	control.size = control.custom_minimum_size
+	control.position = parent_size - Vector2(right,bottom) - control.size
+	if degrees != 0.0:
+		control.pivot_offset = control.size * 0.5
+		control.rotation_degrees = degrees
 
 func _safe_area() -> void:
 	var area := DisplayServer.get_display_safe_area()
 	var pixels := DisplayServer.window_get_size()
-	if not area.has_area() or pixels.x<=0 or pixels.y<=0: return
+	if not area.has_area() or pixels.x<=0 or pixels.y<=0 or not is_instance_valid(root): return
 	var factor := get_viewport().get_visible_rect().size/Vector2(pixels)
 	root.offset_left=maxf(0.,area.position.x*factor.x)
 	root.offset_top=maxf(0.,area.position.y*factor.y)
@@ -201,56 +515,120 @@ func _journal() -> void:
 			bag_rows.move_child(preview,1)
 
 func _pin(control: Control, anchor: Vector2, offset: Vector2) -> void:
-	root.add_child(control)
+	if control.get_parent() == null: root.add_child(control)
 	control.set_anchor(SIDE_LEFT,anchor.x)
 	control.set_anchor(SIDE_RIGHT,anchor.x)
 	control.set_anchor(SIDE_TOP,anchor.y)
 	control.set_anchor(SIDE_BOTTOM,anchor.y)
 	control.position = root.size * anchor + offset
+	control.offset_left = offset.x
+	control.offset_top = offset.y
 
+func _register(button: Button, action: Callable) -> void:
+	buttons.append(button)
+	button.tree_exiting.connect(func(): buttons.erase(button))
+	if action.is_valid(): button.pressed.connect(action)
+
+## A text button for panels, styled for the active skin.
 func _button(parent: Control, title: String, action: Callable, large: bool = true) -> Button:
 	var button := Button.new()
 	button.text = title
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(58,49) if large else Vector2(0,39)
+	button.custom_minimum_size = Vector2(58,49) if large else Vector2(0,44)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#223b34e8")
-	style.border_color = Color("#ccad6a")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(9)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
+	var pressed: StyleBoxFlat
+	var ink := _panel_ink()
+	match ui_theme:
+		"stg":
+			style.bg_color = Color("#ffffff10")
+			style.border_color = Color("#ffffff88")
+			style.set_border_width_all(1)
+		"note":
+			style.bg_color = Color("#ffffff00")
+			style.border_color = Color("#2f2620")
+			style.set_border_width_all(2)
+			style.set_corner_radius_all(18)
+		"wa":
+			style.bg_color = Color("#ffffff00")
+			style.border_color = Color("#B8372B")
+			style.set_border_width_all(2)
+			ink = Color("#B8372B")
+		_:
+			style.bg_color = Color("#223b34e8")
+			style.border_color = Color("#ccad6a")
+			style.set_border_width_all(1)
+			style.set_corner_radius_all(9)
+			ink = Color("#fff0cf")
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	pressed = style.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color("#62603e") if ui_theme == "classic" else Color(ink.r,ink.g,ink.b,0.18)
 	button.add_theme_stylebox_override("normal",style)
-	var pressed := style.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color("#62603e")
+	button.add_theme_stylebox_override("hover",style)
 	button.add_theme_stylebox_override("pressed",pressed)
-	if EMBLEMS.has(title):
-		button.text=""
-		button.tooltip_text=title
-		button.accessibility_name=title
-		button.custom_minimum_size=Vector2(48,48)
-		for state_name in ["normal","pressed","focus","hover","disabled","hover_pressed"]:
-			button.add_theme_stylebox_override(state_name,StyleBoxEmpty.new())
-		var art:=TextureRect.new()
-		button.add_child(art)
-		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		art.texture=load("res://ui/grimoire/%s.png" % EMBLEMS[title])
-		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		var seal:=ShaderMaterial.new()
-		seal.shader=preload("res://ui/grimoire/seal.gdshader")
-		seal.set_shader_parameter("down",title=="降")
-		art.material=seal
-		button.set_meta("seal",seal)
+	button.add_theme_stylebox_override("disabled",style)
+	button.add_theme_font_override("font", _title_font() if ui_theme in ["wa","note"] else BODY_FONT)
+	button.add_theme_font_size_override("font_size", 20 if ui_theme in ["wa","note"] else 17)
+	for state_name in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		button.add_theme_color_override(state_name, ink)
+	button.add_theme_color_override("font_disabled_color", Color(ink.r,ink.g,ink.b,0.45))
 	parent.add_child(button)
-	buttons.append(button)
-	button.tree_exiting.connect(func(): buttons.erase(button))
-	if action.is_valid(): button.pressed.connect(action)
+	_register(button, action)
 	return button
 
+## An emblem button whose picture comes from the active skin.
+func _icon_button(parent: Control, title: String, icon: String, action: Callable, size: Vector2) -> Button:
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.tooltip_text = title
+	button.accessibility_name = title
+	button.custom_minimum_size = size
+	button.size = size
+	for state_name in ["normal","pressed","focus","hover","disabled","hover_pressed"]:
+		button.add_theme_stylebox_override(state_name,StyleBoxEmpty.new())
+	var art := TextureRect.new()
+	art.name = "Art"
+	button.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.texture = _tex(icon)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var seal := ShaderMaterial.new()
+	seal.shader = SEAL
+	seal.set_shader_parameter("down", ui_theme == "classic" and icon == "down")
+	art.material = seal
+	button.set_meta("seal",seal)
+	parent.add_child(button)
+	_register(button, action)
+	return button
+
+func _menu_item(parent: Control, title: String, icon: String, action: Callable) -> Button:
+	var button := _button(parent, title, func():
+		menu_panel.hide()
+		action.call(), false)
+	button.custom_minimum_size = Vector2(112, 96)
+	button.icon = _tex(icon)
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.add_theme_constant_override("icon_max_width", 48)
+	return button
+
+func _highlight(button: Button, on: bool) -> void:
+	button.modulate = Color(1.25,1.15,0.85) if on else Color.WHITE
+
+func _toggle_menu() -> void:
+	if menu_panel.visible:
+		menu_panel.hide()
+		return
+	bag.hide()
+	_reset_input()
+	menu_panel.show()
+
+# ------------------------------------------------------------------ input
 func _send_axes() -> void:
-	knob.position=Vector2(31,31)+move_axis*30.
+	knob.position = Vector2(49,49) + move_axis*44.
 	world._command(["touch",move_axis.x,move_axis.y,rise,0.0,0.0])
 
 func _set_rise(value: float) -> void:
@@ -278,13 +656,13 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		if event.index == move_finger:
 			move_finger = -1
-			stick.position = Vector2(18,root.size.y-125)
+			stick.position = Vector2(18,root.size.y-182)
 			move_axis = Vector2.ZERO
 			_send_axes()
 		if event.index == look_finger: look_finger = -1
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not root.visible or bag.visible or not is_instance_valid(world): return
+	if not root.visible or bag.visible or menu_panel.visible or not is_instance_valid(world): return
 	if event is InputEventScreenTouch and event.pressed:
 		if event.position.x < root.size.x * 0.47 and move_finger == -1:
 			move_finger = event.index
@@ -314,21 +692,28 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_RESUMED and is_instance_valid(world):
 		world._command(["pause",false])
 
+# ------------------------------------------------------------------ world API
 func options() -> String:
 	var file := FileAccess.open(SAVE_PATH,FileAccess.READ)
 	var stored: Variant = JSON.parse_string(file.get_as_text()) if file else {}
 	save_data = stored if stored is Dictionary else {}
+	_refresh_count()
 	return JSON.stringify({"device":"mobile","low":true,"scene":"forest","flight_save":save_data})
 
-func location(id: String) -> void: place = id
+func location(id: String) -> void:
+	place = id
+	_refresh_stats()
 func ready() -> void: root.show()
 func position(_x: float,_z: float,_yaw: float) -> void: pass
-func camera(first: bool) -> void: camera_button.text = "第一人称" if first else "第三人称"
+func camera(first: bool) -> void:
+	first_person = first
+	if is_instance_valid(camera_button): camera_button.text = "第一人称" if first else "第三人称"
 func hint(value: String) -> void:
-	interact_button.text = value
+	interact_button.text = ("采 · " + value) if ui_theme != "classic" and not value.is_empty() else value
 	interact_button.visible = not value.is_empty()
 func message(value: String) -> void:
 	toast.text = value
+	toast_box.show()
 	toast_timer.start(2.9)
 func station(id: String) -> void: _show_bag(id)
 func visit(_meal: bool,_tonic: bool) -> void: message("拜访了博丽灵梦")
@@ -337,21 +722,31 @@ func touring(active: bool) -> void:
 	if active: message("沿路巡游 · 滑动可接管")
 func clockPhase(stage: int) -> void:
 	phase = ["白昼","黄昏","午夜","凌晨"][posmod(stage,4)]
+	_refresh_stats()
 func flightMode(mounted: bool) -> void:
+	mounted_now = mounted
 	mount_button.accessibility_name = "收扫帚" if mounted else "骑扫帚"
+	_highlight(mount_button, mounted)
 	jump_button.visible = not mounted
 	up_button.visible = mounted
 	down_button.visible = mounted
+	# Walking: run sits above jump. Flying: boost sits left of descend.
+	if mounted:
+		_place(run_button, 92, 8)
+	else:
+		_place(run_button, 8, 96)
+	(run_button.get_node("Art") as TextureRect).texture = _tex("boost" if mounted else "run")
 func telemetry(height: float,speed: float,_time: float,_buff: int) -> void:
 	height_m = roundi(height)
 	current_speed = roundi(speed*3.6)
 	_refresh_stats()
 func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool) -> void:
-	var gauge := stats.get_meta("power",4.0) as float
-	if absf(gauge-power)>0.004:
-		stats.set_meta("power",power)
+	if absf(pmeter.power-power)>0.004:
+		pmeter.power = power
+		pmeter.queue_redraw()
 		_refresh_stats()
 	laser_button.disabled = not enabled or (mode!="laser" and laser_wait>0.01)
+	_highlight(laser_button, mode == "laser")
 	_seal(laser_button,left/5. if mode=="laser" else laser_wait/7.)
 	spark_button.disabled = not enabled or power<1.0 or spark_wait>0.01
 	_seal(spark_button,spark_wait/4.,power>=3.995 and spark_wait<=0.01)
@@ -359,12 +754,20 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 func _seal(button: Button, remaining: float, charged := false) -> void:
 	var mat := button.get_meta("seal") as ShaderMaterial
 	mat.set_shader_parameter("remaining",clampf(remaining,0.,1.))
-	mat.set_shader_parameter("charged",1. if charged else 0.)
+	mat.set_shader_parameter("charged",1. if charged and ui_theme == "classic" else 0.)
+	if charged and ui_theme != "classic":
+		button.modulate = Color(1.2,1.12,0.85)
+	elif not button.button_pressed:
+		button.modulate = Color.WHITE
 
 func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: int,label: String,learned: bool,cooldown: float,boss_name: String="琪露诺",moon_learned: bool=false,moon_cd: float=0.) -> void:
+	last_boss = [live,hp,maximum,stage_no,life,graze,label,learned,cooldown,boss_name,moon_learned,moon_cd]
 	boss_strip.visible = live
-	boss_line.text = "%s  %d/6  %s   生命 %d   GRAZE %d" % [boss_name,stage_no,"★".repeat(3-floori((stage_no-1)/2.)),life,graze]
+	boss_line.text = "%s  %s" % [boss_name,"★".repeat(3-floori((stage_no-1)/2.))]
+	boss_status.text = "%d/6   生命 %d   GRAZE %d" % [stage_no,life,graze]
 	boss_meter.fraction = float(hp)/maximum
+	if ui_theme == "stg":
+		boss_meter.glow = Color("#c88dff66") if boss_name == "露米娅" else Color("#82d2ff66")
 	boss_meter.queue_redraw()
 	boss_caption.text = label
 	boss_caption.visible = not label.is_empty()
@@ -384,13 +787,16 @@ func ice_chime(kind: String) -> AudioStreamWAV:
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = 22050
 	var samples := PackedByteArray()
-	var n := 3308
+	var long := kind in ["pichuun","break"]
+	var n := 8800 if long else 3308
 	samples.resize(n*2)
-	var f := 1460. if kind=="graze" else 1890.
+	var f := {"graze":1460.,"pichuun":1180.,"break":520.}.get(kind,1890.) as float
+	var sweep := {"graze":2300.,"pichuun":-1350.,"break":1250.}.get(kind,-3000.) as float
 	for i in n:
 		var t := float(i)/wav.mix_rate
-		var tone := TAU*(f*t+(2300. if kind=="graze" else -3000.)*t*t)
-		var value := (sin(tone)+.34*sin(1.52*tone))*minf(t*270.,1.)*exp(-t*34.)
+		var tone := TAU*(f*t+sweep*t*t)
+		var body := signf(sin(tone))*.55 if kind == "pichuun" else sin(tone)
+		var value := (body+.34*sin(1.52*tone))*minf(t*270.,1.)*exp(-t*(7.5 if long else 34.))
 		samples.encode_s16(i*2,roundi(2700.*value))
 	wav.data = samples
 	return wav
@@ -403,21 +809,61 @@ func combatEvent(event: String,_strength: int) -> void:
 	if event == "charge":
 		spell.text = "恋符「极限火花」"
 		spell_timer.start(1.8)
+	elif event == "pichuun":
+		_flash(0.62, 0.42)
+		Input.vibrate_handheld(140)
+	elif event == "break" or event == "defeat":
+		_flash(0.30, 0.5, Color(1,1,1))
+		Input.vibrate_handheld(60 if event == "break" else 220)
+
+func _flash(strength: float, seconds: float, tint := Color(0,0,0,0)) -> void:
+	if not is_instance_valid(flash): return
+	var base := flash.color
+	if tint.a > 0.0: base = Color(tint.r,tint.g,tint.b,0.0)
+	elif ui_theme == "note": base = Color(0.7,0.23,0.18,0.0)
+	else: base = Color(1.0,0.45,0.55,0.0)
+	flash.color = Color(base.r,base.g,base.b,strength)
+	create_tween().tween_property(flash,"color:a",0.0,seconds)
+
 func _refresh_stats() -> void:
-	stats.text = "%s  ·  %s   %d m  /  %d km/h    P %.2f / 4.00" % [REGIONS.get(place,place),phase,height_m,current_speed,stats.get_meta("power",4.0)]
+	if not is_instance_valid(stats): return
+	place_label.text = REGIONS.get(place,place) + ("  ·  " if ui_theme == "classic" else "  ") + phase
+	stats.text = "海拔 %d m   航速 %d km/h" % [height_m,current_speed]
+	var p := pmeter.power
+	power_label.text = ("Power %.2f" if ui_theme == "stg" else ("灵力 %.2f" if ui_theme == "wa" else "P %.2f")) % p
+
+func _refresh_count() -> void:
+	if is_instance_valid(bag_count): bag_count.text = "%d/24" % int(save_data.get("used",0))
+
 func progress(serialized: String) -> void:
 	var data: Variant = JSON.parse_string(serialized)
 	if not data is Dictionary: return
 	save_data = data
 	var file := FileAccess.open(SAVE_PATH,FileAccess.WRITE)
 	if file: file.store_string(serialized)
+	_refresh_count()
 	_refresh_revival()
+
+# ------------------------------------------------------------------ panels
+func _panel_label(text: String, size := 18, title := false) -> Label:
+	var label := Label.new()
+	label.text = text
+	_style_label(label, size, title, _panel_ink())
+	label.remove_theme_constant_override("outline_size")
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
 
 func _show_settings() -> void:
 	_reset_panel()
-	var lore := Label.new()
-	lore.text = "妖精与首领战败后休养一个昼夜\n游玩 10 分钟后，便会重返原地。"
-	bag_rows.add_child(lore)
+	bag_rows.add_child(_panel_label("探索设置", 30, true))
+	bag_rows.add_child(_panel_label("界面风格"))
+	var picks := HBoxContainer.new()
+	picks.add_theme_constant_override("separation", 8)
+	bag_rows.add_child(picks)
+	for id: String in THEMES:
+		var pick := _button(picks, ("✓ " if id == ui_theme else "") + THEME_NAMES[id], save_theme.bind(id), false)
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bag_rows.add_child(_panel_label("妖精与首领战败后休养一个昼夜\n游玩 10 分钟后，便会重返原地。", 16))
 	for id: String in ["cirno","rumia"]:
 		revivals[id]=_button(bag_rows,"",_revive.bind(id),false)
 	_refresh_revival()
@@ -429,16 +875,21 @@ func _revive(id: String) -> void:
 func _refresh_revival() -> void:
 	for id: String in revivals:
 		var button: Button=revivals[id]
+		if not is_instance_valid(button): continue
 		var seconds:=ceili(float(world.pack.rest_seconds.get(id,0.)))
 		var who:="露米娅" if id=="rumia" else "琪露诺"
 		var site: String=" · "+world.combat.rumia.whereabouts() if id=="rumia" else " · 已在雾之湖"
 		button.disabled=seconds<=0
 		button.text=who+(" · 立即复活（%d:%02d）" % [floori(seconds/60.),seconds%60] if seconds>0 else site)
 
-func _reset_panel() -> void:
-	revivals.clear()
+func _reset_input() -> void:
 	move_axis = Vector2.ZERO
 	_set_rise(0.0)
+
+func _reset_panel() -> void:
+	revivals.clear()
+	_reset_input()
+	menu_panel.hide()
 	for child in bag_rows.get_children():
 		bag_rows.remove_child(child)
 		child.queue_free()
@@ -449,10 +900,8 @@ func _toggle_starts() -> void:
 		bag.hide()
 		return
 	_reset_panel()
-	var tip:=Label.new()
-	tip.text="露米娅　白天在湖南岸看湖，夜里在森林入口前方上空。"
-	tip.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	bag_rows.add_child(tip)
+	bag_rows.add_child(_panel_label("选择起点", 28, true))
+	bag_rows.add_child(_panel_label("露米娅　白天在湖南岸看湖，夜里在森林入口前方上空。", 16))
 	for id in ["forest","lake","shrine"]:
 		_button(bag_rows,REGIONS[id],_choose_start.bind(id),false)
 	_button(bag_rows,"关闭",bag.hide,false)
@@ -468,22 +917,26 @@ func _toggle_bag() -> void:
 
 func _show_bag(station_id: String) -> void:
 	_reset_panel()
-	var title := Label.new()
-	title.text = "背包 %d / 24   ·   飞行手记" % int(save_data.get("used",0))
-	bag_rows.add_child(title)
+	bag_rows.add_child(_panel_label("魔理莎的背包  %d / 24" % int(save_data.get("used",0)), 28, true))
 	var items: Array = save_data.get("items",[])
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	bag_rows.add_child(grid)
 	for i in mini(items.size(),Inventory.ITEMS.size()):
 		if int(items[i]) <= 0: continue
-		_button(bag_rows,"%s × %d" % [Inventory.ITEMS[i],int(items[i])],(_use.bind(i) if i >= 4 and i<Inventory.CRYSTAL else Callable()),false)
+		var entry := _button(grid,"%s × %d" % [Inventory.ITEMS[i],int(items[i])],(_use.bind(i) if i >= 4 and i<Inventory.CRYSTAL else Callable()),false)
+		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if grid.get_child_count() == 0:
+		bag_rows.add_child(_panel_label("背包是空的。低空飞进魔法森林，靠近蘑菇后采集。", 17))
 	if items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0 and world.pack.can_discard(Inventory.CRYSTAL):
 		_button(bag_rows,"丢弃一颗冰晶",func(): world._command(["discard",Inventory.CRYSTAL]); _show_bag(station_id),false)
 	var goals: Dictionary = save_data.get("goals",{})
-	var note := Label.new()
 	var labels: PackedStringArray = []
 	for id in GOAL_LABELS:
 		labels.append(("✓ " if goals.get(id,false) else "· ")+GOAL_LABELS[id])
-	note.text = "   ".join(labels)
-	bag_rows.add_child(note)
+	bag_rows.add_child(_panel_label("   ".join(labels), 16))
 	if station_id=="alchemy" and not world.pack.ice_unlocked and items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0:
 		_button(bag_rows,"用冰晶炼制冰锥魔法",_craft.bind(Inventory.ICE_RECIPE,station_id),false)
 	if station_id=="alchemy" and not world.pack.moon_unlocked and items.size()>Inventory.DUSK and int(items[Inventory.DUSK])>0:
