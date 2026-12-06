@@ -78,6 +78,8 @@ var bag_count: Label
 var ice_voice := AudioStreamPlayer.new()
 var ice_tones: Dictionary = {}
 var last_chime := -200
+var retreat_voice := AudioStreamPlayer.new()
+var last_retreat := -200
 var ice_button: Button
 var boss_strip: PanelContainer
 var boss_line: Label
@@ -111,6 +113,8 @@ var stick_home := Vector2.ZERO
 func _ready() -> void:
 	layer = 10
 	add_child(ice_voice)
+	add_child(retreat_voice)
+	retreat_voice.stream = _retreat_chime()
 	for sound in ["ice","shatter","graze","pichuun","break"]:
 		ice_tones[sound] = ice_chime(sound)
 	Input.emulate_mouse_from_touch = false
@@ -801,9 +805,30 @@ func ice_chime(kind: String) -> AudioStreamWAV:
 	wav.data = samples
 	return wav
 
+func _retreat_chime() -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var samples := PackedByteArray()
+	var count := roundi(wav.mix_rate * 0.23)
+	samples.resize(count * 2)
+	for i in count:
+		var t := float(i) / wav.mix_rate
+		var echo := maxf(0.0, t - 0.046)
+		var first := sin(TAU * (880.0 * t - 140.0 * t * t)) * minf(t / 0.008, 1.0) * exp(-38.0 * t)
+		var second := sin(TAU * (1175.0 * echo - 180.0 * echo * echo)) * minf(echo / 0.008, 1.0) * exp(-36.0 * echo)
+		var tail := minf((count - 1 - i) / (0.018 * wav.mix_rate), 1.0)
+		samples.encode_s16(i * 2, roundi((first * 2150.0 + second * 1350.0) * tail))
+	wav.data = samples
+	return wav
+
 func combatEvent(event: String,_strength: int) -> void:
-	if ice_tones.has(event) and world.audio_enabled and Time.get_ticks_msec()-last_chime>=65:
-		last_chime = Time.get_ticks_msec()
+	var now := Time.get_ticks_msec()
+	if (event == "retreat" or event == "defeat") and world.audio_enabled and now - last_retreat >= 130:
+		last_retreat = now
+		retreat_voice.play()
+	if ice_tones.has(event) and world.audio_enabled and now-last_chime>=65:
+		last_chime = now
 		ice_voice.stream = ice_tones[event]
 		ice_voice.play()
 	if event == "charge":

@@ -374,19 +374,21 @@ func _hit(impact: Dictionary, damage: int) -> void:
 			boss.damage(damage)
 			power = minf(4.,power+.014*minf(damage,8.)/7.)
 			peaceful = 0.
-			_sound("hit")
+			if boss.active: _sound("hit")
 		return
 	var target := impact.get("target") as Target
 	if target == null or not target.active(): return
 	power = minf(4.0,power + 0.014 * minf(damage,8.0)/7.0)
 	peaceful = 0.0
-	_sound("hit")
 	_impact_flare(impact.get("position", target.global_position), damage >= 12)
 	if target.hit(damage):
+		_sound("retreat")
 		pool.drops(target.global_position,_rng.randi_range(3,5))
 		pool.burst(target.global_position,false,true)
 		pool.flare(target.global_position, Pool.Flare.BREAK, 1.6, 0.4)
 		shake(0.045, 9.0)
+	else:
+		_sound("hit")
 
 func _pickup() -> void:
 	power = minf(4.0,power+0.12)

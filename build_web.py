@@ -21,21 +21,21 @@ with tempfile.TemporaryDirectory() as tmp:
     loader = loader.replace(original, "return window.gensoAsset(file).then(function (response) {")
     (world / "game.js").write_text(loader)
     for name in ("game.pck", "game.audio.worklet.js", "game.audio.position.worklet.js"):
-        shutil.copyfile(target / name, world / ("summer-v16.5.pck" if name == "game.pck" else name))
-    pack = (world / "summer-v16.5.pck").read_bytes()
+        shutil.copyfile(target / name, world / ("summer-v16.6.pck" if name == "game.pck" else name))
+    pack = (world / "summer-v16.6.pck").read_bytes()
     compressed = gzip.compress(pack, compresslevel=6, mtime=0)
     midpoint = len(compressed) // 2
     for number, part in enumerate([compressed[:midpoint], compressed[midpoint:]]):
-        (world / f"summer-v16.5.pck.{number}.bin").write_bytes(part)
+        (world / f"summer-v16.6.pck.{number}.bin").write_bytes(part)
     wasm = (target / "game.wasm").read_bytes()
     (world / "game.wasm.bin").write_bytes(gzip.compress(wasm, compresslevel=9, mtime=0))
-    sizes = {"world/game.wasm": len(wasm), "world/summer-v16.5.pck": (world / "summer-v16.5.pck").stat().st_size}
-    (world / "sizes-v16.5.json").write_text(json.dumps(sizes))
+    sizes = {"world/game.wasm": len(wasm), "world/summer-v16.6.pck": (world / "summer-v16.6.pck").stat().st_size}
+    (world / "sizes-v16.6.json").write_text(json.dumps(sizes))
 dist = root / "dist"
 shutil.copyfile(project / "geography-v3.json", dist / "assets" / "geography-v3.json")
 current_world = {"game.js", "game.audio.worklet.js", "game.audio.position.worklet.js", "game.wasm.bin",
-                 "summer-v16.5.pck.0.bin", "summer-v16.5.pck.1.bin", "sizes-v16.5.json"}
+                 "summer-v16.6.pck.0.bin", "summer-v16.6.pck.1.bin", "sizes-v16.6.json"}
 assets = sorted(p.relative_to(dist).as_posix() for p in dist.rglob("*")
                 if p.is_file() and p.name != "sw.js" and not p.name.startswith("resources-v")
                 and (p.parent != world or p.name in current_world))
-(dist / "assets" / "resources-v16.5.json").write_text(json.dumps(assets + ["assets/resources-v16.5.json"], ensure_ascii=False))
+(dist / "assets" / "resources-v16.6.json").write_text(json.dumps(assets + ["assets/resources-v16.6.json"], ensure_ascii=False))

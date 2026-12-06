@@ -139,7 +139,8 @@ window.CombatHUD = (() => {
     function event(name) {
       if (!attach()) return;
       const t = ctx.currentTime;
-      const gaps = {shoot:.065, hit:.09, pickup:.045, water:.16,graze:.09,shatter:.08};
+      const gaps = {shoot:.065, hit:.09, pickup:.045, water:.16,graze:.09,shatter:.08,retreat:.13};
+      if (name === 'defeat') name = 'retreat';
       if (t - (recent.get(name) ?? -10) < (gaps[name] || 0)) return;
       recent.set(name, t);
       if (name === 'graze') {
@@ -151,9 +152,12 @@ window.CombatHUD = (() => {
         // The classic "pichuun": a falling square sweep over a short sine drop.
         pitched('square', 1180, 120, .38, .055);
         pitched('sine', 760, 95, .42, .07, output, .02);
-      } else if (name === 'break' || name === 'defeat') {
-        pitched('sine', 520, 1560, name === 'defeat' ? .5 : .26, .06);
-        pitched('triangle', 1040, 2600, name === 'defeat' ? .45 : .22, .035, output, .04);
+      } else if (name === 'retreat') {
+        pitched('sine', 880, 832, .17, .062);
+        pitched('sine', 1175, 1109, .18, .039, output, .046);
+      } else if (name === 'break') {
+        pitched('sine', 520, 1560, .26, .06);
+        pitched('triangle', 1040, 2600, .22, .035, output, .04);
       } else if (name === 'shoot') {
         pitched('triangle', 1110, 368, .11, .067);
         pitched('sine', 1661, 1120, .075, .037);
