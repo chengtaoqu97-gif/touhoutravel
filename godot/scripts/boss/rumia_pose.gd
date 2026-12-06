@@ -2,14 +2,12 @@ extends Node3D
 
 const PUBLIC_MODEL := preload("res://boss/rumia/dusk_fairy.glb")
 const LOCAL_MODEL := "res://boss/rumia/local/rumia.glb"
+const LOCAL_PMX := "res://boss/rumia/local/rumia.pmx"
 const PMX := preload("res://scripts/boss/rumia_pmx.gd")
 var figure: Node3D
 var blink_index := -1
 var focus_index := -1
 var voice_index := -1
-signal model_changed
-
-var using_pmx := false
 @export var character_model: PackedScene
 var rig: Skeleton3D
 var joints: Dictionary = {}
@@ -32,10 +30,8 @@ var focus := 0.
 
 func _ready() -> void:
 	add_child(body)
-	var saved:=FileAccess.get_file_as_bytes(PMX.CACHE) if FileAccess.file_exists(PMX.CACHE) else PackedByteArray()
-	var imported:=PMX.new().build(saved)
+	var imported := PMX.new().build(_model_bytes())
 	if imported:
-		using_pmx=true
 		set_figure(imported)
 	else:
 		var resource := character_model
@@ -54,39 +50,18 @@ func _ready() -> void:
 	dust.mesh=quad
 	add_child(dust)
 
-func import_pmx(data: PackedByteArray) -> String:
-	var model:=PMX.new().build(data)
-	if not model:return "请选择「ゼケさん風ルーミア改_柔軟剤_」原始 PMX 文件。"
-	set_figure(model)
-	using_pmx=true
-	var file:=FileAccess.open(PMX.CACHE+".tmp", FileAccess.WRITE)
-	if file:
-		file.store_buffer(data)
-		file.close()
-		if DirAccess.rename_absolute(PMX.CACHE+".tmp",PMX.CACHE)==OK:
-			return "已换成你导入的露米娅，下次进入会自动使用。"
-	return "本次已换成原模型，未能保存到本机。"
-
-func import_atlas(key: String, bytes: PackedByteArray) -> String:
-	if key not in PMX.ATLAS.values() or bytes.size()>8388608 or bytes.size()<32:return "请选择原素材的 PNG 或 JPG 贴图。"
-	var img:=Image.new()
-	var err:=img.load_png_from_buffer(bytes) if bytes[0]==137 else img.load_jpg_from_buffer(bytes)
-	if err!=OK or img.is_empty():return "无法读取贴图，请选择 PNG 或 JPG。"
-	if maxi(img.get_width(),img.get_height())>2048:
-		var scale:=2048./maxi(img.get_width(),img.get_height())
-		img.resize(maxi(1,roundi(img.get_width()*scale)),maxi(1,roundi(img.get_height()*scale)),Image.INTERPOLATE_LANCZOS)
-	if img.save_png("user://rumia-"+key+".png")!=OK:return "贴图未保存，请检查可用空间。"
-	if using_pmx and face:
-		img.generate_mipmaps()
-		var tex:=ImageTexture.create_from_image(img)
-		for i in face.mesh.get_surface_count():
-			var mat:=face.mesh.surface_get_material(i) as StandardMaterial3D
-			if mat and mat.resource_name==key:
-				mat.albedo_texture=tex
-				mat.vertex_color_use_as_albedo=false
-				mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-				mat.alpha_scissor_threshold=.32
-	return "已保存原素材贴图。"
+func _model_bytes() -> PackedByteArray:
+	if FileAccess.file_exists(LOCAL_PMX):
+		return FileAccess.get_file_as_bytes(LOCAL_PMX)
+	if OS.has_feature("web"):
+		var launcher := JavaScriptBridge.get_interface("RumiaPersonalModel")
+		if launcher != null:
+			var buffer := JavaScriptBridge.js_buffer_to_packed_byte_array(launcher.take())
+			if buffer.size() == PMX.SIZE:
+				return buffer
+	if FileAccess.file_exists(PMX.CACHE):
+		return FileAccess.get_file_as_bytes(PMX.CACHE)
+	return PackedByteArray()
 
 func set_figure(model: Node3D) -> void:
 	if figure:
@@ -118,7 +93,6 @@ func set_figure(model: Node3D) -> void:
 		joints[rig.get_bone_name(i)]=i
 		local_rest.append(rig.get_bone_rest(i).basis.get_rotation_quaternion())
 		world_rest.append(rig.get_bone_global_rest(i).basis.get_rotation_quaternion())
-	model_changed.emit()
 
 func bone(key: String, euler: Vector3) -> void:
 	var id := int(joints.get(key,-1))

@@ -867,62 +867,7 @@ func _show_settings() -> void:
 	for id: String in ["cirno","rumia"]:
 		revivals[id]=_button(bag_rows,"",_revive.bind(id),false)
 	_refresh_revival()
-	_button(bag_rows,"导入露米娅模型",_show_rumia_import,false)
 	_button(bag_rows,"关闭",bag.hide,false)
-
-func rumiaEncounter() -> void:
-	_show_rumia_import(true)
-
-func _show_rumia_import(nearby := false) -> void:
-	_reset_panel()
-	bag_rows.add_child(_panel_label("露米娅模型",28,true))
-	var actor: Node=world.combat.rumia.actor
-	bag_rows.add_child(_panel_label("原模型已载入" if actor.using_pmx else "当前显示简化模型",18))
-	if nearby:
-		_button(bag_rows,"和露米娅说话",func() -> void:
-			bag.hide()
-			world._command(["rumia_talk",0]),false)
-	_button(bag_rows,"选择 PMX",_pick_rumia_file.bind("",nearby),false)
-	var atlas:=OptionButton.new()
-	var slots := {"ru_body_z":"身体","ru_face_z":"脸与眼睛","ru_hair_z":"头发","ru_suit":"上衣","ru_skirt":"裙摆"}
-	for slot: String in slots:
-		atlas.add_item(slots[slot])
-		atlas.set_item_metadata(atlas.item_count-1,slot)
-	bag_rows.add_child(atlas)
-	_button(bag_rows,"选择该部位的贴图",func() -> void: _pick_rumia_file(str(atlas.get_selected_metadata()),nearby),false)
-	bag_rows.add_child(_panel_label("模型与贴图保存在这台设备。",16))
-	if nearby:
-		_button(bag_rows,"返回游戏",bag.hide,false)
-	else:
-		_button(bag_rows,"返回设置",_show_settings,false)
-
-func _pick_rumia_file(slot: String, nearby: bool) -> void:
-	var picker:=FileDialog.new()
-	picker.file_mode=FileDialog.FILE_MODE_OPEN_FILE
-	picker.access=FileDialog.ACCESS_FILESYSTEM
-	picker.use_native_dialog=true
-	picker.title="选择露米娅 PMX" if slot.is_empty() else "选择模型贴图"
-	if not slot.is_empty():
-		picker.filters=PackedStringArray(["*.png, *.jpg, *.jpeg ; Image"])
-	elif not OS.has_feature("android"):
-		picker.filters=PackedStringArray(["*.pmx ; PMX"])
-	add_child(picker)
-	picker.canceled.connect(picker.queue_free)
-	picker.file_selected.connect(_read_rumia_file.bind(slot,picker,nearby))
-	picker.popup_centered_ratio(.78)
-
-func _read_rumia_file(path: String, slot: String, picker: FileDialog, nearby := false) -> void:
-	var file:=FileAccess.open(path,FileAccess.READ)
-	if not file or file.get_length()>8388608:
-		message("文件无法读取或过大，请选择本机文件。")
-	else:
-		var bytes:=file.get_buffer(file.get_length())
-		var actor: Node=world.combat.rumia.actor
-		var result: String=actor.import_pmx(bytes) if slot.is_empty() else actor.import_atlas(slot,bytes)
-		_show_rumia_import(nearby)
-		bag_rows.add_child(_panel_label(result,16))
-		message(result)
-	picker.queue_free()
 
 func _revive(id: String) -> void:
 	world._command(["revive",id])

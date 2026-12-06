@@ -181,23 +181,11 @@ func _configure(options: Dictionary) -> void:
 func _sync_music() -> void:
 	music.set_enabled(audio_enabled and not suspended and not paused)
 
-func _import_rumia_asset(slot: String, bytes: PackedByteArray) -> void:
-	var actor:=combat.rumia.actor
-	var result:=actor.import_pmx(bytes) if slot.is_empty() else actor.import_atlas(slot,bytes)
-	if api:api.rumiaModelState(actor.using_pmx,result)
-
 func _command(args: Array) -> void:
 	if combat.current_boss().active and (args[0] in ["overview","tour"] or (args[0]=="load" and not suspended)):
 		if api:api.message("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中")
 		return
 	match str(args[0]):
-		"rumia_pmx","rumia_atlas":
-			if OS.has_feature("web"):
-				var slot := str(args[2]) if args[0]=="rumia_atlas" else ""
-				var buffer:=JavaScriptBridge.js_buffer_to_packed_byte_array(args[1])
-				_import_rumia_asset.call_deferred(slot,buffer)
-		"rumia_talk":
-			_talk_to_rumia()
 		"revive":
 			var id := str(args[1])
 			if id in ["cirno","rumia"] and pack.rest_seconds.erase(id):
@@ -316,7 +304,6 @@ func _build(id:String) -> void:
 	if api:
 		_report_perspective()
 		api.flightMode(pilot.mounted)
-		if OS.has_feature("web"):api.rumiaModelState(combat.rumia.actor.using_pmx,"")
 		api.ready()
 
 func _assemble_world() -> void:
@@ -923,9 +910,7 @@ func _nearby() -> void:
 
 	if combat.rumia.can_talk():
 		var fairy_score:=_interaction_score(combat.rumia.actor.global_position,6.)
-		if fairy_score<best:
-			var label := "和露米娅说话" if combat.rumia.actor.using_pmx or not api else "露米娅 · 交谈 / 换模型"
-			selected={"action":"rumia_talk","text":label}
+		if fairy_score<best:selected={"action":"rumia_talk","text":"和露米娅说话"}
 	_set_hint(str(selected.get("text","")))
 
 func _interaction_score(point:Vector3,reach:float)->float:
@@ -936,20 +921,12 @@ func _interaction_score(point:Vector3,reach:float)->float:
 	var view:=offset.dot(-pilot.aiming.z)/maxf(distance,.001)
 	return distance*.24+(1.-view)*2.8 if view>=-.2 else INF
 
-func _talk_to_rumia() -> void:
-	if _interaction_score(combat.rumia.actor.global_position,6.)<INF:
-		combat.rumia.talk()
-
 func _interact() -> void:
 	if paused or suspended or cinematic>0 or overview:return
 	_nearby()
 	if selected.is_empty():return
 	match selected.action:
-		"rumia_talk":
-			if api and not combat.rumia.actor.using_pmx:
-				api.rumiaEncounter()
-			else:
-				_talk_to_rumia()
+		"rumia_talk":combat.rumia.talk()
 		"pick":
 			var d:=items[int(selected.index)]
 			if not pack.store_item(d.kind):
