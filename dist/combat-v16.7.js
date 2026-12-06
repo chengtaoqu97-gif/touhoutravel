@@ -25,6 +25,45 @@ window.CombatHUD = (() => {
   let laserCD = 0, sparkCD = 0, amount = 4, announcementTimer = 0;
   let announcementStart = -Infinity;
   const pressed = new Set();
+  const tracks = {
+    '琪露诺': {title:'おてんば恋娘（活泼的纯情小姑娘）', video:'BV18N4y157eF'},
+    '露米娅': {title:'妖魔夜行', video:'BV1uE411k7mS'}
+  };
+  let activeTrack, trackCredit, trackButton, trackPlayer, trackTimer, trackFrame;
+
+  function syncBattleMusic() {
+    const playing = !!activeTrack && sound && !document.hidden && !$('game').hidden && !$('modal').open;
+    if (playing === !!trackFrame) return;
+    if (playing) {
+      trackFrame = document.createElement('iframe');
+      trackFrame.title = activeTrack.title + ' · 哔哩哔哩播放器';
+      trackFrame.allow = 'autoplay; fullscreen';
+      trackFrame.src = 'https://player.bilibili.com/player.html?bvid='+activeTrack.video+'&autoplay=1&danmaku=0&muted=0';
+      trackPlayer.appendChild(trackFrame);
+    } else {
+      trackFrame.remove();
+      trackFrame = null;
+      trackPlayer.classList.remove('expanded');
+      trackButton.setAttribute('aria-expanded','false');
+    }
+    send?.('web_boss_music', playing);
+  }
+
+  function setBattleTrack(track) {
+    if (track === activeTrack) return;
+    activeTrack = undefined;
+    syncBattleMusic();
+    activeTrack = track;
+    clearTimeout(trackTimer);
+    trackCredit.hidden = !track;
+    trackButton.hidden = !track;
+    if (track) {
+      trackCredit.textContent = '♪ '+track.title+' · ZUN《东方红魔乡》';
+      trackCredit.href = 'https://www.bilibili.com/video/'+track.video+'/';
+      trackTimer = setTimeout(() => { trackCredit.hidden = true; }, 5500);
+    }
+    syncBattleMusic();
+  }
 
   // Reuse the game's context and user gesture. Only this gain belongs to combat.
   const audio = (() => {
@@ -241,6 +280,7 @@ window.CombatHUD = (() => {
     window.UITheme?.combatEvent(name);
     if (name === 'audio') {
       sound = !!value;
+      syncBattleMusic();
       if (!sound) audio.silence();
       else if (available()) audio.hold(mode);
       return;
@@ -315,20 +355,22 @@ window.CombatHUD = (() => {
       if (!e.repeat) aimInput('laser');
     }
   }
-  let bossBar, bossFill, bossStars, bossStatus, bossCaption, lastGraze = 0;
+  let bossBar, bossFill, bossStars, bossStatus, bossCaption, health, lastGraze = 0;
   function bossState(live, hp, maximum, phase, life, grazes, label, learned, cooldown, bossName='琪露诺', moonLearned=false, moonCD=0) {
     if (!bossBar) return;
     controls.moon.hidden = !moonLearned;
     setAction(controls.moon, moonCD, 4, '宵暗月光弹', !moonLearned || moonCD>.001, false);
     controls.ice.hidden = !learned;
     setAction(controls.ice, cooldown, 3.5, '冰锥', !learned || cooldown > .001, false);
+    setBattleTrack(live ? tracks[bossName] : undefined);
     bossBar.hidden = !live;
     if (!live) { lastGraze = 0; return; }
     bossBar.querySelector('strong').textContent = bossName;
     bossBar.classList.toggle('dusk',bossName==='露米娅');
     bossFill.style.width = (100 * clamp(hp / maximum))+'%';
     bossStars.textContent = '★'.repeat(3-Math.floor((phase-1)/2));
-    bossStatus.textContent = '生命 '+life+'  ·  GRAZE '+grazes;
+    bossStatus.textContent = 'GRAZE '+grazes;
+    health.value = life;
     if (grazes > lastGraze) bossStatus.animate?.([{color:'#fff',transform:'scale(1.09)'},{transform:'scale(1)'}],230);
     lastGraze = grazes;
     if (label && bossCaption.textContent!==label)
@@ -354,12 +396,22 @@ window.CombatHUD = (() => {
     bossBar = document.createElement('section');
     bossBar.className = 'cirno-hud';
     bossBar.hidden = true;
-    bossBar.innerHTML = '<header><strong>琪露诺</strong><span class="stars"></span><small></small></header><div class="cirno-hp"><i></i></div><p aria-live="polite"></p>';
+    bossBar.innerHTML = '<header><strong>琪露诺</strong><span class="stars"></span><small></small></header><div class="cirno-hp"><i></i></div><div class="marisa-health"><label for="marisaHealth">魔理沙</label><progress id="marisaHealth" max="3" value="3"></progress><button class="boss-track-button" type="button" aria-expanded="false" aria-label="原曲播放器" hidden>♪</button></div><p aria-live="polite"></p><a class="boss-track-credit" rel="noopener" target="_blank" hidden></a><div class="boss-track-player"></div>';
     root.appendChild(bossBar);
     bossFill = bossBar.querySelector('i');
     bossStars = bossBar.querySelector('.stars');
     bossStatus = bossBar.querySelector('small');
     bossCaption = bossBar.querySelector('p');
+    health = bossBar.querySelector('progress');
+    trackCredit = bossBar.querySelector('.boss-track-credit');
+    trackButton = bossBar.querySelector('.boss-track-button');
+    trackPlayer = bossBar.querySelector('.boss-track-player');
+    trackButton.addEventListener('click', () => {
+      if (!sound) { $('sound').click(); }
+      const expanded = trackPlayer.classList.toggle('expanded');
+      trackButton.setAttribute('aria-expanded', expanded);
+      if (expanded && document.pointerLockElement) document.exitPointerLock();
+    });
     gauge = root.querySelector('.combat-gauge');
     number = gauge.querySelector('b');
     fill = [...gauge.querySelectorAll('.combat-p-track i')];
@@ -393,14 +445,23 @@ window.CombatHUD = (() => {
     for (const name of ['pointerup','pointercancel']) window.addEventListener(name, e => stopPress(e.pointerId), true);
     for (const name of ['keydown','keyup']) window.addEventListener(name, handleKey, true);
     for (const name of ['blur','orientationchange']) window.addEventListener(name, reset);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
-    const watcher = new MutationObserver(() => { if (!available()) reset(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) reset();
+      syncBattleMusic();
+    });
+    const watcher = new MutationObserver(() => {
+      if (!available()) reset();
+      syncBattleMusic();
+    });
     watcher.observe($('modal'), {attributes:true, attributeFilter:['open']});
     watcher.observe($('game'), {attributes:true, attributeFilter:['hidden']});
     watcher.observe($('loading'), {attributes:true, attributeFilter:['hidden']});
   }
   function bind(callback) {
-    if (send !== callback) reset();
+    if (send !== callback) {
+      if (root) setBattleTrack(undefined);
+      reset();
+    }
     send = callback;
     sound = typeof soundOn === 'undefined' ? true : !!soundOn;
     if (!root) makeUI();

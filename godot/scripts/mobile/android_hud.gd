@@ -84,6 +84,11 @@ var ice_button: Button
 var boss_strip: PanelContainer
 var boss_line: Label
 var boss_status: Label
+var health_meter: ProgressBar
+var battle_music_credit: Label
+var battle_music_timer: Timer
+var shown_track := ""
+const BATTLE_TRACKS := {"琪露诺": "おてんば恋娘", "露米娅": "妖魔夜行"}
 var boss_caption: Label
 var boss_meter: Meter
 var down_button: Button
@@ -275,6 +280,29 @@ func _build() -> void:
 		"note": boss_meter.back = Color("#2f262022"); boss_meter.fill = Color("#6f9fd8"); boss_meter.tick = Color("#2f2620")
 		"wa": boss_meter.back = Color("#00000055"); boss_meter.fill = Color("#B8372B"); boss_meter.tick = Color("#3f2716")
 	boss_rows.add_child(boss_meter)
+	var health_row := HBoxContainer.new()
+	boss_rows.add_child(health_row)
+	var health_name := Label.new()
+	health_name.text = "魔理沙"
+	_style_label(health_name, 14)
+	health_row.add_child(health_name)
+	health_meter = ProgressBar.new()
+	health_meter.max_value = 3.0
+	health_meter.show_percentage = false
+	health_meter.custom_minimum_size = Vector2(84, 6)
+	health_meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var health_fill := StyleBoxFlat.new()
+	health_fill.bg_color = Color("#f1a892")
+	health_meter.add_theme_stylebox_override("fill", health_fill)
+	health_row.add_child(health_meter)
+	battle_music_credit = Label.new()
+	_style_label(battle_music_credit, 16)
+	battle_music_credit.hide()
+	boss_rows.add_child(battle_music_credit)
+	battle_music_timer = Timer.new()
+	battle_music_timer.one_shot = true
+	battle_music_timer.timeout.connect(battle_music_credit.hide)
+	boss_rows.add_child(battle_music_timer)
 	boss_caption = Label.new()
 	_style_label(boss_caption, 30 if ui_theme != "classic" else 22, true, Color("#b33b2e") if ui_theme == "note" else (Color("#e9c97f") if ui_theme == "wa" else Color(0,0,0,0)))
 	boss_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if ui_theme == "stg" else HORIZONTAL_ALIGNMENT_LEFT
@@ -768,7 +796,14 @@ func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: in
 	last_boss = [live,hp,maximum,stage_no,life,graze,label,learned,cooldown,boss_name,moon_learned,moon_cd]
 	boss_strip.visible = live
 	boss_line.text = "%s  %s" % [boss_name,"★".repeat(3-floori((stage_no-1)/2.))]
-	boss_status.text = "%d/6   生命 %d   GRAZE %d" % [stage_no,life,graze]
+	boss_status.text = "%d/6   GRAZE %d" % [stage_no,graze]
+	health_meter.value = life
+	var track: String = BATTLE_TRACKS.get(boss_name, "") if live else ""
+	if track != shown_track:
+		shown_track = track
+		battle_music_credit.text = "%s · ZUN《东方红魔乡》" % track
+		battle_music_credit.visible = not track.is_empty()
+		if not track.is_empty(): battle_music_timer.start(5.0)
 	boss_meter.fraction = float(hp)/maximum
 	if ui_theme == "stg":
 		boss_meter.glow = Color("#c88dff66") if boss_name == "露米娅" else Color("#82d2ff66")

@@ -193,6 +193,12 @@ func combat_palm() -> Vector3:
 	var hand := _skeleton.get_bone_global_pose(_arms[1][2])
 	return _skeleton.to_global(hand * _grip_offsets[1])
 
+func waist_position() -> Vector3:
+	var waist := _body_bones[0] if _ready_to_pose else -1
+	if waist >= 0:
+		return _skeleton.to_global(_skeleton.get_bone_global_pose(waist).origin)
+	return to_global(Vector3(0.0, .82 if not _mounted else .18, 0.0))
+
 func set_view_down(weight: float) -> void:
 	_view_down=clampf(weight,0.0,1.0)
 

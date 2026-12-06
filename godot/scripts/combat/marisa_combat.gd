@@ -3,6 +3,7 @@ extends Node3D
 const Trace = preload("res://scripts/combat/combat_trace.gd")
 const Target = preload("res://scripts/combat/kedama.gd")
 const Pool = preload("res://scripts/combat/combat_pool.gd")
+const WaistMarkers = preload("res://scripts/combat/waist_markers.gd")
 const Art = preload("res://scripts/combat/spell_visuals.gd")
 const RANGE := 150.0
 const RATE := 1.0 / 7.5
@@ -13,6 +14,7 @@ var pool := Pool.new()
 var rumia := preload("res://scripts/boss/rumia_encounter.gd").new()
 var encounter := preload("res://scripts/boss/cirno_encounter.gd").new()
 var art := Art.new()
+var _waist_markers := WaistMarkers.new()
 var targets: Array[Target] = []
 var power := 4.0
 var mode := "idle"
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_flash_material.shader = FLASH
 	add_child(pool)
 	add_child(art)
+	add_child(_waist_markers)
 	add_child(encounter)
 	add_child(rumia)
 	_rng.randomize()
@@ -68,6 +71,7 @@ func configure(world: Node) -> void:
 	peaceful = 10.0
 	presence = 0.0
 	art.hide()
+	_waist_markers.hide()
 	_enabled = true
 	if targets.is_empty():
 		for i in 10:
@@ -132,6 +136,7 @@ func set_enabled(on: bool) -> void:
 		if not on:
 			cancel()
 			art.hide()
+			_waist_markers.hide()
 		_notify()
 
 func command(action: String) -> void:
@@ -354,7 +359,7 @@ func spell_break(at: Vector3, field: Node, final: bool) -> void:
 
 ## Marisa was struck by an enemy bullet or beam.
 func player_hit(field: Node) -> void:
-	var at: Vector3 = stage.pilot.global_position + Vector3.UP * 0.81
+	var at := encounter.core()
 	field.request_cancel(at, 18.0)
 	pool.flare(at, Pool.Flare.PLAYER_HIT, 3.4, 0.55)
 	pool.flare(at, Pool.Flare.HIT, 1.3, 0.2)
@@ -445,8 +450,12 @@ func _set_field(active: bool) -> void:
 	_field_live = active
 
 func advance(dt: float) -> void:
+	rumia.field.nearby_fire = false
+	encounter.field.nearby_fire = false
 	rumia.step(dt)
 	encounter.step(dt)
+	var boss := current_boss()
+	_waist_markers.update_marker(stage.cam, encounter.core(), boss.active, boss.field.nearby_fire, dt)
 	for target in targets:
 		target.advance(dt)
 	if not _enabled: return

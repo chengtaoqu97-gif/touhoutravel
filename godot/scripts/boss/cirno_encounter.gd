@@ -81,7 +81,7 @@ func configure(world: Node, caster: Node) -> void:
 	publish()
 
 func core() -> Vector3:
-	return stage.pilot.global_position+Vector3.UP*.81
+	return stage.pilot.rider_visual.waist_position()
 
 func reset_fight() -> void:
 	active = false

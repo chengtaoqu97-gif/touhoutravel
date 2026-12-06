@@ -114,10 +114,12 @@ func moon_rays(dt: float, at: Vector3, facing: Vector3, player: Vector3, boss: N
 		beam.material_override.set_shader_parameter("power",1. if hot else .30)
 		var nearest:=a+d*clampf((player-a).dot(d),0.,83.)
 		var distance:=nearest.distance_to(player)
-		if hot and distance<.63:
+		if hot and distance <= Field.NEAR_RADIUS:
+			field.nearby_fire = true
+		if hot and distance <= width + Field.HIT_RADIUS:
 			boss.strike()
 			if not boss.active:return
-		elif hot and distance<2. and not grazed[i]:
+		elif hot and distance <= width + Field.GRAZE_RADIUS and not grazed[i]:
 			grazed[i]=true
 			boss.graze()
 

@@ -82,6 +82,7 @@ var face := Face.new()
 var gold_trail := GoldTrail.new()
 var flight_spray := FlightSpray.new()
 var music := SummerMusic.new()
+var web_boss_music := false
 var audio_enabled := true
 var running_touch := false
 var jump_requested := false
@@ -179,7 +180,7 @@ func _configure(options: Dictionary) -> void:
 
 
 func _sync_music() -> void:
-	music.set_enabled(audio_enabled and not suspended and not paused)
+	music.set_enabled(audio_enabled and not suspended and not paused and not web_boss_music)
 
 func _command(args: Array) -> void:
 	if combat.current_boss().active and (args[0] in ["overview","tour"] or (args[0]=="load" and not suspended)):
@@ -224,6 +225,9 @@ func _command(args: Array) -> void:
 				_clear_flight_effects()
 			_sync_music()
 		"photo": _save_photo()
+		"web_boss_music":
+			web_boss_music = OS.has_feature("web") and bool(args[1])
+			_sync_music()
 		"audio":
 			audio_enabled = bool(args[1])
 			_sync_music()

@@ -1,9 +1,13 @@
 extends Node3D
 ## Positions stay in world space. Batch removal swaps the complete per-shot record.
 const Batch = preload("res://scripts/combat/combat_pool.gd").Batch
+const HIT_RADIUS := .13
+const GRAZE_RADIUS := 2.0
+const NEAR_RADIUS := 3.1
 const ICE := preload("res://boss/ice.gdshader")
 enum Kind { LANCE, FLAKE, ORB, FROZEN, HAIL, PLAYER, RED, BLUE, GREEN, GOLD, PURPLE, PEARL, INDIGO, GUIDED, MOON }
 var boundary_frozen := false
+var nearby_fire := false
 var enemy: Batch
 var friendly: Batch
 var rng := RandomNumberGenerator.new()
@@ -16,6 +20,7 @@ func _ready() -> void:
 	friendly = Batch.new(self,"PlayerIce",0,25,ICE)
 
 func clear_enemy() -> void:
+	nearby_fire = false
 	boundary_frozen = false
 	enemy.count = 0
 	enemy.publish_bounds()
@@ -68,12 +73,13 @@ func step_enemy(dt: float, last: Vector3, player: Vector3, encounter: Node) -> v
 		var delta := end-player-from
 		var t := clampf(-from.dot(delta)/maxf(.000001,delta.length_squared()),0.,1.)
 		var distance := (from+delta*t).length_squared()
-		if distance <= .35*.35:
+		nearby_fire = nearby_fire or distance <= NEAR_RADIUS * NEAR_RADIUS
+		if distance <= HIT_RADIUS * HIT_RADIUS:
 			enemy.remove(i)
 			encounter.strike()
 			if not encounter.active: break
 			continue
-		if distance <= 4. and enemy.seeds[i] < 1.:
+		if distance <= GRAZE_RADIUS * GRAZE_RADIUS and enemy.seeds[i] < 1.:
 			enemy.seeds[i] += 1.
 			encounter.graze()
 		enemy.positions[i] = end
