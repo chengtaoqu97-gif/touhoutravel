@@ -213,6 +213,7 @@ async function showTrailMap() {
   '<span class="atlas-zoom"><button aria-label="放大地图" data-zoom="1.65">＋</button><button aria-label="缩小地图" data-zoom="0.60606">－</button></span>' +
   '</div><div class="atlas-toolbar" aria-label="地图范围"><button data-view="region" aria-pressed="true">全境</button><button data-view="trail">游览路线</button>'+playerButton+'</div></div>' +
   '<div class="atlas-legend"><span><i></i>步行小径 <b id="walkLength"></b></span>'+(inGame?'<span><em></em>当前位置</span>':'')+'<span>12 × 10 km</span></div>' +
+  '<p class="modal-small">露米娅白天在雾之湖南岸看湖。入夜后，从魔法森林起点沿小径向前抬头，就能看到她。</p>'+
   '<div class="atlas-actions">'+(inGame?'':'<span>选择起点</span>')+actions+'</div>');
  const stage=$('#trailCanvas');
  $('#overview')?.addEventListener('click',()=>{close();gameBound?.('overview',0)});

@@ -2,7 +2,10 @@ extends Node3D
 const Pose = preload("res://scripts/boss/rumia_pose.gd")
 const Patterns = preload("res://scripts/boss/dusk_patterns.gd")
 const Inv = preload("res://scripts/player/flight_inventory.gd")
-const CLEARING := Vector2(-3275.,1050.)
+const Routine = preload("res://scripts/boss/rumia_routine.gd")
+var routine := Routine.new()
+var callout := Label3D.new()
+var talk_wait := 0.
 const RADIUS := 43.
 const MAX_HP := 720
 const SPELLS := ["","","月符「Moonlight Ray（月光）」","","夜符「Night Bird（夜雀）」","","暗符「Demarcation（边界线）」"]
@@ -31,6 +34,17 @@ var moon_cd := 0.
 
 func _ready() -> void:
 	add_child(actor)
+	actor.add_child(callout)
+	callout.text = "露米娅"
+	callout.font = preload("res://scripts/mobile/NativeHud.otf")
+	callout.font_size = 52
+	callout.outline_size = 10
+	callout.pixel_size = .010
+	callout.position.y = 1.65
+	callout.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	callout.modulate = Color("#f9dbd5")
+	callout.outline_modulate = Color("#30223e")
+	callout.hide()
 	add_child(field)
 	add_child(patterns)
 	add_child(dome)
@@ -58,8 +72,9 @@ func configure(scene: Node,caster: Node) -> void:
 	world=scene
 	combat=caster
 	patterns.field=field
-	home=world.geo.point(CLEARING)+Vector3.UP*5.3
-	dome.position=home-Vector3.UP*3.3
+	routine.configure(world.geo, clock_time())
+	home=routine.forest
+	dome.position=home-Vector3.UP*9.
 	dome.scale=Vector3(RADIUS,34.,RADIUS)
 	dome.hide()
 	level=0.
@@ -80,13 +95,31 @@ func reset() -> void:
 	notice=0.
 	age=0.
 	velocity=Vector3.ZERO
-	actor.position=home
+	actor.position=routine.point(world.geo)
 	patterns.reset()
 
 func revive() -> void:
 	reset()
+	routine.configure(world.geo, clock_time())
+	actor.position=routine.point(world.geo)
 	actor.show()
-	message("露米娅已在魔法森林恢复元气")
+	message("露米娅恢复了元气 · "+whereabouts())
+
+func clock_time() -> float:
+	return fposmod(world.world_time,Routine.Clock.SECONDS) if world.lighting_preview<0 else Routine.Clock.PREVIEW_TIMES[world.lighting_preview]
+
+func whereabouts() -> String:
+	if routine.progress<=.0001: return "在雾之湖南岸看湖"
+	if routine.progress>=.9999: return "在魔法森林入口上空"
+	return "正在森林与湖岸之间飞行"
+
+func can_talk() -> bool:
+	return world!=null and actor.visible and not active and not combat.encounter.active and not Routine.night(clock_time()) and routine.progress<=.0001
+
+func talk() -> void:
+	if not can_talk() or talk_wait>0.:return
+	talk_wait=.8
+	message(routine.dialogue())
 
 func message(text: String) -> void:
 	if world.api:world.api.message(text)
@@ -135,7 +168,17 @@ func damage(amount: int) -> void:
 	combat.encounter.publish()
 
 func step(dt: float) -> void:
-	if world.overview or world.cinematic>0.:return
+	var time := clock_time()
+	var is_night := Routine.night(time)
+	routine.travel(dt,time)
+	if active and not is_night:
+		# At dawn both hit detection and the ward end before combat updates.
+		var departure := actor.position
+		reset()
+		actor.position=departure
+		combat.encounter.publish()
+		message("天亮了。露米娅收起宵暗结界，向雾之湖飞去。")
+	talk_wait=maxf(0.,talk_wait-dt)
 	moon_cd=maxf(0.,moon_cd-dt)
 	warning=maxf(0.,warning-dt)
 	var player: Vector3=combat.encounter.core()
@@ -155,7 +198,7 @@ func step(dt: float) -> void:
 				elif warning<=0.:
 					warning=4.
 					message("背包已满 · 宵暗结晶将留在林间")
-	if actor.visible and not active and not combat.encounter.active and player.distance_to(actor.position)<=35.:
+	if is_night and routine.progress>=.9999 and actor.visible and not active and not combat.encounter.active and not world.overview and world.cinematic<=0. and player.distance_to(actor.position)<=Routine.APPROACH_RADIUS:
 		active=true
 		notice=2.
 		previous=player
@@ -164,11 +207,22 @@ func step(dt: float) -> void:
 	if active or dome.visible:
 		dome.visible=level>.001
 		dome.material_override.set_shader_parameter("strength",level)
-	if not actor.visible or (not active and player.distance_squared_to(home)>190.*190.):return
+	var in_transit := routine.progress>.0001 and routine.progress<.9999
+	var distance_sq := player.distance_squared_to(actor.position)
+	callout.visible=actor.visible and not active and not in_transit and distance_sq<105.*105. and distance_sq>4.5*4.5
+	if callout.visible:callout.pixel_size=clampf(sqrt(distance_sq)*.00045,.003,.022)
+	if not actor.visible:return
+	if not active and not in_transit and distance_sq>190.*190.:
+		actor.position=routine.shore if routine.progress<.5 else home
+		return
 	age+=dt
 	immune=maxf(0.,immune-dt)
 	notice=maxf(0.,notice-dt)
-	var goal:=home+Vector3(sin(age*.61)*2.2,sin(age*1.27)*.45,cos(age*.82)*1.1)
+	var at_shore := not active and routine.progress<=.0001
+	var goal:=routine.point(world.geo)
+	if not in_transit:
+		if at_shore:goal.y+=.075*sin(age*1.3)
+		else:goal+=Vector3(sin(age*.61)*1.1,sin(age*1.27)*.45,cos(age*.82)*.7)
 	if active:
 		var seat: Vector3=world.pilot.position
 		var normalized_pos: Vector3=(seat-dome.position)/dome.scale
@@ -195,7 +249,15 @@ func step(dt: float) -> void:
 		if active:patterns.field.step_enemy(dt,previous,player,self)
 		if not active:return
 	var prior:=velocity
-	velocity=velocity.lerp((goal-actor.position)*2.5,1.-exp(-dt*4.4))
-	actor.position+=velocity*dt
-	actor.animate(dt,velocity,(velocity-prior)/maxf(dt,.0001),player,prep,patterns.gesture)
+	if in_transit:
+		velocity=(goal-actor.position)/maxf(dt,.0001)
+		actor.position=goal
+	else:
+		velocity=velocity.limit_length(22.).lerp((goal-actor.position)*2.5,1.-exp(-dt*4.4))
+		actor.position+=velocity*dt
+	if active or distance_sq<190.*190.:
+		var gaze:=player
+		if in_transit and velocity.length_squared()>1.:gaze=actor.position+velocity
+		elif at_shore and routine.speaking<=0.:gaze=actor.position+Vector3(-4.,-.8,-12.)
+		actor.animate(dt,velocity.limit_length(18.),((velocity-prior)/maxf(dt,.0001)).limit_length(30.),gaze,prep,patterns.gesture,at_shore)
 	previous=player

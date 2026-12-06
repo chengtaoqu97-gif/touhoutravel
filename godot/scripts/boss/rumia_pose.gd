@@ -2,10 +2,14 @@ extends Node3D
 
 const PUBLIC_MODEL := preload("res://boss/rumia/dusk_fairy.glb")
 const LOCAL_MODEL := "res://boss/rumia/local/rumia.glb"
+@export var character_model: PackedScene
 var rig: Skeleton3D
 var joints: Dictionary = {}
 var local_rest: Array[Quaternion] = []
 var world_rest: Array[Quaternion] = []
+var face: MeshInstance3D
+var smile_index := -1
+var smile := 0.
 var body := Node3D.new()
 var tilt := Vector3.ZERO
 var spring := Vector3.ZERO
@@ -15,9 +19,17 @@ var cast := 0.
 
 func _ready() -> void:
 	add_child(body)
-	var resource := load(LOCAL_MODEL) as PackedScene if ResourceLoader.exists(LOCAL_MODEL) else PUBLIC_MODEL
+	var resource := character_model
+	if not resource:resource=load(LOCAL_MODEL) as PackedScene if ResourceLoader.exists(LOCAL_MODEL) else PUBLIC_MODEL
 	var figure := resource.instantiate() as Node3D
 	body.add_child(figure)
+	for part in figure.find_children("*","MeshInstance3D",true,false):
+		var candidate:=part as MeshInstance3D
+		var index:=candidate.find_blend_shape_by_name("LakeSmile")
+		if index>=0:
+			face=candidate
+			smile_index=index
+			break
 	figure.position.y = -.82
 	rig = figure.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
 	for i in rig.get_bone_count():
@@ -44,8 +56,10 @@ func bone(key: String, euler: Vector3) -> void:
 	var local := local_rest[id]
 	rig.set_bone_pose_rotation(id,local*rest.inverse()*Quaternion.from_euler(euler)*rest)
 
-func animate(dt: float, speed: Vector3, accel: Vector3, target: Vector3, prep: float, strike: float) -> void:
+func animate(dt: float, speed: Vector3, accel: Vector3, target: Vector3, prep: float, strike: float, at_lake := false) -> void:
 	age+=dt
+	smile=lerpf(smile,1. if at_lake else 0.,1.-exp(-dt*5.))
+	if face:face.set_blend_shape_value(smile_index,smile)
 	var to_player := target-global_position
 	if to_player.length_squared()>.01:
 		rotation.y=lerp_angle(rotation.y,atan2(to_player.x,to_player.z),1.-exp(-dt*3.1))
@@ -64,7 +78,7 @@ func animate(dt: float, speed: Vector3, accel: Vector3, target: Vector3, prep: f
 	bone("頭",Vector3(clampf(-atan2(to_player.y,maxf(1.,Vector2(to_player.x,to_player.z).length())),-.23,.23)-cast*.12,.06*sin(age*.81),.105+.032*breath-tilt.z*.32))
 	for s: float in [-1.,1.]:
 		var side: String="左" if s>0. else "右"
-		var lift: float=.37+breath*.055+cast*.51+v.y*.018
+		var lift: float=.37+breath*.055+cast*.51+v.y*.018-smile*.55
 		bone(side+"腕",Vector3(.09,-s*(strike*.78+.08*sin(age*1.63)),s*lift))
 		bone(side+"ひじ",Vector3(.09,-s*(.16+strike*.32),s*.045))
 		bone(side+"手首",Vector3(.10*sin(age*2.+s),s*.12,-s*(.15+.05*breath)))

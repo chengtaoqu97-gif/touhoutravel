@@ -431,9 +431,9 @@ func _refresh_revival() -> void:
 		var button: Button=revivals[id]
 		var seconds:=ceili(float(world.pack.rest_seconds.get(id,0.)))
 		var who:="露米娅" if id=="rumia" else "琪露诺"
-		var site:="魔法森林" if id=="rumia" else "雾之湖"
+		var site: String=" · "+world.combat.rumia.whereabouts() if id=="rumia" else " · 已在雾之湖"
 		button.disabled=seconds<=0
-		button.text=who+(" · 立即复活（%d:%02d）" % [floori(seconds/60.),seconds%60] if seconds>0 else " · 已在"+site)
+		button.text=who+(" · 立即复活（%d:%02d）" % [floori(seconds/60.),seconds%60] if seconds>0 else site)
 
 func _reset_panel() -> void:
 	revivals.clear()
@@ -449,6 +449,10 @@ func _toggle_starts() -> void:
 		bag.hide()
 		return
 	_reset_panel()
+	var tip:=Label.new()
+	tip.text="露米娅　白天在湖南岸看湖，夜里在森林入口前方上空。"
+	tip.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	bag_rows.add_child(tip)
 	for id in ["forest","lake","shrine"]:
 		_button(bag_rows,REGIONS[id],_choose_start.bind(id),false)
 	_button(bag_rows,"关闭",bag.hide,false)

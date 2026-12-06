@@ -88,10 +88,10 @@ const FlightPanel = (() => {
    if(!button||!status)continue;
    const seconds=Math.ceil(state.rest_seconds?.[id]||0);
    button.disabled=seconds<=0;
-   status.textContent=seconds?'恢复元气中 · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'已在'+region;
+   status.textContent=seconds?'恢复元气中 · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):(id==='rumia'?'白天在雾之湖南岸，夜里在森林入口前方上空':'已在'+region);
    button.onclick=()=>{
     if(gameBound)gameBound('revive',id);
-    else if(seconds){delete state.rest_seconds[id];progress(JSON.stringify(state));toast(name+'已在'+region+'恢复元气')}
+    else if(seconds){delete state.rest_seconds[id];progress(JSON.stringify(state));toast(name+(id==='rumia'?'白天在雾之湖南岸，夜里在森林入口前方上空':'已在'+region)+'恢复元气')}
    };
   }
  }

@@ -422,6 +422,7 @@ func _water(center:Vector2,radius:Vector2,level:float,main_lake:bool=false) -> v
 func _lake() -> void:
 	_water(Vector2.ZERO,LAKE_RADII,0,true)
 	var bank:=geo.lake_spawn
+	var meeting_spot:=combat.rumia.Routine.shore_site(geo)
 	for i in (100 if low else 185):
 		var x:=bank.x+rng.randf_range(-145,155)
 		var uv:=Vector2(x,geo.shore_z(x)+rng.randf_range(4,88))
@@ -441,6 +442,7 @@ func _lake() -> void:
 		var offset:=rng.randf_range(-1.5,22)
 		var p:=_point(x,geo.shore_z(x)+offset)
 		if geo.path_distance(Vector2(p.x,p.z))<2.8:continue
+		if Vector2(p.x,p.z).distance_squared_to(meeting_spot)<2.6*2.6:continue
 		if i%17==0:nature.add_rock(p,Vector3(1.05,.50,.81)*rng.randf_range(.4,2.5))
 		elif offset<2.3:nature.add_reeds(p,rng.randf_range(.47,1.3))
 		elif i%5==0:nature.add_flower(p,rng.randf_range(.62,1.2),Nature.FLOWER_BUTTER)
@@ -491,13 +493,15 @@ func _aquatic() -> void:
 
 func _forest() -> void:
 	var cabin:=Geography.FOREST+COTTAGE_OFFSET
+	var night_site:=combat.rumia.Routine.forest_site(geo)
 	for i in (310 if low else 565):
 		var uv:=Geography.FOREST+Vector2(rng.randf_range(-142,128),rng.randf_range(-100,125))
-		if uv.distance_squared_to(combat.rumia.CLEARING)<41.*41.:continue
+		if uv.distance_squared_to(night_site)<26.*26.:continue
+		if uv.distance_to(Geometry2D.get_closest_point_to_segment(uv,geo.forest_entry,night_site))<7.5:continue
 		if geo.forest_weight(uv)<.17 or geo.coast(uv)<8 or geo.path_distance(uv)<4.1 or uv.distance_to(cabin)<7 or _near_camp(uv,3.6):continue
 		var detailed:=uv.distance_to(Geography.FOREST)<56
 		nature.add_tree(geo.point(uv),rng.randf_range(7.4,17.8),1 if detailed else 3)
-	for uv:Vector2 in [Vector2(-4.2,24),Vector2(7.3,10),Vector2(-8.6,-5),Vector2(3.1,-15),Vector2(-7.0,34)]:
+	for uv:Vector2 in [Vector2(-17.2,24),Vector2(7.3,10),Vector2(-8.6,-5),Vector2(3.1,-15),Vector2(-7.0,34)]:
 		var p:=geo.point(Geography.FOREST+uv)
 		nature.add_tree(p,5.4,2)
 		fruit_trees.append(p)
@@ -904,6 +908,9 @@ func _nearby() -> void:
 				best=score
 				selected={"action":"pick","index":i,"text":"采集"+Inventory.ITEMS[d.kind]}
 
+	if combat.rumia.can_talk():
+		var fairy_score:=_interaction_score(combat.rumia.actor.global_position,6.)
+		if fairy_score<best:selected={"action":"rumia_talk","text":"和露米娅说话"}
 	_set_hint(str(selected.get("text","")))
 
 func _interaction_score(point:Vector3,reach:float)->float:
@@ -919,6 +926,7 @@ func _interact() -> void:
 	_nearby()
 	if selected.is_empty():return
 	match selected.action:
+		"rumia_talk":combat.rumia.talk()
 		"pick":
 			var d:=items[int(selected.index)]
 			if not pack.store_item(d.kind):
