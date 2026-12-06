@@ -1,0 +1,305 @@
+/* v0.16 UI themes: 原作 (stg) · 手账 (note) · 和风 (wa). "classic" applies none of this. */
+@font-face{font-family:UIBrush;src:url(assets/ui/fonts/ui-Brush.woff2) format("woff2");font-display:swap}
+@font-face{font-family:UIHand;src:url(assets/ui/fonts/ui-Hand.woff2) format("woff2");font-display:swap}
+
+:root[data-ui=stg]{--ui-outline:1px 0 0 #081228,-1px 0 0 #081228,0 1px 0 #081228,0 -1px 0 #081228,1px 1px 0 #081228,-1px -1px 0 #081228,1px -1px 0 #081228,-1px 1px 0 #081228;--ui-title:var(--serif);--ui-brush:UIBrush,var(--serif)}
+:root[data-ui=note]{--ui-ink:#2f2620;--ui-paper:#F3EAD3;--ui-red:#b33b2e;--ui-hand:UIHand,"Noto Sans CJK SC",sans-serif}
+:root[data-ui=wa]{--ui-cream:#F4ECD9;--ui-verm:#B8372B;--ui-dark:#2a1a0f;--ui-gold:#e9c97f;--ui-brush:UIBrush,var(--serif)}
+
+/* ---------------------------------------------------------------- shared: menu drawer & hit flash */
+#hudMenu,#hudDrawer{display:none}
+#hitFlash{position:absolute;inset:0;z-index:8;pointer-events:none;opacity:0}
+#hitFlash.go{animation:ui-flash .42s ease-out}
+#hitFlash.soft{animation:ui-flash-soft .5s ease-out}
+@keyframes ui-flash{0%{opacity:.85}100%{opacity:0}}
+@keyframes ui-flash-soft{0%{opacity:.38}100%{opacity:0}}
+:root[data-ui=stg] #hitFlash{background:radial-gradient(circle,#fff6 0,#ff5a7a55 55%,#ff2a5088 100%)}
+:root[data-ui=note] #hitFlash{background:radial-gradient(circle,#fff5 0,#b33b2e55 70%)}
+:root[data-ui=wa] #hitFlash{background:radial-gradient(circle,#fff3e055 0,#b8372b66 75%)}
+:root:not([data-ui=classic]) #hitFlash.soft{background:radial-gradient(circle,#ffffff66,#cfe8ff33 70%)}
+
+:root:not([data-ui=classic]) .touch-mode #hudMenu{display:inline-flex}
+:root:not([data-ui=classic]) .touch-mode .hud-tools>:not(#hudMenu),
+:root:not([data-ui=classic]) .touch-mode #leaveGame,
+:root:not([data-ui=classic]) .touch-mode #cameraControl,
+:root:not([data-ui=classic]) .touch-mode #distanceControl{display:none!important}
+:root:not([data-ui=classic]) .touch-mode .hud-tools{position:absolute;right:0;top:0}
+:root:not([data-ui=classic]) .touch-mode .flight-shortcuts{top:max(12px,env(safe-area-inset-top));right:calc(max(14px,env(safe-area-inset-right)) + 54px);gap:6px}
+:root:not([data-ui=classic]) .touch-mode :is(#hudMenu,#questPanel,#packQuick){
+ box-sizing:border-box;width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:50%;
+ background:var(--emblem) center/contain no-repeat;box-shadow:none;backdrop-filter:none;font-size:0;position:relative}
+:root:not([data-ui=classic]) .touch-mode :is(#hudMenu,#questPanel,#packQuick)>*{display:none}
+:root:not([data-ui=classic]) .touch-mode #packQuick>#packCount{display:block;position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);font-size:11px;white-space:nowrap}
+
+#hudDrawer{position:absolute;z-index:6;top:0;right:0;bottom:0;width:min(330px,62vw);box-sizing:border-box;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 14px 18px;flex-direction:column;gap:12px;overflow:auto}
+#hudDrawer.open{display:flex}
+#hudDrawer .drawer-head{display:flex;align-items:center;gap:8px}
+#hudDrawer .drawer-head b{font-size:19px;letter-spacing:.08em}
+#hudDrawer .drawer-head small{font-size:12px;opacity:.85}
+#hudDrawer .drawer-head button{margin-left:auto;width:40px;height:40px;border:0;background:none;font-size:22px;color:inherit;cursor:pointer}
+#hudDrawer .drawer-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#hudDrawer .drawer-grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:74px;padding:6px 2px;cursor:pointer;font-size:12px;color:inherit;background:none}
+#hudDrawer .drawer-grid i{width:40px;height:40px;background:var(--emblem) center/contain no-repeat;display:block}
+#hudDrawer .drawer-grid span{line-height:1.15;text-align:center}
+#hudDrawer .drawer-foot{margin-top:auto;display:flex;gap:8px}
+#hudDrawer .drawer-foot button{flex:1;min-height:42px;cursor:pointer;font-size:14px;color:inherit;background:none}
+#drawerShade{display:none;position:absolute;inset:0;z-index:5;background:#0006}
+#drawerShade.open{display:block}
+
+/* ---------------------------------------------------------------- shared touch layout */
+:root:not([data-ui=classic]) .touch-mode #worldHUD{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));align-items:flex-start}
+:root:not([data-ui=classic]) .touch-mode .flight-readouts{top:max(52px,calc(env(safe-area-inset-top) + 42px));left:max(12px,env(safe-area-inset-left))}
+:root:not([data-ui=classic]) .touch-mode .combat-gauge{top:max(98px,calc(env(safe-area-inset-top) + 88px));bottom:auto;left:max(12px,env(safe-area-inset-left));width:150px}
+:root:not([data-ui=classic]) .touch-mode #flightSpeed{top:max(132px,calc(env(safe-area-inset-top) + 122px));left:max(12px,env(safe-area-inset-left))}
+:root:not([data-ui=classic]) .touch-mode .flight-tracker,
+:root:not([data-ui=classic]) .touch-mode.is-mounted .flight-tracker{top:max(12px,env(safe-area-inset-top))}
+:root:not([data-ui=classic]) .touch-mode .cirno-hud:not([hidden])~*{}
+:root:not([data-ui=classic]) .touch-mode .cirno-hud{top:max(10px,env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%);width:min(44vw,360px)}
+:root:not([data-ui=classic]) .touch-mode:has(.cirno-hud:not([hidden])) .flight-tracker{display:none}
+:root:not([data-ui=classic]) .touch-mode #mountControl{top:auto;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 186px);left:auto;right:max(10px,env(safe-area-inset-right));width:52px;height:52px}
+/* thumb cluster: shot in the corner, skills on an arc of radius 104 */
+:root:not([data-ui=classic]) .touch-mode .combat-actions{display:block;right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:172px;height:172px;gap:0}
+:root:not([data-ui=classic]) .touch-mode .combat-action{position:absolute;width:52px;height:52px;min-width:52px;min-height:52px}
+:root:not([data-ui=classic]) .touch-mode .combat-press{right:0;bottom:0;width:70px;height:70px}
+:root:not([data-ui=classic]) .touch-mode .combat-laser{right:113px;bottom:9px}
+:root:not([data-ui=classic]) .touch-mode .combat-spark{right:99px;bottom:61px}
+:root:not([data-ui=classic]) .touch-mode .combat-ice{right:61px;bottom:99px}
+:root:not([data-ui=classic]) .touch-mode .combat-moon{right:9px;bottom:113px}
+:root:not([data-ui=classic]) .touch-mode .vertical{right:calc(max(8px,env(safe-area-inset-right)) + 180px);bottom:max(10px,env(safe-area-inset-bottom));flex-direction:column;gap:10px;align-items:center}
+:root:not([data-ui=classic]) .touch-mode #flyTouch{flex-direction:column}
+:root:not([data-ui=classic]) .touch-mode #flyTouch [data-rise="1"]{order:1}
+:root:not([data-ui=classic]) .touch-mode #flyTouch [data-rise="-1"]{order:2;transform:none}
+:root:not([data-ui=classic]) .touch-mode #boostTouch{position:absolute;right:calc(100% + 10px);bottom:0}
+:root:not([data-ui=classic]) .touch-mode #walkTouch #runTouch{order:1}
+:root:not([data-ui=classic]) .touch-mode #walkTouch #jumpTouch{order:2;width:58px;height:58px}
+:root:not([data-ui=classic]) .touch-mode :is(#runTouch,#boostTouch,#jumpTouch,[data-rise]){width:52px;height:52px}
+:root:not([data-ui=classic]) .touch-mode :is(#stick,#stick.held){width:118px;height:118px;border:0;box-shadow:none;background:transparent var(--stick) center/contain no-repeat}
+:root:not([data-ui=classic]) .touch-mode #stick span{width:46px;height:46px;border:0;box-shadow:none;background:transparent var(--knob) center/contain no-repeat}
+:root:not([data-ui=classic]) .touch-mode #worldBottom{bottom:max(16px,env(safe-area-inset-bottom))}
+:root:not([data-ui=classic]) .touch-mode .combat-action[aria-pressed=true],
+:root:not([data-ui=classic]) .touch-mode :is(#runTouch,#boostTouch,#mountControl)[aria-pressed=true]{filter:drop-shadow(0 0 6px #ffe08a) drop-shadow(0 0 2px #fff6d0)}
+:root:not([data-ui=classic]) .touch-mode .combat-action:disabled:not(.is-cooling){opacity:.55}
+
+/* emblems per theme */
+:root[data-ui=stg]{--stick:url(assets/ui/stg/stick.webp);--knob:url(assets/ui/stg/knob.webp)}
+:root[data-ui=note]{--stick:url(assets/ui/note/stick.webp);--knob:url(assets/ui/note/knob.webp)}
+:root[data-ui=wa]{--stick:url(assets/ui/wa/stick.webp);--knob:url(assets/ui/wa/knob.webp)}
+:root[data-ui=stg] .touch-mode .combat-press{--emblem:url(assets/ui/stg/shot.webp)}
+:root[data-ui=stg] .touch-mode .combat-laser{--emblem:url(assets/ui/stg/laser.webp)}
+:root[data-ui=stg] .touch-mode .combat-spark{--emblem:url(assets/ui/stg/spark.webp)}
+:root[data-ui=stg] .touch-mode .combat-ice{--emblem:url(assets/ui/stg/ice.webp)}
+:root[data-ui=stg] .touch-mode .combat-moon{--emblem:url(assets/ui/stg/moon.webp)}
+:root[data-ui=stg] .touch-mode #mountControl{--emblem:url(assets/ui/stg/broom.webp)}
+:root[data-ui=stg] .touch-mode #runTouch{--emblem:url(assets/ui/stg/run.webp)}
+:root[data-ui=stg] .touch-mode #boostTouch{--emblem:url(assets/ui/stg/boost.webp)}
+:root[data-ui=stg] .touch-mode #jumpTouch{--emblem:url(assets/ui/stg/jump.webp)}
+:root[data-ui=stg] .touch-mode #flyTouch [data-rise="1"]{--emblem:url(assets/ui/stg/up.webp)}
+:root[data-ui=stg] .touch-mode #flyTouch [data-rise="-1"]{--emblem:url(assets/ui/stg/down.webp)}
+:root[data-ui=stg] .touch-mode #hudMenu{--emblem:url(assets/ui/stg/menu.webp)}
+:root[data-ui=stg] .touch-mode #questPanel{--emblem:url(assets/ui/stg/journal.webp)}
+:root[data-ui=stg] .touch-mode #packQuick{--emblem:url(assets/ui/stg/bag.webp)}
+:root[data-ui=note] .touch-mode .combat-press{--emblem:url(assets/ui/note/shot.webp)}
+:root[data-ui=note] .touch-mode .combat-laser{--emblem:url(assets/ui/note/laser.webp)}
+:root[data-ui=note] .touch-mode .combat-spark{--emblem:url(assets/ui/note/spark.webp)}
+:root[data-ui=note] .touch-mode .combat-ice{--emblem:url(assets/ui/note/ice.webp)}
+:root[data-ui=note] .touch-mode .combat-moon{--emblem:url(assets/ui/note/moon.webp)}
+:root[data-ui=note] .touch-mode #mountControl{--emblem:url(assets/ui/note/broom.webp)}
+:root[data-ui=note] .touch-mode #runTouch{--emblem:url(assets/ui/note/run.webp)}
+:root[data-ui=note] .touch-mode #boostTouch{--emblem:url(assets/ui/note/boost.webp)}
+:root[data-ui=note] .touch-mode #jumpTouch{--emblem:url(assets/ui/note/jump.webp)}
+:root[data-ui=note] .touch-mode #flyTouch [data-rise="1"]{--emblem:url(assets/ui/note/up.webp)}
+:root[data-ui=note] .touch-mode #flyTouch [data-rise="-1"]{--emblem:url(assets/ui/note/down.webp)}
+:root[data-ui=note] .touch-mode #hudMenu{--emblem:url(assets/ui/note/menu.webp)}
+:root[data-ui=note] .touch-mode #questPanel{--emblem:url(assets/ui/note/journal.webp)}
+:root[data-ui=note] .touch-mode #packQuick{--emblem:url(assets/ui/note/bag.webp)}
+:root[data-ui=wa] .touch-mode .combat-press{--emblem:url(assets/ui/wa/shot.webp)}
+:root[data-ui=wa] .touch-mode .combat-laser{--emblem:url(assets/ui/wa/laser.webp)}
+:root[data-ui=wa] .touch-mode .combat-spark{--emblem:url(assets/ui/wa/spark.webp)}
+:root[data-ui=wa] .touch-mode .combat-ice{--emblem:url(assets/ui/wa/ice.webp)}
+:root[data-ui=wa] .touch-mode .combat-moon{--emblem:url(assets/ui/wa/moon.webp)}
+:root[data-ui=wa] .touch-mode #mountControl{--emblem:url(assets/ui/wa/broom.webp)}
+:root[data-ui=wa] .touch-mode #runTouch{--emblem:url(assets/ui/wa/run.webp)}
+:root[data-ui=wa] .touch-mode #boostTouch{--emblem:url(assets/ui/wa/boost.webp)}
+:root[data-ui=wa] .touch-mode #jumpTouch{--emblem:url(assets/ui/wa/jump.webp)}
+:root[data-ui=wa] .touch-mode #flyTouch [data-rise="1"]{--emblem:url(assets/ui/wa/up.webp)}
+:root[data-ui=wa] .touch-mode #flyTouch [data-rise="-1"]{--emblem:url(assets/ui/wa/down.webp)}
+:root[data-ui=wa] .touch-mode #hudMenu{--emblem:url(assets/ui/wa/menu.webp)}
+:root[data-ui=wa] .touch-mode #questPanel{--emblem:url(assets/ui/wa/journal.webp)}
+:root[data-ui=wa] .touch-mode #packQuick{--emblem:url(assets/ui/wa/bag.webp)}
+/* 和风: skills are ofuda fanned like a hand of cards, the shot is the Hakkero */
+:root[data-ui=wa] .touch-mode .combat-press{width:78px;height:78px}
+:root[data-ui=wa] .touch-mode :is(.combat-laser,.combat-spark,.combat-ice,.combat-moon){width:44px;height:88px;min-height:88px;border-radius:2px}
+:root[data-ui=wa] .touch-mode .combat-laser{right:118px;bottom:34px;transform:rotate(-16deg)}
+:root[data-ui=wa] .touch-mode .combat-spark{right:84px;bottom:76px;transform:rotate(-6deg)}
+:root[data-ui=wa] .touch-mode .combat-ice{right:44px;bottom:94px;transform:rotate(4deg)}
+:root[data-ui=wa] .touch-mode .combat-moon{right:2px;bottom:92px;transform:rotate(14deg)}
+:root[data-ui=wa] .touch-mode .combat-action.is-cooling:after{border-radius:2px;inset:4%;background:linear-gradient(0deg,#1e140cb0 calc(var(--arc)/360deg*100%),transparent 0)}
+:root[data-ui=note] .touch-mode .combat-action.is-cooling:after{background:repeating-linear-gradient(45deg,#2f2620a0 0 2px,transparent 2px 6px);-webkit-mask:conic-gradient(#000 0 var(--arc),transparent var(--arc));mask:conic-gradient(#000 0 var(--arc),transparent var(--arc))}
+:root[data-ui=note] .touch-mode .combat-time{color:#b33b2e;font:700 20px UIHand;text-shadow:0 0 3px #f3ead3}
+:root[data-ui=wa] .touch-mode .combat-time{font:26px UIBrush;color:#fff}
+
+/* ================================================================= 原作 STG */
+:root[data-ui=stg] .hud-town,:root[data-ui=stg] .flight-readouts,:root[data-ui=stg] .combat-gauge,:root[data-ui=stg] .flight-tracker,:root[data-ui=stg] .cirno-hud{background:none;border:0;box-shadow:none;backdrop-filter:none;border-radius:0}
+:root[data-ui=stg] .hud-town>span{font:700 17px var(--serif);letter-spacing:.12em;color:#fff;text-shadow:var(--ui-outline)}
+:root[data-ui=stg] .flight-readouts{gap:14px;overflow:visible}
+:root[data-ui=stg] .flight-readouts>span{display:flex;align-items:baseline;gap:6px;padding:0;min-width:0;border:0}
+:root[data-ui=stg] .flight-readouts>span+span{border:0}
+:root[data-ui=stg] .flight-readouts small{font:italic 600 11px var(--serif);color:#c8e6b0;text-shadow:var(--ui-outline)}
+:root[data-ui=stg] .flight-readouts b{font:700 15px var(--serif);color:#fff;text-shadow:var(--ui-outline)}
+:root[data-ui=stg] .combat-p-read i{font:italic 600 13px var(--serif);color:#f4a7c0;text-shadow:var(--ui-outline)}
+:root[data-ui=stg] .combat-p-read i::after{content:"ower"}
+:root[data-ui=stg] .combat-p-read b{font:700 17px var(--serif);color:#fff;text-shadow:var(--ui-outline)}
+:root[data-ui=stg] .combat-p-read small{color:#dfe8ff;text-shadow:var(--ui-outline)}
+:root[data-ui=stg] .combat-p-track span{background:#ffffff2e;transform:none}
+:root[data-ui=stg] .combat-p-track i{background:#fff;box-shadow:0 0 5px #8fd2ff}
+:root[data-ui=stg] .flight-tracker{color:#fff;font:600 13px var(--serif);text-shadow:var(--ui-outline)}
+:root[data-ui=stg] .flight-tracker .icon{color:#ffe28a;filter:drop-shadow(0 0 1px #000)}
+:root[data-ui=stg] .cirno-hud{color:#fff;text-shadow:var(--ui-outline);padding:0}
+:root[data-ui=stg] .cirno-hud strong{font:700 14px var(--serif);letter-spacing:.1em}
+:root[data-ui=stg] .cirno-hud .stars{color:#fff;text-shadow:0 0 4px #9fdcff}
+:root[data-ui=stg] .cirno-hud small{color:#dff1ff;font:italic 600 11px var(--serif)}
+:root[data-ui=stg] .cirno-hp{height:3px;background:#ffffff30;margin-top:4px}
+:root[data-ui=stg] .cirno-hp i{background:#fff!important;box-shadow:0 0 6px 2px #82d2ffcc}
+:root[data-ui=stg] .cirno-hud.dusk .cirno-hp i{box-shadow:0 0 6px 2px #c88dffcc}
+:root[data-ui=stg] .cirno-hud p{font:24px/1.2 var(--ui-brush);color:#fff;text-shadow:1.4px 0 0 #0b2f6b,-1.4px 0 0 #0b2f6b,0 1.4px 0 #0b2f6b,0 -1.4px 0 #0b2f6b,1px 1px 0 #0b2f6b,-1px -1px 0 #0b2f6b;text-align:right;border-bottom:1px solid;border-image:linear-gradient(90deg,transparent,#fff) 1;padding-bottom:3px}
+:root[data-ui=stg] .combat-declare{background:linear-gradient(90deg,transparent,#1e508c73 18%,#1e508c73 82%,transparent);border:0;color:#fff;transform:rotate(-6deg);right:-4%;left:-4%;justify-content:center;font-family:var(--ui-brush);text-shadow:1.4px 0 0 #0b2f6b,-1.4px 0 0 #0b2f6b,0 1.4px 0 #0b2f6b,0 -1.4px 0 #0b2f6b}
+:root[data-ui=stg] .combat-declare span{font:italic 700 13px var(--serif);color:#ffd8e6;letter-spacing:.2em}
+:root[data-ui=stg] .combat-declare strong{font:clamp(22px,3vw,40px) var(--ui-brush);font-weight:400}
+:root[data-ui=stg] #interact,:root[data-ui=stg] #controlHint{background:none;border:0;backdrop-filter:none;color:#fff;text-shadow:var(--ui-outline);font:600 14px var(--serif)}
+:root[data-ui=stg] #interact::before{content:"采";font:700 11px var(--serif);color:#10261c;background:#ffe28a;border-radius:3px;padding:1px 5px;margin-right:7px;text-shadow:none}
+:root[data-ui=stg] #toast{background:none;border:0;color:#fff;text-shadow:var(--ui-outline);font:600 15px var(--serif)}
+:root[data-ui=stg] .touch-mode #packCount{font:700 11px var(--serif);color:#ffe28a;text-shadow:var(--ui-outline)}
+:root[data-ui=stg] .chip{background:#0a1230a8;border-color:#ffffff59;color:#fff}
+:root[data-ui=stg] dialog{background:linear-gradient(180deg,#0d1838f2,#08102af5);border:1px solid #ffffff55;border-radius:4px;color:#eef3ff;box-shadow:0 0 0 1px #0008,0 20px 70px #000a}
+:root[data-ui=stg] dialog::backdrop{background:#030818a0}
+:root[data-ui=stg] .modal-tag{font:italic 600 11px var(--serif);color:#f4a7c0;letter-spacing:.25em}
+:root[data-ui=stg] .modal-shell h2{font:30px/1.3 var(--ui-brush);color:#fff;letter-spacing:.06em;border-bottom:1px solid;border-image:linear-gradient(90deg,#fff,transparent) 1;padding-bottom:6px}
+:root[data-ui=stg] :is(.set-line,.meta-line){border-bottom-color:#ffffff22}
+:root[data-ui=stg] :is(.set-line select,.small-btn){background:#ffffff10;border:1px solid #ffffff66;border-radius:2px;color:#fff}
+:root[data-ui=stg] .primary{background:#fff;color:#0b1430;border:0;border-radius:2px}
+:root[data-ui=stg] .book-card{background:#ffffff0c;border:1px solid #ffffff2a;border-radius:2px}
+:root[data-ui=stg] #hudDrawer{background:linear-gradient(90deg,#08102ae0,#0d1838f5);border-left:1px solid #ffffff55;color:#fff}
+:root[data-ui=stg] #hudDrawer .drawer-head b{font:24px var(--ui-brush)}
+:root[data-ui=stg] #hudDrawer .drawer-head small{font:italic 12px var(--serif);color:#f4a7c0}
+:root[data-ui=stg] #hudDrawer .drawer-grid button{border:1px solid #ffffff3a;border-radius:2px;font-family:var(--serif)}
+:root[data-ui=stg] #hudDrawer .drawer-foot button{border:1px solid #ffffff66;border-radius:2px;font-family:var(--serif)}
+:root[data-ui=stg] #hudDrawer .drawer-foot .leave{border-color:#ff9fbf;color:#ffc4d6}
+
+/* ================================================================= 手账 notebook */
+:root[data-ui=note] .hud-town,:root[data-ui=note] .flight-readouts,:root[data-ui=note] .combat-gauge{background:var(--ui-paper) url(assets/ui/note/texture.webp);color:var(--ui-ink);border:0;border-radius:2px;backdrop-filter:none;box-shadow:0 3px 5px #0005}
+:root[data-ui=note] .hud-town{transform:rotate(-1.4deg);padding:4px 14px 6px;min-height:0}
+:root[data-ui=note] .hud-town>span{font:24px/1.1 var(--ui-hand);color:var(--ui-ink)}
+:root[data-ui=note] .touch-mode .hud-town::before{content:"";position:absolute;left:-12px;top:-8px;width:46px;height:15px;transform:rotate(-32deg);background:#e9c460a0;background-image:repeating-linear-gradient(90deg,#fff3 0 4px,transparent 4px 9px)}
+:root[data-ui=note] .flight-readouts{transform:rotate(.8deg);gap:10px;padding:3px 10px}
+:root[data-ui=note] .flight-readouts>span{display:flex;align-items:baseline;gap:5px;padding:0;min-width:0}
+:root[data-ui=note] .flight-readouts>span+span{border:0}
+:root[data-ui=note] .flight-readouts small{font:14px var(--ui-hand);color:#6b5a4c}
+:root[data-ui=note] .flight-readouts b{font:17px var(--ui-hand);color:var(--ui-ink)}
+:root[data-ui=note] .combat-gauge{transform:rotate(-.8deg)}
+:root[data-ui=note] .combat-p-read i{font:18px var(--ui-hand);color:var(--ui-red)}
+:root[data-ui=note] .combat-p-read b{font:19px var(--ui-hand);color:var(--ui-ink)}
+:root[data-ui=note] .combat-p-read small{font:13px var(--ui-hand);color:#6b5a4c}
+:root[data-ui=note] .combat-p-track{height:12px;gap:2px}
+:root[data-ui=note] .combat-p-track span{background:none;transform:none;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z'/%3E%3C/svg%3E") center/contain no-repeat;background-color:#2f262033}
+:root[data-ui=note] .combat-p-track i{background:#f2c33c}
+:root[data-ui=note] .flight-tracker{background:#f7e48e url(assets/ui/note/texture.webp);background-blend-mode:multiply;color:var(--ui-ink);border:0;border-radius:0;transform:translateX(-50%) rotate(1.6deg);font:18px var(--ui-hand);box-shadow:0 3px 5px #0005}
+:root[data-ui=note] .flight-tracker .icon{color:var(--ui-red)}
+:root[data-ui=note] .cirno-hud{background:var(--ui-paper) url(assets/ui/note/texture.webp);color:var(--ui-ink);border:0;border-radius:2px;box-shadow:0 3px 6px #0006;transform:translateX(-50%) rotate(-.6deg)}
+:root[data-ui=note] .cirno-hud strong{font:22px var(--ui-hand)}
+:root[data-ui=note] .cirno-hud .stars{color:#e0a92a}
+:root[data-ui=note] .cirno-hud small{color:#6b5a4c;font:14px var(--ui-hand)}
+:root[data-ui=note] .cirno-hp{height:8px;background:#2f262022;border:1px solid var(--ui-ink);border-radius:4px;margin-top:3px}
+:root[data-ui=note] .cirno-hp i{background:repeating-linear-gradient(45deg,#6f9fd8 0 4px,#8fb6e4 4px 8px)!important;border-radius:3px}
+:root[data-ui=note] .cirno-hud.dusk .cirno-hp i{background:repeating-linear-gradient(45deg,#8a6bb8 0 4px,#a58ad0 4px 8px)!important}
+:root[data-ui=note] .cirno-hud p{font:21px var(--ui-hand);color:var(--ui-red)}
+:root[data-ui=note] .combat-declare{background:var(--ui-paper) url(assets/ui/note/texture.webp);border:0;color:var(--ui-ink);transform:rotate(-3deg);box-shadow:0 4px 8px #0006;font-family:var(--ui-hand);text-shadow:none}
+:root[data-ui=note] .combat-declare span{font:18px var(--ui-hand);color:var(--ui-red)}
+:root[data-ui=note] .combat-declare strong{font:clamp(24px,3vw,38px) var(--ui-hand)}
+:root[data-ui=note] #interact{background:var(--ui-paper) url(assets/ui/note/texture.webp);color:var(--ui-ink);border:0;border-radius:0;font:19px var(--ui-hand);transform:rotate(-2deg);box-shadow:0 2px 4px #0006}
+:root[data-ui=note] #interact::before{content:"采 ➜ ";color:var(--ui-red)}
+:root[data-ui=note] #controlHint{background:#f3ead3e0;color:var(--ui-ink);border:0;font:16px var(--ui-hand)}
+:root[data-ui=note] #toast{background:var(--ui-paper) url(assets/ui/note/texture.webp);color:var(--ui-ink);border:0;border-radius:0;font:19px var(--ui-hand);box-shadow:0 3px 6px #0006}
+:root[data-ui=note] .touch-mode #packCount{font:13px var(--ui-hand);color:#fff;background:var(--ui-red);border-radius:50%;padding:1px 6px;transform:translateX(-50%) rotate(-8deg)!important}
+:root[data-ui=note] .chip{background:#f3ead3e6;color:var(--ui-ink);border-color:#2f262066;font-family:var(--ui-hand)}
+:root[data-ui=note] dialog{background:#5a3826;border:0;border-radius:12px;padding:8px;color:var(--ui-ink);box-shadow:0 18px 50px #000b}
+:root[data-ui=note] dialog .modal-shell{background:var(--ui-paper) url(assets/ui/note/texture.webp);border-radius:6px;background-image:repeating-linear-gradient(180deg,transparent 0 27px,#7896aa38 27px 28px),url(assets/ui/note/texture.webp)}
+:root[data-ui=note] dialog::backdrop{background:#0e0b0694}
+:root[data-ui=note] .modal-tag{font:15px var(--ui-hand);color:var(--ui-red);letter-spacing:.1em}
+:root[data-ui=note] .modal-shell h2{font:34px/1.2 var(--ui-hand);color:var(--ui-ink)}
+:root[data-ui=note] .modal-shell :is(p,li,small,.modal-small,b,label,span,div){color:var(--ui-ink)}
+:root[data-ui=note] .modal-shell :is(p,li,.book-card,.set-line,.meta-line){font-family:var(--ui-hand);font-size:17px}
+:root[data-ui=note] .modal-shell a{color:var(--ui-red)}
+:root[data-ui=note] :is(.set-line,.meta-line){border-bottom:1px dashed #2f262055}
+:root[data-ui=note] :is(.set-line select,.small-btn){background:transparent;border:1.5px solid var(--ui-ink);border-radius:16px;color:var(--ui-ink);font:16px var(--ui-hand)}
+:root[data-ui=note] .primary{background:#b33b2e1a;border:1.6px solid var(--ui-red);border-radius:22px;color:var(--ui-red);font:20px var(--ui-hand)}
+:root[data-ui=note] .book-card{background:#fbf8f0;border:0;border-radius:0;box-shadow:0 2px 5px #0003}
+:root[data-ui=note] .book-card:nth-child(odd){transform:rotate(-.8deg)}
+:root[data-ui=note] .book-card:nth-child(even){transform:rotate(.7deg)}
+:root[data-ui=note] .close-modal{background:none;border:0;color:var(--ui-ink)}
+:root[data-ui=note] #hudDrawer{background:var(--ui-paper) url(assets/ui/note/texture.webp);color:var(--ui-ink);border-left:6px solid #5a3826;font-family:var(--ui-hand)}
+:root[data-ui=note] #hudDrawer .drawer-head b{font:30px var(--ui-hand)}
+:root[data-ui=note] #hudDrawer .drawer-head small{color:var(--ui-red);font:15px var(--ui-hand)}
+:root[data-ui=note] #hudDrawer .drawer-grid button{border:0;font:16px var(--ui-hand)}
+:root[data-ui=note] #hudDrawer .drawer-foot button{border:1.5px solid var(--ui-ink);border-radius:20px;font:18px var(--ui-hand)}
+:root[data-ui=note] #hudDrawer .drawer-foot .leave{border-color:var(--ui-red);color:var(--ui-red)}
+
+/* ================================================================= 和风 */
+:root[data-ui=wa] .hud-town,:root[data-ui=wa] .flight-readouts,:root[data-ui=wa] .combat-gauge{background:#6a4427 url(assets/ui/wa/texture.webp);color:var(--ui-cream);border:0;border-radius:4px;backdrop-filter:none;box-shadow:inset 0 0 0 1px #ffdcaa26,inset 0 -3px 6px #0006,0 3px 6px #0008}
+:root[data-ui=wa] .hud-town{padding:6px 16px;min-height:0}
+:root[data-ui=wa] .hud-town>span{font:26px/1.1 var(--ui-brush);letter-spacing:.14em;color:var(--ui-cream);text-shadow:0 1px 0 #0009}
+:root[data-ui=wa] .flight-readouts{gap:10px;padding:3px 10px}
+:root[data-ui=wa] .flight-readouts>span{display:flex;align-items:baseline;gap:5px;padding:0;min-width:0}
+:root[data-ui=wa] .flight-readouts>span+span{border:0}
+:root[data-ui=wa] .flight-readouts small{font:13px var(--ui-brush);color:var(--ui-gold)}
+:root[data-ui=wa] .flight-readouts b{font:600 13px var(--serif);color:var(--ui-cream)}
+:root[data-ui=wa] .combat-p-read i{font:16px var(--ui-brush);color:var(--ui-gold)}
+:root[data-ui=wa] .combat-p-read i::after{content:"力"}
+:root[data-ui=wa] .combat-p-read i{font-size:0}
+:root[data-ui=wa] .combat-p-read i::before{content:"灵";font-size:16px}
+:root[data-ui=wa] .combat-p-read i::after{font-size:16px}
+:root[data-ui=wa] .combat-p-read b{font:17px var(--ui-brush);color:var(--ui-cream)}
+:root[data-ui=wa] .combat-p-read small{color:#f4ecd9aa}
+:root[data-ui=wa] .combat-p-track{height:12px;gap:4px}
+:root[data-ui=wa] .combat-p-track span{background:#f4ecd92e;transform:none;flex:0 0 14px;height:12px}
+:root[data-ui=wa] .combat-p-track i{background:var(--ui-verm)}
+:root[data-ui=wa] .flight-tracker{background:linear-gradient(180deg,#d8b67e,#c49a5e);background-blend-mode:multiply;color:var(--ui-dark);border:0;border-radius:0;font:19px var(--ui-brush);clip-path:polygon(50% 0,100% 26%,100% 100%,0 100%,0 26%);padding:16px 22px 6px;min-height:0;filter:drop-shadow(0 3px 4px #0008)}
+:root[data-ui=wa] .flight-tracker .icon{color:var(--ui-verm)}
+:root[data-ui=wa] .cirno-hud{background:#3f2716 url(assets/ui/wa/texture.webp);color:var(--ui-cream);border:0;border-radius:3px;box-shadow:inset 0 0 0 1px #ffdcaa26,0 3px 6px #0008}
+:root[data-ui=wa] .cirno-hud strong{font:20px var(--ui-brush);letter-spacing:.12em}
+:root[data-ui=wa] .cirno-hud .stars{color:var(--ui-gold)}
+:root[data-ui=wa] .cirno-hud small{color:#f4ecd9cc}
+:root[data-ui=wa] .cirno-hp{height:6px;background:#00000055;margin-top:4px}
+:root[data-ui=wa] .cirno-hp i{background:var(--ui-verm)!important}
+:root[data-ui=wa] .cirno-hud p{font:21px var(--ui-brush);color:var(--ui-gold)}
+:root[data-ui=wa] .combat-declare{background:var(--ui-cream) url(assets/ui/wa/washi.webp);border:0;border-left:6px solid var(--ui-verm);color:var(--ui-dark);font-family:var(--ui-brush);text-shadow:none;box-shadow:0 4px 10px #0008}
+:root[data-ui=wa] .combat-declare span{font:20px var(--ui-brush);color:var(--ui-verm)}
+:root[data-ui=wa] .combat-declare strong{font:clamp(26px,3vw,40px) var(--ui-brush);font-weight:400}
+:root[data-ui=wa] #interact{background:#7a5130 url(assets/ui/wa/texture.webp);color:var(--ui-cream);border:0;border-radius:3px;font:18px var(--ui-brush);box-shadow:inset 0 -3px 6px #0006,0 3px 6px #0008}
+:root[data-ui=wa] #interact::before{content:"采 ";color:var(--ui-gold)}
+:root[data-ui=wa] #controlHint{background:#3f2716d9;color:var(--ui-cream);border:0}
+:root[data-ui=wa] #toast{background:var(--ui-cream) url(assets/ui/wa/washi.webp);color:var(--ui-dark);border:0;border-left:5px solid var(--ui-verm);border-radius:0;font:18px var(--ui-brush)}
+:root[data-ui=wa] .touch-mode #packCount{font:12px var(--ui-brush);color:var(--ui-cream);background:var(--ui-verm);padding:1px 5px}
+:root[data-ui=wa] .chip{background:#5e3c22e6;color:var(--ui-cream);border-color:#ffdcaa40}
+:root[data-ui=wa] dialog{background:#2f4a3e;border:0;border-radius:2px;padding:14px 12px;color:var(--ui-dark);box-shadow:0 18px 50px #000b;background-image:repeating-linear-gradient(45deg,#c9a24a2e 0 2px,transparent 2px 7px)}
+:root[data-ui=wa] dialog .modal-shell{background:var(--ui-cream) url(assets/ui/wa/washi.webp)}
+:root[data-ui=wa] dialog::backdrop{background:#0e080494}
+:root[data-ui=wa] .modal-tag{font:15px var(--ui-brush);color:var(--ui-verm);letter-spacing:.2em}
+:root[data-ui=wa] .modal-shell h2{font:36px/1.2 var(--ui-brush);color:var(--ui-dark);letter-spacing:.1em}
+:root[data-ui=wa] .modal-shell :is(p,li,small,.modal-small,b,label,span,div){color:#3a2a1c}
+:root[data-ui=wa] .modal-shell a{color:var(--ui-verm)}
+:root[data-ui=wa] :is(.set-line,.meta-line){border-bottom:1px solid #3a2a1c2e}
+:root[data-ui=wa] :is(.set-line select,.small-btn){background:transparent;border:1.5px solid var(--ui-verm);border-radius:0;color:var(--ui-verm);font:15px var(--ui-brush)}
+:root[data-ui=wa] .primary{background:var(--ui-verm);border:0;border-radius:0;color:var(--ui-cream);font:20px var(--ui-brush);box-shadow:inset 0 0 0 3px var(--ui-verm),inset 0 0 0 4.5px #f4ecd9cc}
+:root[data-ui=wa] .book-card{background:#fffaf0;border:0;border-left:3px solid var(--ui-verm);border-radius:0}
+:root[data-ui=wa] .close-modal{background:none;border:0;color:var(--ui-dark)}
+:root[data-ui=wa] #hudDrawer{background:var(--ui-cream) url(assets/ui/wa/washi.webp);color:var(--ui-dark);border-left:10px solid #2f4a3e;box-shadow:-6px 0 18px #0009}
+:root[data-ui=wa] #hudDrawer .drawer-head b{font:28px var(--ui-brush);letter-spacing:.12em}
+:root[data-ui=wa] #hudDrawer .drawer-head small{color:var(--ui-verm)}
+:root[data-ui=wa] #hudDrawer .drawer-grid button{border:0;font:16px var(--ui-brush)}
+:root[data-ui=wa] #hudDrawer .drawer-foot button{border:1.5px solid var(--ui-dark);border-radius:0;font:18px var(--ui-brush)}
+:root[data-ui=wa] #hudDrawer .drawer-foot .leave{background:var(--ui-verm);border-color:var(--ui-verm);color:var(--ui-cream)}
+:root:not([data-ui=classic]) .touch-mode .combat-ring{display:none}
+:root:not([data-ui=classic]) .touch-mode .combat-action{box-shadow:none;border:0;background-color:transparent}
+:root[data-ui=note] .modal-shell .capacity b{color:var(--ui-red)}
+:root[data-ui=wa] .modal-shell .capacity b{color:var(--ui-verm)}
+:root[data-ui=stg] .modal-shell .capacity b{color:#fff}
