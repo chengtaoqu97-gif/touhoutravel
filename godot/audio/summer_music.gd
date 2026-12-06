@@ -1,7 +1,9 @@
 extends AudioStreamPlayer
-## A single non-positional music stream for desktop and Web.
+## Shares one music voice across exploration and both encounters.
 
 const LOOP: AudioStreamOggVorbis = preload("res://audio/summer_wind_letters.ogg")
+const CIRNO: AudioStreamOggVorbis = preload("res://audio/cirno_battle.ogg")
+const RUMIA: AudioStreamOggVorbis = preload("res://audio/rumia_battle.ogg")
 const FADE_IN_SECONDS := 0.42
 const FADE_OUT_SECONDS := 0.28
 
@@ -22,6 +24,21 @@ func _exit_tree() -> void:
 		_fade.kill()
 	stop()
 
+
+func select_battle(encounter: String) -> void:
+	var next := LOOP
+	match encounter:
+		"cirno": next = CIRNO
+		"rumia": next = RUMIA
+	if stream == next:
+		return
+	if is_instance_valid(_fade):
+		_fade.kill()
+	stream = next
+	volume_linear = 0.0
+	if _enabled:
+		play()
+		_transition(_level, .18)
 
 func set_enabled(enabled: bool) -> void:
 	if _enabled == enabled:

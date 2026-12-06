@@ -26,43 +26,55 @@ window.CombatHUD = (() => {
   let announcementStart = -Infinity;
   const pressed = new Set();
   const tracks = {
-    '琪露诺': {title:'おてんば恋娘（活泼的纯情小姑娘）', video:'BV18N4y157eF'},
-    '露米娅': {title:'妖魔夜行', video:'BV1uE411k7mS'}
+    '琪露诺': {local:'冰湖追逐', title:'おてんば恋娘', video:'BV18N4y157eF'},
+    '露米娅': {local:'宵暗回旋', title:'妖魔夜行', video:'BV1uE411k7mS'}
   };
   let activeTrack, trackCredit, trackButton, trackPlayer, trackTimer, trackFrame;
 
+  function closeOriginalTrack() {
+    if (!trackFrame) return;
+    trackFrame.remove();
+    trackFrame = null;
+    trackPlayer.hidden = true;
+    trackButton.textContent = 'B 站原曲';
+    trackButton.setAttribute('aria-expanded','false');
+    send?.('web_boss_music', false);
+  }
+
   function syncBattleMusic() {
-    const playing = !!activeTrack && sound && !document.hidden && !$('game').hidden && !$('modal').open;
-    if (playing === !!trackFrame) return;
-    if (playing) {
-      trackFrame = document.createElement('iframe');
-      trackFrame.title = activeTrack.title + ' · 哔哩哔哩播放器';
-      trackFrame.allow = 'autoplay; fullscreen';
-      trackFrame.src = 'https://player.bilibili.com/player.html?bvid='+activeTrack.video+'&autoplay=1&danmaku=0&muted=0';
-      trackPlayer.appendChild(trackFrame);
-    } else {
-      trackFrame.remove();
-      trackFrame = null;
-      trackPlayer.classList.remove('expanded');
-      trackButton.setAttribute('aria-expanded','false');
-    }
-    send?.('web_boss_music', playing);
+    if (!sound || document.hidden || $('game').hidden || $('modal').open) closeOriginalTrack();
+  }
+
+  function openOriginalTrack() {
+    if (!activeTrack) return;
+    if (trackFrame) { closeOriginalTrack(); return; }
+    if (!sound) { $('sound').click(); }
+    if (document.pointerLockElement) document.exitPointerLock();
+    trackFrame = document.createElement('iframe');
+    trackFrame.title = activeTrack.title + ' · 哔哩哔哩播放器';
+    trackFrame.allow = 'autoplay; fullscreen';
+    trackFrame.src = 'https://player.bilibili.com/player.html?bvid='+activeTrack.video+'&autoplay=1&danmaku=0&muted=0';
+    trackPlayer.appendChild(trackFrame);
+    trackPlayer.hidden = false;
+    trackButton.textContent = '返回游戏配乐';
+    trackButton.setAttribute('aria-expanded','true');
+    const hint = trackPlayer.querySelector('a');
+    hint.href = 'https://www.bilibili.com/video/'+activeTrack.video+'/';
+    hint.textContent = activeTrack.title+' · ZUN《东方红魔乡》';
+    send?.('web_boss_music', true);
   }
 
   function setBattleTrack(track) {
     if (track === activeTrack) return;
-    activeTrack = undefined;
-    syncBattleMusic();
+    closeOriginalTrack();
     activeTrack = track;
     clearTimeout(trackTimer);
     trackCredit.hidden = !track;
     trackButton.hidden = !track;
     if (track) {
-      trackCredit.textContent = '♪ '+track.title+' · ZUN《东方红魔乡》';
-      trackCredit.href = 'https://www.bilibili.com/video/'+track.video+'/';
+      trackCredit.textContent = '♪ '+track.local+' · 幻想乡巡游';
       trackTimer = setTimeout(() => { trackCredit.hidden = true; }, 5500);
     }
-    syncBattleMusic();
   }
 
   // Reuse the game's context and user gesture. Only this gain belongs to combat.
@@ -396,7 +408,7 @@ window.CombatHUD = (() => {
     bossBar = document.createElement('section');
     bossBar.className = 'cirno-hud';
     bossBar.hidden = true;
-    bossBar.innerHTML = '<header><strong>琪露诺</strong><span class="stars"></span><small></small></header><div class="cirno-hp"><i></i></div><div class="marisa-health"><label for="marisaHealth">魔理沙</label><progress id="marisaHealth" max="3" value="3"></progress><button class="boss-track-button" type="button" aria-expanded="false" aria-label="原曲播放器" hidden>♪</button></div><p aria-live="polite"></p><a class="boss-track-credit" rel="noopener" target="_blank" hidden></a><div class="boss-track-player"></div>';
+    bossBar.innerHTML = '<header><strong>琪露诺</strong><span class="stars"></span><small></small></header><div class="cirno-hp"><i></i></div><div class="marisa-health"><label for="marisaHealth">魔理沙</label><progress id="marisaHealth" max="3" value="3"></progress><button class="boss-track-button" type="button" aria-expanded="false" aria-label="切换 B 站原曲" hidden>B 站原曲</button></div><p aria-live="polite"></p><span class="boss-track-credit" role="status" hidden></span><div class="boss-track-player" hidden><div><a rel="noopener" target="_blank"></a><small>无声时点播放器内的播放键</small></div></div>';
     root.appendChild(bossBar);
     bossFill = bossBar.querySelector('i');
     bossStars = bossBar.querySelector('.stars');
@@ -406,12 +418,7 @@ window.CombatHUD = (() => {
     trackCredit = bossBar.querySelector('.boss-track-credit');
     trackButton = bossBar.querySelector('.boss-track-button');
     trackPlayer = bossBar.querySelector('.boss-track-player');
-    trackButton.addEventListener('click', () => {
-      if (!sound) { $('sound').click(); }
-      const expanded = trackPlayer.classList.toggle('expanded');
-      trackButton.setAttribute('aria-expanded', expanded);
-      if (expanded && document.pointerLockElement) document.exitPointerLock();
-    });
+    trackButton.addEventListener('click', openOriginalTrack);
     gauge = root.querySelector('.combat-gauge');
     number = gauge.querySelector('b');
     fill = [...gauge.querySelectorAll('.combat-p-track i')];

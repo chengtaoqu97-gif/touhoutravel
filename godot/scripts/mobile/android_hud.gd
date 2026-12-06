@@ -88,7 +88,7 @@ var health_meter: ProgressBar
 var battle_music_credit: Label
 var battle_music_timer: Timer
 var shown_track := ""
-const BATTLE_TRACKS := {"琪露诺": "おてんば恋娘", "露米娅": "妖魔夜行"}
+const BATTLE_TRACKS := {"琪露诺": "冰湖追逐", "露米娅": "宵暗回旋"}
 var boss_caption: Label
 var boss_meter: Meter
 var down_button: Button
@@ -801,7 +801,7 @@ func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: in
 	var track: String = BATTLE_TRACKS.get(boss_name, "") if live else ""
 	if track != shown_track:
 		shown_track = track
-		battle_music_credit.text = "%s · ZUN《东方红魔乡》" % track
+		battle_music_credit.text = "♪ %s · 幻想乡巡游" % track
 		battle_music_credit.visible = not track.is_empty()
 		if not track.is_empty(): battle_music_timer.start(5.0)
 	boss_meter.fraction = float(hp)/maximum

@@ -255,8 +255,10 @@ func step(dt: float) -> void:
 		publish()
 
 func publish() -> void:
-	if not stage or not stage.api:return
+	if not stage:return
 	var dark: Node=combat.rumia
+	stage.music.select_battle("rumia" if dark.active else ("cirno" if active else ""))
+	if not stage.api:return
 	var label: String = SPELLS[phase] if phase%2==0 else "非符 · %d" % ((phase+1)/2)
 	var next := [active,hp,MAX_HP,phase,life,grazes,label if notice>0. and active else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
 	if dark.active:
