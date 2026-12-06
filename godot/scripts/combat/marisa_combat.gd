@@ -42,7 +42,6 @@ const FLASH := preload("res://shaders/combat/hit_flash.gdshader")
 var _shake := 0.0
 var _shake_decay := 6.0
 var _shake_clock := 0.0
-var _stop_until := 0
 var _flash_material := ShaderMaterial.new()
 var _flash_meshes: Dictionary = {}
 var _flash_level := 0.0
@@ -316,19 +315,6 @@ func shake(strength: float, decay: float = 6.0) -> void:
 		_shake = strength
 		_shake_decay = decay
 
-## Briefly slows the whole scene. Uses wall-clock time so it always ends.
-func hitstop(seconds: float, scale: float = 0.08) -> void:
-	if not is_inside_tree() or stage == null:
-		return
-	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
-	if until <= _stop_until:
-		return
-	_stop_until = until
-	Engine.time_scale = scale
-	get_tree().create_timer(seconds, true, false, true).timeout.connect(func():
-		if Time.get_ticks_msec() + 2 >= _stop_until:
-			Engine.time_scale = 1.0)
-
 func _boss_flash(actor: Node, level: float) -> void:
 	if actor != _flash_actor:
 		_set_overlay(_flash_actor, null)
@@ -362,7 +348,6 @@ func spell_break(at: Vector3, field: Node, final: bool) -> void:
 	pool.flare(at, Pool.Flare.BREAK, 7.0 if final else 4.8, 0.9 if final else 0.7)
 	pool.flare(at, Pool.Flare.CANCEL, 16.0, 0.75)
 	shake(0.16 if final else 0.10, 4.0)
-	hitstop(0.14 if final else 0.09, 0.12)
 	_boss_flash(current_boss().actor, 1.0)
 	if stage.api:
 		stage.api.combatEvent("break" if not final else "defeat", 1)
@@ -374,7 +359,6 @@ func player_hit(field: Node) -> void:
 	pool.flare(at, Pool.Flare.PLAYER_HIT, 3.4, 0.55)
 	pool.flare(at, Pool.Flare.HIT, 1.3, 0.2)
 	shake(0.20, 3.2)
-	hitstop(0.20, 0.06)
 	if stage.api:
 		stage.api.combatEvent("pichuun", 1)
 
@@ -403,7 +387,6 @@ func _hit(impact: Dictionary, damage: int) -> void:
 		pool.burst(target.global_position,false,true)
 		pool.flare(target.global_position, Pool.Flare.BREAK, 1.6, 0.4)
 		shake(0.045, 9.0)
-		hitstop(0.045, 0.15)
 
 func _pickup() -> void:
 	power = minf(4.0,power+0.12)

@@ -46,6 +46,7 @@ func run() -> void:
 	for dummy: Node in c.targets:
 		if not dummy.active(): kills += 1
 	check(kills>=1 and c.pool.pickups_spawned>=3*kills and c.pool.pickups_spawned<=5*kills,"three to five pooled red P drops per target killed")
+	check(kills>=1 and is_equal_approx(Engine.time_scale,1.0),"defeating a target leaves the game at normal speed")
 	check(c.pool.pickups_collected>0 and c.power>old_power,"12 m magnetic pickup restores power")
 	w._command(["combat","laser"])
 	check(c.mode=="idle","laser cooldown blocks restart")

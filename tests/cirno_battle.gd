@@ -42,6 +42,7 @@ func run() -> void:
 		f.emit(core-Vector3.RIGHT,Vector3.RIGHT,14.,Ice.Kind.LANCE)
 		f.step_enemy(.14,core,core,b)
 	check(b.life==2 and b.immune==1.5 and b.grazes==1,"core takes precedence and 1.5 s immunity blocks repeat hit")
+	check(is_equal_approx(Engine.time_scale,1.0),"enemy attacks leave the game at normal speed")
 	var outside := Vector3(1900,400,-500)
 	check(b.barrier.confine(outside,.1).distance_to(outside)>100.,"dome also constrains diagonal and vertical escape")
 	for p in range(1,7):
@@ -64,6 +65,7 @@ func run() -> void:
 			check(f.enemy.kinds[0]==Ice.Kind.ORB and is_equal_approx(f.enemy.velocities[0].length(),9.),"after 1.5 s thaw into new directions")
 		b.damage(1000)
 		check(f.enemy.count==0 and b.hp==720-p*120 and (b.phase==p+1 if p<6 else not b.active),"phase %d cannot skip segments and clears outgoing bullets" % p)
+		check(is_equal_approx(Engine.time_scale,1.0),"phase %d clears without slowing the game" % p)
 		if p<6 and b.phase%2==0:
 			var hp_before: int=b.hp
 			b.damage(120)
