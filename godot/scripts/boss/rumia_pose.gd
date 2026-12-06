@@ -1,14 +1,10 @@
 extends Node3D
 
-const PUBLIC_MODEL := preload("res://boss/rumia/dusk_fairy.glb")
-const LOCAL_MODEL := "res://boss/rumia/local/rumia.glb"
-const LOCAL_PMX := "res://boss/rumia/local/rumia.pmx"
-const PMX := preload("res://scripts/boss/rumia_pmx.gd")
+const MODEL := preload("res://boss/rumia/moto_rumia.glb")
 var figure: Node3D
 var blink_index := -1
 var focus_index := -1
 var voice_index := -1
-@export var character_model: PackedScene
 var rig: Skeleton3D
 var joints: Dictionary = {}
 var local_rest: Array[Quaternion] = []
@@ -30,13 +26,7 @@ var focus := 0.
 
 func _ready() -> void:
 	add_child(body)
-	var imported := PMX.new().build(_model_bytes())
-	if imported:
-		set_figure(imported)
-	else:
-		var resource := character_model
-		if not resource:resource=load(LOCAL_MODEL) as PackedScene if ResourceLoader.exists(LOCAL_MODEL) else PUBLIC_MODEL
-		set_figure(resource.instantiate() as Node3D)
+	set_figure(MODEL.instantiate() as Node3D)
 	var dust := CPUParticles3D.new()
 	dust.amount=11
 	dust.lifetime=1.9
@@ -49,19 +39,6 @@ func _ready() -> void:
 	quad.material=preload("res://boss/rumia/aura.tres")
 	dust.mesh=quad
 	add_child(dust)
-
-func _model_bytes() -> PackedByteArray:
-	if FileAccess.file_exists(LOCAL_PMX):
-		return FileAccess.get_file_as_bytes(LOCAL_PMX)
-	if OS.has_feature("web"):
-		var launcher := JavaScriptBridge.get_interface("RumiaPersonalModel")
-		if launcher != null:
-			var buffer := JavaScriptBridge.js_buffer_to_packed_byte_array(launcher.take())
-			if buffer.size() == PMX.SIZE:
-				return buffer
-	if FileAccess.file_exists(PMX.CACHE):
-		return FileAccess.get_file_as_bytes(PMX.CACHE)
-	return PackedByteArray()
 
 func set_figure(model: Node3D) -> void:
 	if figure:

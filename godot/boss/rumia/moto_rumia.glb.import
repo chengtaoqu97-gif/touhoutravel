@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bom47bbhmowkd"
-path="res://.godot/imported/dusk_fairy.glb-20611a55d875817c96a195ea770a09ee.scn"
+uid="uid://cvtd0u4jxdh2"
+path="res://.godot/imported/moto_rumia.glb-d97c91e7d0a4e4552dc593563f914bfa.scn"
 
 [deps]
 
-source_file="res://boss/rumia/dusk_fairy.glb"
-dest_files=["res://.godot/imported/dusk_fairy.glb-20611a55d875817c96a195ea770a09ee.scn"]
+source_file="res://boss/rumia/moto_rumia.glb"
+dest_files=["res://.godot/imported/moto_rumia.glb-d97c91e7d0a4e4552dc593563f914bfa.scn"]
 
 [params]
 

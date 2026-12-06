@@ -16,6 +16,9 @@ func run() -> void:
 	w.set_process(false)
 	w._configure({"device":"mobile","low":true,"scene":"lake","audio":false})
 	var b: Node=w.combat.rumia
+	var model: Node3D=b.actor.figure
+	verify(model.scene_file_path=="res://boss/rumia/moto_rumia.glb" and b.actor.rig.get_bone_count()==56 and b.actor.face.get_blend_shape_count()==4,
+		"shipped model starts with the moto rig and four facial shapes")
 	var shore: Vector3=b.routine.shore
 	verify(b.can_talk() and b.actor.position.distance_to(shore)<.1,"day starts with Rumia at the south shore")
 	w.pilot.snap(shore+Vector3(0,-1.25,2.2),shore)
