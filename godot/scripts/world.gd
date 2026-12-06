@@ -181,11 +181,21 @@ func _configure(options: Dictionary) -> void:
 func _sync_music() -> void:
 	music.set_enabled(audio_enabled and not suspended and not paused)
 
+func _import_rumia_asset(slot: String, bytes: PackedByteArray) -> void:
+	var actor:=combat.rumia.actor
+	var result:=actor.import_pmx(bytes) if slot.is_empty() else actor.import_atlas(slot,bytes)
+	if api:api.message(result)
+
 func _command(args: Array) -> void:
 	if combat.current_boss().active and (args[0] in ["overview","tour"] or (args[0]=="load" and not suspended)):
 		if api:api.message("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中")
 		return
 	match str(args[0]):
+		"rumia_pmx","rumia_atlas":
+			if OS.has_feature("web"):
+				var slot := str(args[2]) if args[0]=="rumia_atlas" else ""
+				var buffer:=JavaScriptBridge.js_buffer_to_packed_byte_array(args[1])
+				_import_rumia_asset.call_deferred(slot,buffer)
 		"revive":
 			var id := str(args[1])
 			if id in ["cirno","rumia"] and pack.rest_seconds.erase(id):

@@ -143,6 +143,7 @@ func boundary(at: Vector3, facing: Vector3) -> void:
 			pool.ground[i]=0.
 		field.boundary_frozen=false
 		sequence=5
+		gesture=1.
 	elif sequence>=5 and sequence<=8 and elapsed>=3.32+(sequence-5)*.48:
 		var first:=field.enemy.count
 		fan(at,facing,5,.073,11.8,7)

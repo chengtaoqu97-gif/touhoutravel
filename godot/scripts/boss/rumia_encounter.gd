@@ -201,7 +201,14 @@ func step(dt: float) -> void:
 				elif warning<=0.:
 					warning=4.
 					message("背包已满 · 宵暗结晶将留在林间")
-	if is_night and routine.progress>=.9999 and actor.visible and not active and not combat.encounter.active and not world.overview and world.cinematic<=0. and player.distance_to(actor.position)<=Routine.APPROACH_RADIUS:
+	var prior:=velocity
+	var pose_charge := 0.
+	if is_night:
+		routine.advance_orbit(dt,active and prep>0.)
+		var orbit_pos:=routine.orbit()
+		velocity=((orbit_pos-actor.position)/maxf(dt,.0001)).limit_length(18.)
+		actor.position=orbit_pos
+	if is_night and routine.progress>=.9999 and actor.visible and not active and not combat.encounter.active and not world.overview and world.cinematic<=0. and player.distance_to(home)<=Routine.APPROACH_RADIUS:
 		active=true
 		notice=2.
 		previous=player
@@ -216,14 +223,14 @@ func step(dt: float) -> void:
 	if callout.visible:callout.pixel_size=clampf(sqrt(distance_sq)*.00045,.003,.022)
 	if not actor.visible:return
 	if not active and not in_transit and distance_sq>190.*190.:
-		actor.position=routine.shore if routine.progress<.5 else home
+		if not is_night:actor.position=routine.shore if routine.progress<.5 else routine.orbit()
 		return
 	age+=dt
 	immune=maxf(0.,immune-dt)
 	notice=maxf(0.,notice-dt)
 	var at_shore := not active and routine.progress<=.0001
 	var goal:=routine.point(world.geo)
-	if not in_transit:
+	if not in_transit and not is_night:
 		if at_shore:goal.y+=.075*sin(age*1.3)
 		else:goal+=Vector3(sin(age*.61)*1.1,sin(age*1.27)*.45,cos(age*.82)*.7)
 	if active:
@@ -242,25 +249,31 @@ func step(dt: float) -> void:
 					message("宵暗结界封锁中")
 					warning=2.5
 				player=combat.encounter.core()
-		var width:=12. if phase==4 else 6.
-		goal=home+Vector3(sin(age*.77)*width,2.6*sin(age*1.13),cos(age*.59)*5.)
-		goal.y=maxf(goal.y,world._camera_floor(goal)+2.4)
 		if prep>0.:
 			prep=maxf(0.,prep-dt)
-			goal=actor.position
-		else:patterns.advance(dt,phase,actor.position,player,self)
+			var length := .7 if phase%2==0 else .33
+			pose_charge=smoothstep(0.,length*.8,length-prep)
+		else:
+			patterns.advance(dt,phase,actor.position,player,self)
+			if phase==2:
+				var ray_clock:=fposmod(patterns.elapsed,5.5)
+				pose_charge=.85*smoothstep(.08,1.10,ray_clock)*(1.-smoothstep(3.7,4.28,ray_clock))
+			elif phase==6 and patterns.sequence==4:
+				pose_charge=.86
 		if active:patterns.field.step_enemy(dt,previous,player,self)
 		if not active:return
-	var prior:=velocity
 	if in_transit:
 		velocity=(goal-actor.position)/maxf(dt,.0001)
 		actor.position=goal
-	else:
+	elif not is_night:
 		velocity=velocity.limit_length(22.).lerp((goal-actor.position)*2.5,1.-exp(-dt*4.4))
 		actor.position+=velocity*dt
 	if active or distance_sq<190.*190.:
 		var gaze:=player
-		if in_transit and velocity.length_squared()>1.:gaze=actor.position+velocity
+		if (in_transit or (is_night and not active)) and velocity.length_squared()>1.:gaze=actor.position+velocity
 		elif at_shore and routine.speaking<=0.:gaze=actor.position+Vector3(-4.,-.8,-12.)
-		actor.animate(dt,velocity.limit_length(18.),((velocity-prior)/maxf(dt,.0001)).limit_length(30.),gaze,prep,patterns.gesture,at_shore)
+		var release := smoothstep(0.,.82,patterns.gesture) if active else 0.
+		var hand := 0. if phase in [2,6] else (1. if patterns.beat%2 else -1.)
+		actor.animate(dt,velocity.limit_length(18.),((velocity-prior)/maxf(dt,.0001)).limit_length(30.),
+			gaze,pose_charge,release,hand,at_shore,at_shore and routine.speaking>0.)
 	previous=player

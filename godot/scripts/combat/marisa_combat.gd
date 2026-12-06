@@ -54,6 +54,7 @@ func _ready() -> void:
 	add_child(art)
 	add_child(encounter)
 	add_child(rumia)
+	rumia.actor.model_changed.connect(_refresh_boss_overlay.bind(rumia.actor))
 	_rng.randomize()
 
 func configure(world: Node) -> void:
@@ -314,6 +315,11 @@ func shake(strength: float, decay: float = 6.0) -> void:
 	if strength > _shake:
 		_shake = strength
 		_shake_decay = decay
+
+func _refresh_boss_overlay(actor: Node) -> void:
+	_flash_meshes.erase(actor)
+	if actor == _flash_actor and _flash_level > 0.:
+		_set_overlay(actor,_flash_material)
 
 func _boss_flash(actor: Node, level: float) -> void:
 	if actor != _flash_actor:

@@ -31,11 +31,28 @@ func run() -> void:
 	var horizontal:=Vector2(toward.x,toward.z).length()
 	var elevation:=rad_to_deg(atan2(toward.y,horizontal))
 	print("Forest entrance: %.1f m forward, %.1f m up, %.1f degrees" % [horizontal,toward.y,elevation])
-	verify(not b.active and b.callout.visible and horizontal>42. and horizontal<50. and elevation>17. and elevation<35.,"night arrival is visible above the entrance and outside aggro")
+	verify(not b.active and b.callout.visible and horizontal>=39. and horizontal<=53. and elevation>17. and elevation<35.,"night arrival is visible above the entrance and outside aggro")
 	verify(w._tree_hit(eye,b.actor.position,.10).w>1.,"forest entrance has an unobstructed sightline")
+	var start: Vector3=b.actor.position
+	for i in 540:
+		b.step(1./30.)
+		var off: Vector3=b.actor.position-b.home
+		if absf(Vector2(off.x,off.z).length()-b.routine.ORBIT_RADIUS)>.01 or absf(off.y)>.66:
+			verify(false,"idle patrol escaped bounds")
+			break
+	verify(b.actor.position.distance_to(start)<.035 and not b.active,"one closed patrol leaves spawn peaceful")
+	w.pilot.snap(b.home+Vector3(500,0,0),b.home)
+	b.step(6.)
+	var far_off: Vector3=b.actor.position-b.home
+	verify(absf(Vector2(far_off.x,far_off.z).length()-5.5)<.01,"distant culling preserves the orbit")
 	w.pilot.snap(b.home+Vector3(0,0,22.),b.home)
 	b.step(.02)
 	verify(b.active,"approaching the forest lookout at night starts the fight")
+	for phase in range(1,7):
+		b.phase=phase
+		b.step(.05)
+		var off: Vector3=b.actor.position-b.home
+		verify(absf(Vector2(off.x,off.z).length()-5.5)<.01,"combat phase %d stays on its circle" % phase)
 	w.world_time=.1
 	w.lighting_preview=-1
 	b.step(.02)

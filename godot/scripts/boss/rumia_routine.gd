@@ -2,6 +2,10 @@ extends RefCounted
 ## 0 is the south shore, 1 is the air over the forest entrance.
 const Clock = preload("res://scripts/env/day_cycle.gd")
 const TRAVEL_SECONDS := 20.0
+const ORBIT_RADIUS := 5.5
+const ORBIT_PERIOD := 18.0
+var angle := 0.0
+var orbit_rate := 0.0
 const APPROACH_RADIUS := 27.0
 const LINES := [
 	"魔理莎，太阳落到湖里以后，水底也会变成晚上吗？",
@@ -35,18 +39,33 @@ func configure(geo: RefCounted, time: float) -> void:
 	forest = geo.point(forest_site(geo))
 	forest.y = maxf(forest.y + 19., geo.point(geo.forest_entry).y + 21.)
 	shore = geo.point(shore_site(geo)) + Vector3.UP * 1.25
+	angle = 0.
+	orbit_rate = 0.
 	progress = scheduled(time)
 	speaking = 0.
 
 func travel(dt: float, time: float) -> void:
 	# A manual clock preview still lets her fly between both places.
-	progress = move_toward(progress, scheduled(time), dt / 8.)
+	if night(time):
+		progress=1.
+	else:
+		progress=move_toward(progress, scheduled(time), dt / 8.)
 	speaking = maxf(0., speaking - dt)
+
+func advance_orbit(dt: float, casting: bool) -> void:
+	var desired := 0. if casting else TAU/ORBIT_PERIOD
+	# Integrate the eased angular speed so pauses do not move her off the circle.
+	var damping := 1.-exp(-dt*7.5)
+	angle=fposmod(angle+desired*dt+(orbit_rate-desired)*damping/7.5,TAU)
+	orbit_rate=lerpf(orbit_rate,desired,damping)
+
+func orbit() -> Vector3:
+	return forest + Vector3(cos(angle)*ORBIT_RADIUS, .65*sin(2.*angle), sin(angle)*ORBIT_RADIUS)
 
 func point(geo: RefCounted) -> Vector3:
 	var a := smoothstep(0.,1.,progress)
-	var point_on_route := shore.lerp(forest,a)
-	var lift := sin(PI*progress)
+	var point_on_route := shore.lerp(orbit(),a)
+	var lift := sin(PI*a)
 	point_on_route.z -= 65.*lift*lift
 	point_on_route.y = maxf(point_on_route.y, geo.height(Vector2(point_on_route.x,point_on_route.z))+36.*lift) + 48.*lift
 	return point_on_route
