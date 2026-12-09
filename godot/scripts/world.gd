@@ -758,11 +758,38 @@ func _craft(item: int) -> void:
 	elif api:api.message("材料不足，或已离开对应的制作台")
 
 func _use_item(item: int) -> void:
-	if suspended or item<4 or item>=Inventory.CRYSTAL or not pack.take_one(item):return
-	buff=item
-	buff_until=elapsed+(70.0 if item in [4,5,6] else 45.0)
+	if suspended or not Inventory.usable(item) or not pack.take_one(item):return
+	if item in [Inventory.STAR_TONIC,Inventory.SUNSHADE_TONIC]:
+		combat.use_tonic(item)
+	else:
+		buff=item
+		buff_until=elapsed+(70.0 if item in [4,5,6,Inventory.NECTAR] else 45.0)
 	_sync_journal()
 	if api:api.message("已使用 · "+Inventory.ITEMS[item])
+
+## Gale tonic: quicker broom turns while it lasts.
+func _turn_boost() -> float:
+	return 1.2 if buff==Inventory.GALE_TONIC and elapsed<buff_until and pilot.mounted else 1.0
+
+func _bell_echo() -> void:
+	if api:api.sfx("bell")
+
+## Hakurei offering. With a shiny mon in the bag, the bell rings and Reimu grants a great fortune.
+func _offer_coin() -> bool:
+	if not pack.take_one(Inventory.COIN):return false
+	shrine.ring()
+	shrine.offer()
+	pack.wild["offerings"]=int(pack.wild.get("offerings",0))+1
+	combat.wild.buffs.start_luck()
+	_sync_journal()
+	if api:
+		api.sfx("coin")
+		get_tree().create_timer(.45).timeout.connect(_bell_echo)
+		var lines:=["总算来了个懂事的参拜客，今天就破例给你点好运吧。",
+			"叮当——嗯，是真钱。今日运势：大吉，擦弹的时候手脚会格外灵光哦。",
+			"魔理莎居然会投赛钱？……好吧，大吉。别把运气全花在偷书上。"]
+		api.message("灵梦：「"+lines[drops_rng.randi_range(0,lines.size()-1)]+"」 · 今日运势：大吉（3 分钟，擦弹回 P +50%）")
+	return true
 
 func _report_perspective() -> void:
 	if api:
@@ -915,6 +942,9 @@ func _nearby() -> void:
 	if combat.rumia.can_talk():
 		var fairy_score:=_interaction_score(combat.rumia.actor.global_position,6.)
 		if fairy_score<best:selected={"action":"rumia_talk","text":"和露米娅说话"}
+	if selected.get("action","")=="offer" and pack.amounts[Inventory.COIN]>0:
+		_set_hint("摇响铃绳，投入亮晶晶的文钱")
+		return
 	_set_hint(str(selected.get("text","")))
 
 func _interaction_score(point:Vector3,reach:float)->float:
@@ -956,6 +986,7 @@ func _interact() -> void:
 				api.sfx("bell")
 				api.message("铃声回荡在夏日的神社。")
 		"offer":
+			if _offer_coin():return
 			shrine.offer()
 			if api:
 				api.sfx("coin")
@@ -994,7 +1025,7 @@ func _input(e:InputEvent) -> void:
 func _look(delta:Vector2) -> void:
 	_set_tour(false)
 	var size:=get_viewport().get_visible_rect().size
-	var radians_per_pixel:=2.75*sensitivity/maxf(1.0,minf(size.x,size.y))
+	var radians_per_pixel:=2.75*sensitivity*_turn_boost()/maxf(1.0,minf(size.x,size.y))
 	pilot.look(delta*radians_per_pixel)
 	overview=false
 
@@ -1024,7 +1055,7 @@ func _process(dt:float) -> void:
 		if not returned.is_empty() or rest_save_elapsed >= 5.0: _sync_journal()
 	elapsed+=dt
 	if cinematic<=0 and touch_turn!=Vector2.ZERO:
-		pilot.look(touch_turn*sensitivity)
+		pilot.look(touch_turn*sensitivity*_turn_boost())
 		overview=false
 	touch_turn=Vector2.ZERO
 	if cinematic>0:
@@ -1133,9 +1164,9 @@ func _fly(dt:float, axes:Vector2, up:float) -> void:
 	var haste:=1.
 	var buoyancy:=1.
 	if elapsed<buff_until:
-		if buff in [7,9]:haste=1.25
+		if buff in [7,9,Inventory.GALE_TONIC]:haste=1.25
 		if buff in [8,9]:buoyancy=1.45
-		elif buff in [4,5,6]:buoyancy=1.10
+		elif buff in [4,5,6,Inventory.NECTAR]:buoyancy=1.10
 	var boost := running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
 	pilot.step(dt, axes, up, speed_mode, boost, haste, buoyancy)
 	if pilot.is_summoning():
@@ -1237,7 +1268,7 @@ func _update_position() -> void:
 	if api:
 		api.position(pilot.position.x,pilot.position.z,pilot.yaw)
 		var remaining:=maxf(0.0,buff_until-elapsed)
-		api.telemetry(pilot.position.y,pilot.velocity.length(),remaining,buff)
+		api.telemetry(pilot.position.y,pilot.velocity.length(),remaining,buff,combat.wild.status())
 
 func _set_tour(enable:bool) -> void:
 	if enable==tour_running:return

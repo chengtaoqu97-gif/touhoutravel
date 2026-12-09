@@ -110,6 +110,7 @@ var place := "forest"
 var height_m := 0
 var phase := "白昼"
 var current_speed := 0
+var wild_status := ""
 var mounted_now := false
 var first_person := false
 var last_boss: Array = []
@@ -532,6 +533,13 @@ func remember_photo(path: String) -> void:
 
 func _journal() -> void:
 	_show_bag("")
+	var tally: Dictionary = save_data.get("wild",{})
+	var notes := "野外见闻  蓝点 %d · 妖精 %d · 毛玉 %d · 向日葵妖精 %d · 幽灵 %d · 赛钱 %d" % [
+		int(tally.get("points",0)),int(tally.get("fairy",0)),int(tally.get("kedama",0)),
+		int(tally.get("sunflower",0)),int(tally.get("phantom",0)),int(tally.get("offerings",0))]
+	var label := _panel_label(notes, 16)
+	bag_rows.add_child(label)
+	bag_rows.move_child(label,1)
 	if last_photo.is_empty():
 		var config:=ConfigFile.new()
 		if config.load("user://photo.cfg")==OK:last_photo=config.get_value("journal","photo","")
@@ -768,9 +776,10 @@ func flightMode(mounted: bool) -> void:
 	else:
 		_place(run_button, 8, 96)
 	(run_button.get_node("Art") as TextureRect).texture = _tex("boost" if mounted else "run")
-func telemetry(height: float,speed: float,_time: float,_buff: int) -> void:
+func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String = "") -> void:
 	height_m = roundi(height)
 	current_speed = roundi(speed*3.6)
+	wild_status = extra
 	_refresh_stats()
 func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool) -> void:
 	if absf(pmeter.power-power)>0.004:
@@ -889,6 +898,7 @@ func _refresh_stats() -> void:
 	if not is_instance_valid(stats): return
 	place_label.text = REGIONS.get(place,place) + ("  ·  " if ui_theme == "classic" else "  ") + phase
 	stats.text = "海拔 %d m   航速 %d km/h" % [height_m,current_speed]
+	if not wild_status.is_empty(): stats.text += "\n" + wild_status
 	var p := pmeter.power
 	power_label.text = ("Power %.2f" if ui_theme == "stg" else ("灵力 %.2f" if ui_theme == "wa" else "P %.2f")) % p
 
@@ -986,7 +996,7 @@ func _show_bag(station_id: String) -> void:
 	bag_rows.add_child(grid)
 	for i in mini(items.size(),Inventory.ITEMS.size()):
 		if int(items[i]) <= 0: continue
-		var entry := _button(grid,"%s × %d" % [Inventory.ITEMS[i],int(items[i])],(_use.bind(i) if i >= 4 and i<Inventory.CRYSTAL else Callable()),false)
+		var entry := _button(grid,"%s × %d" % [Inventory.ITEMS[i],int(items[i])],(_use.bind(i) if Inventory.usable(i) else Callable()),false)
 		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if grid.get_child_count() == 0:
 		bag_rows.add_child(_panel_label("背包是空的。低空飞进魔法森林，靠近蘑菇后采集。", 17))
@@ -997,14 +1007,22 @@ func _show_bag(station_id: String) -> void:
 	for id in GOAL_LABELS:
 		labels.append(("✓ " if goals.get(id,false) else "· ")+GOAL_LABELS[id])
 	bag_rows.add_child(_panel_label("   ".join(labels), 16))
+	if station_id=="alchemy":
+		bag_rows.add_child(_panel_label("实用魔药", 18, true))
+	if not station_id.is_empty():
+		for recipe: int in Inventory.RECIPES:
+			if Inventory.RECIPES[recipe].station == station_id:
+				var parts: PackedStringArray = []
+				for part: int in Inventory.RECIPES[recipe].parts:
+					parts.append("%s×%d" % [Inventory.ITEMS[part],int(Inventory.RECIPES[recipe].parts[part])])
+				_button(bag_rows,"制作 %s（%s）" % [Inventory.ITEMS[recipe],"、".join(parts)],_craft.bind(recipe,station_id),false)
+	var spells: bool = station_id=="alchemy" and ((not world.pack.ice_unlocked and items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0) or (not world.pack.moon_unlocked and items.size()>Inventory.DUSK and int(items[Inventory.DUSK])>0))
+	if spells:
+		bag_rows.add_child(_panel_label("永久魔法", 18, true))
 	if station_id=="alchemy" and not world.pack.ice_unlocked and items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0:
 		_button(bag_rows,"用冰晶炼制冰锥魔法",_craft.bind(Inventory.ICE_RECIPE,station_id),false)
 	if station_id=="alchemy" and not world.pack.moon_unlocked and items.size()>Inventory.DUSK and int(items[Inventory.DUSK])>0:
 		_button(bag_rows,"用宵暗结晶炼制月光弹",_craft.bind(Inventory.MOON_RECIPE,station_id),false)
-	if not station_id.is_empty():
-		for recipe: int in Inventory.RECIPES:
-			if Inventory.RECIPES[recipe].station == station_id:
-				_button(bag_rows,"制作 "+Inventory.ITEMS[recipe],_craft.bind(recipe,station_id),false)
 	_button(bag_rows,"关闭",bag.hide,false)
 
 func _use(id: int) -> void:

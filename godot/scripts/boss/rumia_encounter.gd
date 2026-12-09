@@ -127,12 +127,15 @@ func message(text: String) -> void:
 
 func graze() -> void:
 	grazes+=1
-	combat.power=minf(4.,combat.power+.08)
+	combat.power=minf(4.,combat.power+combat.graze_gain())
 	combat.pool.burst(combat.encounter.core(),true)
 	combat._sound("graze")
 
 func strike() -> void:
 	if not active or immune>0.:return
+	if combat.shield_absorb(field):
+		immune=1.
+		return
 	immune=1.5
 	life-=1
 	combat.pool.burst(combat.encounter.core(),true,true)

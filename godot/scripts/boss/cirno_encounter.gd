@@ -152,6 +152,9 @@ func damage(amount: int) -> void:
 
 func strike() -> void:
 	if not active or immune>0.: return
+	if combat.shield_absorb(field):
+		immune = 1.
+		return
 	life -= 1
 	immune = 1.5
 	combat.pool.burst(core(),true,true)
@@ -172,7 +175,7 @@ func strike() -> void:
 
 func graze() -> void:
 	grazes += 1
-	combat.power = minf(4.,combat.power+.08)
+	combat.power = minf(4.,combat.power+combat.graze_gain())
 	combat.pool.burst(core(),true)
 	combat._sound("graze")
 

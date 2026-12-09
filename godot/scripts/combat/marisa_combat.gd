@@ -5,6 +5,8 @@ const Target = preload("res://scripts/combat/kedama.gd")
 const Pool = preload("res://scripts/combat/combat_pool.gd")
 const WaistMarkers = preload("res://scripts/combat/waist_markers.gd")
 const Art = preload("res://scripts/combat/spell_visuals.gd")
+const Inventory = preload("res://scripts/player/flight_inventory.gd")
+const WildEcology = preload("res://scripts/wild/wild_ecology.gd")
 const RANGE := 150.0
 const RATE := 1.0 / 7.5
 const EPS := 0.000001
@@ -13,6 +15,7 @@ var terrain := Trace.new()
 var pool := Pool.new()
 var rumia := preload("res://scripts/boss/rumia_encounter.gd").new()
 var encounter := preload("res://scripts/boss/cirno_encounter.gd").new()
+var wild := WildEcology.new()
 var art := Art.new()
 var _waist_markers := WaistMarkers.new()
 var targets: Array[Target] = []
@@ -57,6 +60,7 @@ func _ready() -> void:
 	add_child(_waist_markers)
 	add_child(encounter)
 	add_child(rumia)
+	add_child(wild)
 	_rng.randomize()
 
 func configure(world: Node) -> void:
@@ -94,6 +98,7 @@ func configure(world: Node) -> void:
 		targets[5+i].setup(point,5+i)
 	rumia.configure(world,self)
 	encounter.configure(world,self)
+	wild.configure(world,self)
 	_notify()
 
 func _notify() -> void:
@@ -237,6 +242,7 @@ func ice_targets() -> Array[Node3D]:
 		if target.active():live.append(target)
 	var boss := current_boss()
 	if boss.active:live.append(boss.actor)
+	live.append_array(wild.live_targets())
 	return live
 
 func _aim_point() -> Vector3:
@@ -306,10 +312,16 @@ func trace_shot(a: Vector3,b: Vector3) -> Dictionary:
 		if t < best:
 			best = t
 			nearest = target
+	var foe := wild.trace(a,end-a,best)
+	if not foe.is_empty():
+		best = foe.t
+		nearest = null
 	var boss := current_boss()
 	if boss.active:
 		var t := Trace.ellipsoid_fraction(a,end-a,boss.actor.global_position,Vector3.ONE / .95)
 		if t < best:return {"position":a.lerp(end,t),"water":false,"boss":true}
+	if not foe.is_empty():
+		return {"position":a.lerp(end,best),"water":false,"wild":foe.foe}
 	if nearest != null:
 		return {"position":a.lerp(end,best),"water":false,"target":nearest}
 	return solid
@@ -381,6 +393,14 @@ func _hit(impact: Dictionary, damage: int) -> void:
 			peaceful = 0.
 			if boss.active: _sound("hit")
 		return
+	var foe: Node3D = impact.get("wild")
+	if foe != null:
+		if not foe.live(): return
+		power = minf(4.0,power + 0.014 * minf(damage,8.0)/7.0)
+		peaceful = 0.0
+		_impact_flare(impact.get("position", foe.global_position), damage >= 12)
+		if not wild.damage(foe, damage): _sound("hit")
+		return
 	var target := impact.get("target") as Target
 	if target == null or not target.active(): return
 	power = minf(4.0,power + 0.014 * minf(damage,8.0)/7.0)
@@ -394,6 +414,28 @@ func _hit(impact: Dictionary, damage: int) -> void:
 		shake(0.045, 9.0)
 	else:
 		_sound("hit")
+
+## P gained per graze, raised by the shrine's daily fortune.
+func graze_gain() -> float:
+	return 0.08 * wild.buffs.graze_scale()
+
+## Lets a boss consult the star shield before taking a life. True when the hit was absorbed.
+func shield_absorb(field: Node) -> bool:
+	return wild.absorb_boss_hit(field)
+
+## Tonics from the alchemy table: P regeneration, or half health plus a one-hit shield.
+func use_tonic(item: int) -> void:
+	if item == Inventory.STAR_TONIC:
+		wild.buffs.start_regen()
+	elif item == Inventory.SUNSHADE_TONIC:
+		var hearts := ceili(WildEcology.MAX_LIFE * .5)
+		wild.heal(hearts)
+		var boss := current_boss()
+		if boss.active:
+			boss.life = mini(3, boss.life + hearts)
+			encounter.publish()
+		wild.buffs.start_shield()
+	pool.burst(stage.pilot.rider_visual.waist_position(), false, true)
 
 func _pickup() -> void:
 	power = minf(4.0,power+0.12)
@@ -424,6 +466,11 @@ func _beam_tick(dt: float) -> void:
 			if target.active() and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,target.global_position,inv)<=1.0:
 				_hit({"target":target},12 if spark else 4)
 				pool.burst(target.global_position,false)
+		for foe in wild.live_targets():
+			var reach: float = (2.55 if spark else 0.78) + foe.hit_radius * .5
+			if Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,foe.global_position,Vector3.ONE/reach)<=1.0:
+				_hit({"wild":foe},12 if spark else 4)
+				pool.burst(foe.global_position,false)
 		if not hit.is_empty():
 			pool.burst(beam_end,hit.water,spark)
 			if hit.water: _sound("water")
@@ -454,8 +501,10 @@ func advance(dt: float) -> void:
 	encounter.field.nearby_fire = false
 	rumia.step(dt)
 	encounter.step(dt)
+	wild.step(dt)
 	var boss := current_boss()
-	_waist_markers.update_marker(stage.cam, encounter.core(), boss.active, boss.field.nearby_fire, dt)
+	var wild_fight := wild.engaged_any() or wild.field.enemy.count > 0
+	_waist_markers.update_marker(stage.cam, encounter.core(), boss.active or wild_fight, boss.field.nearby_fire or wild.field.nearby_fire, dt)
 	for target in targets:
 		target.advance(dt)
 	if not _enabled: return
@@ -501,6 +550,9 @@ func advance(dt: float) -> void:
 				_start("spark")
 			else:
 				_end_spell()
+	var regen := wild.buffs.regen_rate()
+	if regen > 0.0:
+		power = minf(4.0, power + regen * dt)
 	presence = move_toward(presence,1.0 if peaceful <= 5.0 else 0.0,dt*3.6)
 	if presence>0.002 or art.visible or mode!="idle":
 		art.update_visuals(muzzle,beam_end,mode,age,presence,pulse,dt)

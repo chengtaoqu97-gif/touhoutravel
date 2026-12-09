@@ -5,13 +5,28 @@ const CRYSTAL := 10
 const ICE_RECIPE := 11
 const DUSK := 11
 const MOON_RECIPE := 12
-const ITEMS := ["米色普通蘑菇", "红色帽蘑菇", "蓝色帽蘑菇", "彩虹色奇幻蘑菇", "苹果", "梨", "蘑菇火锅", "疾风药", "浮空药", "虹彩药", "琪露诺的冰晶","宵暗结晶"]
+# Wild drops (12-16) and the tonics brewed from them (17-19). Craft command 12 still means
+# the moon spell; item 12 itself is only ever collected, never crafted.
+const DEW := 12
+const COIN := 13
+const FLUFF := 14
+const NECTAR := 15
+const ECTOPLASM := 16
+const STAR_TONIC := 17
+const GALE_TONIC := 18
+const SUNSHADE_TONIC := 19
+const ITEMS := ["米色普通蘑菇", "红色帽蘑菇", "蓝色帽蘑菇", "彩虹色奇幻蘑菇", "苹果", "梨", "蘑菇火锅", "疾风药", "浮空药", "虹彩药", "琪露诺的冰晶","宵暗结晶",
+	"自然灵露", "亮晶晶的文钱", "软绵魔力绒球", "日向花蜜", "冰冷灵质", "星辉回灵药", "疾风轻身药", "日影护身药"]
 const RECIPES := {
 	6: {"station": "hotpot", "parts": {0: 3}},
 	7: {"station": "alchemy", "parts": {1: 2}},
 	8: {"station": "alchemy", "parts": {2: 2}},
 	9: {"station": "alchemy", "parts": {3: 1}},
+	17: {"station": "alchemy", "parts": {12: 1, 2: 1}},
+	18: {"station": "alchemy", "parts": {14: 1, 1: 1}},
+	19: {"station": "alchemy", "parts": {15: 1, 16: 1, 3: 1}},
 }
+const WILD_KEYS := ["points", "fairy", "kedama", "sunflower", "phantom", "offerings"]
 const GOALS := ["hotpot", "alchemy", "ridge", "visit"]
 
 var amounts := PackedInt32Array()
@@ -26,11 +41,21 @@ var dusk_drops := 0
 var dusk_pos := Vector3.ZERO
 var moon_unlocked := false
 var ice_unlocked := false
+## Journal statistics for the wild ecology: blue points, defeats per species, shrine offerings.
+var wild := {}
+## Item indices Marisa has ever held, for the journal's field notes.
+var seen := {}
 
 func _init() -> void:
 	amounts.resize(ITEMS.size())
 	for goal in GOALS:
 		completed[goal] = false
+	for key: String in WILD_KEYS:
+		wild[key] = 0
+
+## Items that can be eaten or drunk from the bag.
+static func usable(item: int) -> bool:
+	return (item >= 4 and item < CRYSTAL) or item == NECTAR or (item >= STAR_TONIC and item <= SUNSHADE_TONIC)
 
 func restore(data: Dictionary, legacy: Variant = null) -> void:
 	var source: Variant = data.get("items", legacy)
@@ -54,6 +79,18 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 			var value: Variant = rests[id]
 			if (value is float or value is int) and float(value) > 0.0:
 				rest_seconds[id] = minf(float(value), DAY_SECONDS)
+	var tally: Variant = data.get("wild", {})
+	for key: String in WILD_KEYS:
+		wild[key] = maxi(0, int(tally.get(key, 0))) if tally is Dictionary else 0
+	seen.clear()
+	var known: Variant = data.get("seen", [])
+	if known is Array:
+		for id: Variant in known:
+			if (id is int or id is float) and int(id) >= 0 and int(id) < ITEMS.size():
+				seen[int(id)] = true
+	for i in ITEMS.size():
+		if amounts[i] > 0:
+			seen[i] = true
 	var tasks: Variant = data.get("goals", {})
 	if tasks is Dictionary:
 		for goal in GOALS:
@@ -87,7 +124,14 @@ func store_item(item: int) -> bool:
 	if item < 0 or item >= ITEMS.size() or total() >= CAPACITY:
 		return false
 	amounts[item] += 1
+	seen[item] = true
 	return true
+
+func record_defeat(species: String) -> void:
+	wild[species] = int(wild.get(species, 0)) + 1
+
+func add_points(amount: int) -> void:
+	wild["points"] = int(wild.get("points", 0)) + amount
 
 func craft(item: int, station: String) -> bool:
 	if item==MOON_RECIPE:
@@ -106,6 +150,7 @@ func craft(item: int, station: String) -> bool:
 	for ingredient in recipe.parts:
 		amounts[ingredient] -= recipe.parts[ingredient]
 	amounts[item] += 1
+	seen[item] = true
 	completed[station] = true
 	return true
 
@@ -115,4 +160,4 @@ func take_one(item: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate()}
+	return {"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate()}

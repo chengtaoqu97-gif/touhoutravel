@@ -1,6 +1,24 @@
 # AI_CONTEXT
 
-版本 **v0.16.8**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+版本 **v0.17.0**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## v0.17.0 · 野外小怪生态
+
+`combat.wild`（`scripts/wild/wild_ecology.gd`）管理正史四种野外小怪。`WildEnemyBase`（`wild_enemy_base.gd`）派生 `wild_fairy`、`wild_kedama`、`wild_sunflower` 和 `wild_phantom`，每种预建节点池，节点只承载判定中心与行为。
+
+- **刷新**：同时最多 8 组（`low` 为 6 组），区域上限为森林 3、湖 3、神社外围 2。每 2.2 秒在玩家 45–90 米环带内试点，候选点须在视锥外。进场后 15 秒内不刷，组离玩家 120 米外回收，回收点 45 秒内不再刷。栖息地按 `habitat_at()` 判定：森林 trail/woods/edge/deep/glade，湖 shore/slope/water/trail，神社 outskirts/backhill。
+- **昼夜**：使用 `day_cycle.phase_at`，0 为凌晨，1 为白天，2 为黄昏，3 为午夜。妖精 0–1、2–4 只一组；毛玉全天、3–5 只一列；向日葵妖精只在 1 出现，权重 0.22，半数带 1–2 只妖精护卫；幽灵 2–3，单只，25% 带第二只。时段不符的非交战组会淡出。
+- **避让**：赛钱箱 25 米、炼药台与火锅 20 米为安全区，刷点再留 16 米余量，玩家进入后立即脱战。琪露诺或露米娅进战，或结界 `level` 未归零时，全体淡出并清弹，战后 6 秒恢复。
+- **交战**：靠近 18–24 米（幽灵 10 米）或被击中时整组进战。最近成员离玩家超过 45 米即脱战。敌弹复用 `ice_field.gd` 的 512 实例 MultiMesh，种类为 RED/BLUE/GREEN/PEARL/GOLD/INDIGO，速度 8–10 m/s，复用擦弹与受击。野外生命为 3 格，18 秒无战斗回 1 格；打空后扣 1.00 P，并有 8 秒全体不再攻击。腰部擦弹球在野外交战时同样显示。
+- **掉落**：`wild_loot.gd` 为对象池加 MultiMesh。小 [P] +0.15，大 [P] +0.60（向日葵必掉），蓝 [点] 计入 `pack.wild.points`。特殊掉落为物品 12–16，概率与原需求表一致，悬浮在光柱下，靠近 7 米磁吸入包，背包满时暂停 4 秒。
+- **渲染**：`wild_models.gd` 以 SurfaceTool 生成网格，面朝 −Z，顶点色 r 为区域/15，g 为摆动权重，b 为举花权重，a 为描边宽度。每种小怪 1 个 MultiMesh。`shaders/wild/`：`npr_toon` 为二阶赛璐璐、暖色明暗交界和随日月方向的 Fresnel 逆光，`npr_outline` 为外扩描边，另有 `npr_wing`、`kedama_core/fluff`、`phantom`、`wild_loot/pillar/motes`。INSTANCE_CUSTOM 为（变体+闪白小数，种子，淡入，摆动或举花）。**Compatibility 渲染器会把顶点 COLOR 乘以实例颜色**，所以 `wild_batch.gd` 开启 `use_colors` 并填白。没有任何 OmniLight，发光靠高亮度配合 Bloom。
+- **物品与配方**：`flight_inventory.gd` 物品 12–19 为自然灵露、亮晶晶的文钱、软绵魔力绒球、日向花蜜、冰冷灵质、星辉回灵药、疾风轻身药、日影护身药。配方 17、18、19 在炼药台制作。`Inventory.usable()` 统一可食用和可饮用判断，花蜜作食材使用时与水果效果相同。存档新增 `wild`（点数、四种击败数、赛钱次数）和 `seen`。
+- **魔药与神社**：效果计时在 `wild_buffs.gd`。17 号药 30 秒内每秒 +0.10 P。18 号药复用 `buff`，45 秒内航速 ×1.25、转向 ×1.2（`world._turn_boost`）。19 号药回复 2 格生命（首领战同样生效），并给 30 秒护盾，抵挡一次被弹（首领的 `strike()` 先调用 `combat.shield_absorb`）。背包有文钱时，「投入赛钱」会摇铃、播放投币与铃声、显示灵梦台词，并给 180 秒大吉：`combat.graze_gain()` 0.08→0.12，首领擦弹同样适用。
+- **UI**：网页 `flight-panel-v17.js` 把炼药台分为「实用魔药」和「永久魔法 · 首领结晶」，手记新增「野外见闻」（统计和已获得物品的魔理莎简介），效果标签显示 `telemetry` 第 5 个参数（生命、回灵、护盾、大吉）。Android `android_hud.gd` 同步配方分区、可用物品与手记统计。网页资源版本升至 v17.0（`app-v17.0.js`、`sw.js`、`build_web.py`）。
+
+验证：新增 `tests/wild_ecology.gd` 58 项通过（刷新距离与上限、昼夜、安全区、Boss 避让、交战与脱战、弹速、擦弹、掉落概率、拾取、三种魔药、护盾、赛钱大吉、存档兼容、合批绘制）。`combat_smoke`、`cirno_battle`、`rumia_schedule`、`cirno_motion`、`flight_smoke`、`mountain_trees`、`audio_smoke` 全部通过。`ground_gaits` 在改动前已失败，为既有的约 18 cm 步态跳变。另用 Godot 4.6.3 opengl3 软件渲染截取四种模型与掉落物的日夜画面，并用无头 Chrome 检查炼药台、背包、手记和效果标签，无脚本错误。
+
+限制：练习毛玉靶保留，供回归测试使用。`NativeHud.otf` 与 `ui/themes/fonts/*.ttf` 缺少「幽护文星绒绵葵蜜软辉」等新字（「旋逐」原本就缺），目前依赖系统字体回退，需要用原字体重新子集化。本轮已导出并发布 Web（`summer-v17.0.pck`）与 16 KB 对齐签名版原生 Android APK（v0.17.0 起更换为新维护发布签名密钥，旧版 v0.16.8 用户首次升级需先卸载重装），尚未在实体手机上实测帧率。
 
 ## v0.16.8 · 修复战斗音乐
 
@@ -80,6 +98,7 @@ godot/
 ├── scripts/
 │   ├── world.gd           场景组装、输入路由、互动与 JS 桥接
 │   ├── player/            飞行、蒙皮姿势、表情、背包与扫帚轨迹
+│   ├── wild/              野外小怪生态、程序化三渲二模型、掉落与增益
 │   └── env/               地理、地形、植被、神社、昼夜、水和飞行反馈
 ├── shaders/               三渲二地表、天空、水面、草和轨迹
 ├── audio/                 原创 OGG 循环与音量控制
