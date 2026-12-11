@@ -1,0 +1,363 @@
+'use strict';
+
+window.MiniMapHUD = (() => {
+  const REGION_NAMES = {
+    forest: '魔法森林',
+    lake: '雾之湖',
+    shrine: '博丽神社',
+    ridge: '妖怪之山',
+    valley: '河谷原野'
+  };
+  const SCALES = [220, 420];
+  let dock, canvas, ctx, regionEl, badgeEl, coordEl, toggleBtn, zoomBtn;
+  let collapsed = false;
+  let scaleIdx = 0;
+  let atlasImg = null;
+  let atlasReady = false;
+  let geo = null;
+  let player = { x: -3275, z: 1050, yaw: 0 };
+  let enemies = [];
+  let rafId = 0;
+  let visible = false;
+
+  function ensureUI() {
+    if (dock) return;
+    const game = document.getElementById('game');
+    if (!game) return;
+    try {
+      collapsed = JSON.parse(localStorage.getItem('gx-minimap-collapsed') || 'false') === true;
+    } catch { collapsed = false; }
+
+    dock = document.createElement('aside');
+    dock.id = 'miniMapDock';
+    dock.setAttribute('aria-label', '实时小地图');
+    dock.innerHTML =
+      '<div class="mm-head">' +
+        '<div class="mm-region"><span class="mm-dot-live" aria-hidden="true"></span><b id="mmRegion">魔法森林</b></div>' +
+        '<span class="mm-enemy-badge" id="mmEnemyBadge" hidden>0</span>' +
+        '<button type="button" class="mm-btn" id="mmToggle" title="收起或展开小地图 (快捷键 M)" aria-expanded="true">收起</button>' +
+      '</div>' +
+      '<div class="mm-body"><div class="mm-body-inner">' +
+        '<div class="mm-stage" id="mmStage" title="点击打开全境游览地图">' +
+          '<canvas id="mmCanvas" width="384" height="332"></canvas>' +
+          '<span class="mm-compass n">N</span><span class="mm-compass s">S</span>' +
+          '<span class="mm-compass w">W</span><span class="mm-compass e">E</span>' +
+          '<button type="button" class="mm-zoom" id="mmZoom" title="切换小地图视野半径">220m</button>' +
+        '</div>' +
+        '<div class="mm-foot"><span id="mmCoord">X 0 · Z 0</span><small id="mmStatus">周边平静</small></div>' +
+      '</div></div>';
+    game.appendChild(dock);
+
+    canvas = dock.querySelector('#mmCanvas');
+    ctx = canvas.getContext('2d');
+    regionEl = dock.querySelector('#mmRegion');
+    badgeEl = dock.querySelector('#mmEnemyBadge');
+    coordEl = dock.querySelector('#mmCoord');
+    toggleBtn = dock.querySelector('#mmToggle');
+    zoomBtn = dock.querySelector('#mmZoom');
+
+    applyCollapsed();
+
+    toggleBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      toggle();
+    });
+    zoomBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      scaleIdx = (scaleIdx + 1) % SCALES.length;
+      zoomBtn.textContent = SCALES[scaleIdx] + 'm';
+      draw();
+    });
+    dock.querySelector('#mmStage').addEventListener('click', () => {
+      document.getElementById('gameMap')?.click();
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || '')) return;
+      const g = document.getElementById('game');
+      const dlg = document.getElementById('modal');
+      if (!g || g.hidden || dlg?.open) return;
+      if (e.code === 'KeyM') {
+        e.preventDefault();
+        toggle();
+      }
+    });
+
+    // Load terrain relief image and geography trail data
+    atlasImg = new Image();
+    atlasImg.onload = () => { atlasReady = true; draw(); };
+    atlasImg.src = 'assets/atlas-v3.webp';
+    if (typeof loadAtlas === 'function') {
+      loadAtlas().then(data => { geo = data; draw(); }).catch(() => {});
+    } else {
+      fetch('assets/geography-v3.json').then(r => r.json()).then(data => { geo = data; draw(); }).catch(() => {});
+    }
+  }
+
+  function applyCollapsed() {
+    if (!dock) return;
+    dock.classList.toggle('is-collapsed', collapsed);
+    toggleBtn.textContent = collapsed ? '展开' : '收起';
+    toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    document.getElementById('game')?.classList.toggle('minimap-collapsed', collapsed);
+  }
+
+  function toggle() {
+    collapsed = !collapsed;
+    try { localStorage.setItem('gx-minimap-collapsed', JSON.stringify(collapsed)); } catch {}
+    applyCollapsed();
+    if (!collapsed) startLoop();
+    else stopLoop();
+  }
+
+  function startLoop() {
+    if (rafId || collapsed || !visible) return;
+    const tick = () => {
+      rafId = 0;
+      if (!visible || collapsed) return;
+      draw();
+      if (enemies.length > 0) rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function stopLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function setVisible(on) {
+    ensureUI();
+    visible = !!on;
+    if (dock) dock.hidden = !visible;
+    if (visible && !collapsed) startLoop();
+    else stopLoop();
+  }
+
+  function setRegion(idOrName) {
+    ensureUI();
+    if (!regionEl) return;
+    regionEl.textContent = REGION_NAMES[idOrName] || idOrName || '幻想乡';
+  }
+
+  function setPosition(x, z, yaw) {
+    ensureUI();
+    player.x = Number(x) || 0;
+    player.z = Number(z) || 0;
+    player.yaw = Number(yaw) || 0;
+    if (coordEl) coordEl.textContent = 'X ' + Math.round(player.x) + ' · Z ' + Math.round(player.z);
+    if (visible && !collapsed) draw();
+  }
+
+  function setRadar(data) {
+    ensureUI();
+    let list = data;
+    if (typeof data === 'string') {
+      try { list = JSON.parse(data); } catch { list = []; }
+    }
+    enemies = Array.isArray(list) ? list : [];
+    const count = enemies.length;
+    if (badgeEl) {
+      badgeEl.hidden = count === 0;
+      badgeEl.textContent = String(count);
+    }
+    const statusEl = dock?.querySelector('#mmStatus');
+    if (statusEl) {
+      const hasBoss = enemies.some(e => e[2] === 2);
+      statusEl.textContent = hasBoss ? '强敌接近！' : (count > 0 ? '敌影 ' + count + ' 处' : '周边平静');
+      statusEl.style.color = hasBoss ? '#ff8a95' : (count > 0 ? '#ffc7a8' : '#9eb2a8');
+    }
+    if (visible && !collapsed) {
+      draw();
+      if (count > 0) startLoop();
+    }
+  }
+
+  function draw() {
+    if (!ctx || !canvas || collapsed) return;
+    const w = canvas.width, h = canvas.height;
+    const cx = w * 0.5, cy = h * 0.5;
+    const radiusPx = Math.min(w, h) * 0.48;
+    const viewMeters = SCALES[scaleIdx];
+    const pxPerM = radiusPx / viewMeters;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0b1918';
+    ctx.fillRect(0, 0, w, h);
+
+    // Terrain relief texture aligned with world coordinates
+    if (atlasReady && geo && Array.isArray(geo.bounds)) {
+      const [west, north, east, south] = geo.bounds;
+      const worldW = east - west, worldH = south - north;
+      const dx = cx - (player.x - west) * pxPerM;
+      const dy = cy - (player.z - north) * pxPerM;
+      ctx.save();
+      ctx.globalAlpha = 0.86;
+      ctx.drawImage(atlasImg, dx, dy, worldW * pxPerM, worldH * pxPerM);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(7, 18, 18, 0.30)';
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Main trail road
+    if (geo && Array.isArray(geo.line) && geo.line.length > 1) {
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < geo.line.length; i++) {
+        const sx = cx + (geo.line[i][0] - player.x) * pxPerM;
+        const sy = cy + (geo.line[i][1] - player.z) * pxPerM;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.strokeStyle = 'rgba(246, 217, 146, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Radar concentric rings & subtle crosshairs
+    ctx.save();
+    ctx.strokeStyle = 'rgba(232, 206, 140, 0.24)';
+    ctx.lineWidth = 1.5;
+    for (const frac of [0.38, 0.72, 1.0]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radiusPx * frac, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255, 245, 220, 0.10)';
+    ctx.beginPath();
+    ctx.moveTo(cx, 12); ctx.lineTo(cx, h - 12);
+    ctx.moveTo(12, cy); ctx.lineTo(w - 12, cy);
+    ctx.stroke();
+    ctx.restore();
+
+    // Landmark pins from geography origins
+    if (geo && Array.isArray(geo.origins)) {
+      const labels = ['森林', '雾之湖', '神社'];
+      ctx.save();
+      ctx.font = '600 18px sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = 0; i < geo.origins.length; i++) {
+        const [ox, oz] = geo.origins[i];
+        const sx = cx + (ox - player.x) * pxPerM;
+        const sy = cy + (oz - player.z) * pxPerM;
+        if (sx < -24 || sx > w + 24 || sy < -24 || sy > h + 24) continue;
+        ctx.fillStyle = '#ffe5a3';
+        ctx.strokeStyle = '#1b2c25';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 244, 210, 0.92)';
+        ctx.fillText(labels[i] || '', sx, sy - 10);
+      }
+      ctx.restore();
+    }
+
+    // Enemies as glowing red dots (and boss pulsing red diamonds)
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.0065);
+    const maxEdgeX = w * 0.5 - 14;
+    const maxEdgeY = h * 0.5 - 14;
+    for (const e of enemies) {
+      if (!Array.isArray(e) || e.length < 3) continue;
+      let rx = (e[0] - player.x) * pxPerM;
+      let ry = (e[1] - player.z) * pxPerM;
+      const clamped = Math.abs(rx) > maxEdgeX || Math.abs(ry) > maxEdgeY;
+      if (clamped) {
+        const s = Math.min(maxEdgeX / Math.max(1, Math.abs(rx)), maxEdgeY / Math.max(1, Math.abs(ry)));
+        rx *= s;
+        ry *= s;
+      }
+      const ex = cx + rx, ey = cy + ry;
+      const kind = e[2];
+      if (kind === 2) {
+        // Boss marker: pulsing crimson diamond
+        const r = 9.5 + pulse * 2.5;
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 32, 66, ' + (0.28 + pulse * 0.28).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(ex, ey, r + 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(ex, ey - r);
+        ctx.lineTo(ex + r, ey);
+        ctx.lineTo(ex, ey + r);
+        ctx.lineTo(ex - r, ey);
+        ctx.closePath();
+        ctx.fillStyle = '#ff1f42';
+        ctx.fill();
+        ctx.strokeStyle = '#fff3c4';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const r = (kind === 1 ? 6.6 : 5.2) * (clamped ? 0.85 : 1);
+        ctx.save();
+        if (kind === 1) {
+          ctx.fillStyle = 'rgba(255, 58, 76, ' + (0.24 + pulse * 0.28).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(ex, ey, r + 5.5 + pulse * 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#29070d';
+        ctx.beginPath();
+        ctx.arc(ex, ey, r + 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = kind === 1 ? '#ff2f45' : '#ff5263';
+        ctx.beginPath();
+        ctx.arc(ex, ey, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 224, 228, 0.85)';
+        ctx.beginPath();
+        ctx.arc(ex - r * 0.28, ey - r * 0.28, r * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Player vision cone & golden heading arrow at center
+    const fx = -Math.sin(player.yaw);
+    const fy = -Math.cos(player.yaw);
+    const angle = Math.atan2(fy, fx);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle + Math.PI * 0.5);
+    const cone = ctx.createRadialGradient(0, 0, 2, 0, -24, 48);
+    cone.addColorStop(0, 'rgba(255, 229, 138, 0.36)');
+    cone.addColorStop(1, 'rgba(255, 229, 138, 0)');
+    ctx.fillStyle = cone;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 50, -Math.PI * 0.5 - 0.45, -Math.PI * 0.5 + 0.45);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(9.5, 9);
+    ctx.lineTo(0, 3.5);
+    ctx.lineTo(-9.5, 9);
+    ctx.closePath();
+    ctx.fillStyle = '#ffe58f';
+    ctx.fill();
+    ctx.strokeStyle = '#2e1b08';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
+
+    // Subtle vignette frame inside canvas
+    const vig = ctx.createRadialGradient(cx, cy, radiusPx * 0.72, cx, cy, Math.max(w, h) * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(4,10,12,0.44)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  return { setVisible, setRegion, setPosition, setRadar, toggle };
+})();
