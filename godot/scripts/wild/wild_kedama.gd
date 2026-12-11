@@ -52,8 +52,8 @@ func render_custom() -> Color:
 	return Color(float(variant) + flash(), seed_value, visibility(), 0.0)
 
 func _fire(field: Field, player: Vector3) -> float:
-	fan(field, position, player, 2 if rng.randf() < .7 else 1, .22, rng.randf_range(8.0, 9.0), Kind.PEARL)
-	return rng.randf_range(3.2, 4.2)
+	fan(field, position, player, 3 if rng.randf() < .65 else 2, .26, rng.randf_range(10.0, 11.4), Kind.PEARL)
+	return rng.randf_range(2.4, 3.2)
 
 func power_drops() -> Vector3i:
 	return Vector3i(2, 0, 1)

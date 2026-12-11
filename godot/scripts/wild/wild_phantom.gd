@@ -36,12 +36,12 @@ func render_custom() -> Color:
 	return Color(float(variant) + flash(), seed_value, visibility(), _turn)
 
 func _fire(field: Field, player: Vector3) -> float:
-	for i in 6:
-		var t := (float(i) / 5.0 - .5) * 2.0
-		var dir := (player - position).normalized().rotated(Vector3.UP, t * .55)
-		dir = (dir + Vector3.UP * rng.randf_range(.05, .25)).normalized()
-		field.emit(position, dir, rng.randf_range(8.0, 8.6), Kind.INDIGO, -.22 * t)
-	return rng.randf_range(3.4, 4.0)
+	for i in 8:
+		var t := (float(i) / 7.0 - .5) * 2.0
+		var dir := (player - position).normalized().rotated(Vector3.UP, t * .58)
+		dir = (dir + Vector3.UP * rng.randf_range(-.04, .22)).normalized()
+		field.emit(position, dir, rng.randf_range(10.2, 11.4), Kind.INDIGO, -.24 * t)
+	return rng.randf_range(2.6, 3.2)
 
 func power_drops() -> Vector3i:
 	return Vector3i(2, 0, 2)

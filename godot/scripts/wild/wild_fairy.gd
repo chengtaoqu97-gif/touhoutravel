@@ -31,9 +31,9 @@ func _bob() -> Vector3:
 	return Vector3(0, _hover, 0)
 
 func _fire(field: Field, player: Vector3) -> float:
-	var count := 3 if rng.randf() < .6 else 4
-	fan(field, position + Vector3.UP * .05, player, count, .34, rng.randf_range(8.2, 9.4), VOLLEY_KINDS[variant % 3])
-	return rng.randf_range(2.7, 3.6)
+	var count := 4 if rng.randf() < .55 else 5
+	fan(field, position + Vector3.UP * .05, player, count, .38, rng.randf_range(10.5, 12.2), VOLLEY_KINDS[variant % 3])
+	return rng.randf_range(2.1, 2.9)
 
 func power_drops() -> Vector3i:
 	return Vector3i(2, 0, rng.randi_range(1, 2))

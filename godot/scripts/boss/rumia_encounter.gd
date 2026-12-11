@@ -6,8 +6,9 @@ const Routine = preload("res://scripts/boss/rumia_routine.gd")
 var routine := Routine.new()
 var callout := Label3D.new()
 var talk_wait := 0.
-const RADIUS := 43.
-const MAX_HP := 720
+const RADIUS := 38.
+const MAX_HP := 1380
+const SEGMENT := 230
 const SPELLS := ["","","月符「Moonlight Ray（月光）」","","夜符「Night Bird（夜雀）」","","暗符「Demarcation（边界线）」"]
 var actor := Pose.new()
 var field := preload("res://scripts/boss/ice_field.gd").new()
@@ -136,7 +137,7 @@ func strike() -> void:
 	if combat.shield_absorb(field):
 		immune=1.
 		return
-	immune=1.5
+	immune=1.15
 	life-=1
 	combat.pool.burst(combat.encounter.core(),true,true)
 	combat.player_hit(field)
@@ -151,13 +152,13 @@ func strike() -> void:
 
 func damage(amount: int) -> void:
 	if not active or prep>0.:return
-	hp=maxi(MAX_HP-phase*120,hp-amount)
-	if hp!=MAX_HP-phase*120:return
+	hp=maxi(MAX_HP-phase*SEGMENT,hp-amount)
+	if hp!=MAX_HP-phase*SEGMENT:return
 	combat.spell_break(actor.position,field,phase==6)
 	patterns.reset()
 	if phase<6:
 		phase+=1
-		prep=.7 if phase%2==0 else .33
+		prep=.5 if phase%2==0 else .25
 		notice=2.3
 	else:
 		active=false
@@ -254,13 +255,13 @@ func step(dt: float) -> void:
 				player=combat.encounter.core()
 		if prep>0.:
 			prep=maxf(0.,prep-dt)
-			var length := .7 if phase%2==0 else .33
+			var length := .5 if phase%2==0 else .25
 			pose_charge=smoothstep(0.,length*.8,length-prep)
 		else:
 			patterns.advance(dt,phase,actor.position,player,self)
 			if phase==2:
-				var ray_clock:=fposmod(patterns.elapsed,5.5)
-				pose_charge=.85*smoothstep(.08,1.10,ray_clock)*(1.-smoothstep(3.7,4.28,ray_clock))
+				var ray_clock:=fposmod(patterns.elapsed,4.4)
+				pose_charge=.85*smoothstep(.08,.90,ray_clock)*(1.-smoothstep(3.15,3.65,ray_clock))
 			elif phase==6 and patterns.sequence==4:
 				pose_charge=.86
 		if active:patterns.field.step_enemy(dt,previous,player,self)

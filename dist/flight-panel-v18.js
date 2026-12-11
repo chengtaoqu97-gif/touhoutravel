@@ -66,14 +66,24 @@ const FlightPanel = (() => {
  }
  function backpack() {
   const slots=slotCount(), cap=state.capacity;
+  const tally=state.wild||{};
+  const defeats=(tally.fairy||0)+(tally.kedama||0)+(tally.sunflower||0)+(tally.phantom||0);
+  const spellBadges=['八卦炉',state.ice_unlocked?'冰锥攻击':'',state.moon_unlocked?'宵暗月光弹':''].filter(Boolean)
+   .map(s=>'<span class="marisa-badge">'+s+'</span>').join('');
+  const hero='<div class="marisa-profile">'+
+   '<figure class="marisa-portrait"><img src="assets/portraits/marisa.jpg" alt="雾雨魔理沙立绘" loading="eager"></figure>'+
+   '<div class="marisa-stats"><div class="marisa-name"><b>雾雨魔理沙</b><small>普通的魔法使 · 魔法森林</small></div>'+
+   '<div class="marisa-badges">'+spellBadges+'</div>'+
+   '<div class="marisa-meta"><span>退治妖怪 <b>'+defeats+'</b></span><span>蓝[点] <b>'+(tally.points||0)+'</b></span><span>赛钱 <b>'+(tally.offerings||0)+'</b></span></div>'+
+   '<div class="capacity"><div><strong>'+slots+'</strong><span> / '+cap+' 件</span></div>'+
+   '<progress value="'+Math.min(slots,cap)+'" max="'+cap+'" aria-label="背包容量"></progress></div></div></div>';
   const cards=names.map((name,i)=>[name,i]).filter(([,i])=>available(i)>0);
   const contents=cards.length ? '<div class="book-grid flight-items">'+cards.map(([name,i])=>
    '<article class="book-card"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+'</span>'+
    '<div><b>'+name+'</b><small>'+kinds[i]+' · ×'+available(i)+'</small><p>'+descriptions[i]+'</p>'+
    (inGame&&(i<10||i>11||(i===10?state.ice_unlocked:state.moon_unlocked)||available(i)>1)?'<div class="item-actions">'+(usable(i)?menuButton(food(i)?'享用':'饮用','use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
    '</div></article>').join('')+'</div>' : '<p class="flight-empty">背包是空的。低空飞进魔法森林，靠近蘑菇后采集。</p>';
-  modal('backpack','BACKPACK','魔理莎的背包','<div class="capacity"><div><strong>'+slots+'</strong><span> / '+cap+' 件</span></div>'+
-   '<progress value="'+Math.min(slots,cap)+'" max="'+cap+'" aria-label="背包容量"></progress></div>'+contents);
+  modal('backpack','BACKPACK','魔理莎的背包',hero+contents);
   bindActions('[data-use]','use',i=>gameBound?.('use',Number(i)));
   bindActions('[data-discard]','discard',i=>gameBound?.('discard',Number(i)));
  }

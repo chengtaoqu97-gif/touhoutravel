@@ -987,7 +987,42 @@ func _toggle_bag() -> void:
 
 func _show_bag(station_id: String) -> void:
 	_reset_panel()
-	bag_rows.add_child(_panel_label("魔理莎的背包  %d / 24" % int(save_data.get("used",0)), 28, true))
+	var used_slots := int(save_data.get("used",0))
+	if station_id.is_empty():
+		var hero := HBoxContainer.new()
+		hero.add_theme_constant_override("separation", 14)
+		bag_rows.add_child(hero)
+		if ResourceLoader.exists("res://ui/portraits/marisa.jpg"):
+			var frame := PanelContainer.new()
+			var frame_style := StyleBoxFlat.new()
+			frame_style.bg_color = Color("#161d2e")
+			frame_style.border_color = Color("#e3c173")
+			frame_style.set_border_width_all(2)
+			frame_style.set_corner_radius_all(10)
+			frame_style.set_content_margin_all(3)
+			frame.add_theme_stylebox_override("panel", frame_style)
+			var portrait := TextureRect.new()
+			portrait.texture = load("res://ui/portraits/marisa.jpg")
+			portrait.custom_minimum_size = Vector2(114, 152)
+			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			frame.add_child(portrait)
+			hero.add_child(frame)
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 4)
+		info.add_child(_panel_label("雾雨魔理沙", 26, true))
+		info.add_child(_panel_label("普通的魔法使 · 背包 %d / 24" % used_slots, 16))
+		var spells_line := "已掌握：八卦炉"
+		if world.pack.ice_unlocked: spells_line += " · 冰锥"
+		if world.pack.moon_unlocked: spells_line += " · 宵暗月光弹"
+		info.add_child(_panel_label(spells_line, 15))
+		var tally: Dictionary = save_data.get("wild", {})
+		var defeats := int(tally.get("fairy",0)) + int(tally.get("kedama",0)) + int(tally.get("sunflower",0)) + int(tally.get("phantom",0))
+		info.add_child(_panel_label("野外退治 %d · 蓝[点] %d" % [defeats, int(tally.get("points",0))], 15))
+		hero.add_child(info)
+	else:
+		bag_rows.add_child(_panel_label("魔理莎的背包  %d / 24" % used_slots, 28, true))
 	var items: Array = save_data.get("items",[])
 	var grid := GridContainer.new()
 	grid.columns = 2

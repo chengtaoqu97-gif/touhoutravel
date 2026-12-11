@@ -1,102 +1,120 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, skip_vertex_transform;
-// Touhou-style danmaku. Every bullet is a white core, a coloured body, a deeper rim
-// and a soft halo, so it stays legible against both bright sky and dark water.
-// kind: 0 rice(Cirno) 1 crystal(Cirno) 2 medium orb(rainbow) 3 frozen orb 4 hail rice
-//       5 player ice needle 6-12 small orbs (red blue green gold purple pearl indigo)
-//       13 large orb 14 player moon bolt
+render_mode unshaded, shadows_disabled, cull_back, depth_draw_opaque;
+// True 3D volumetric Touhou danmaku rendered on instanced 3D SphereMesh geometry.
+// Local -Z points along bullet velocity. Every bullet's 3D world radius matches
+// ice_field.gd's exact collision radius for crisp 3D depth perception & hit accuracy.
+// kind: 0 rice/lance(Cirno) 1 crystal flake(Cirno) 2 medium orb(rainbow) 3 frozen orb
+//       4 hail lance 5 player ice needle 6-12 small orbs (red blue green gold purple pearl indigo)
+//       13 large guided orb 14 player moon bolt
+global uniform vec3 genso_sun_direction;
 uniform int family;
 varying flat vec4 ice;
+varying vec3 world_normal;
 
 void vertex(){
-	ice=INSTANCE_CUSTOM;
-	vec3 centre=(VIEW_MATRIX*MODEL_MATRIX[3]).xyz;
-	vec2 axis=(VIEW_MATRIX*vec4(MODEL_MATRIX[2].xyz,0.)).xy;
-	float speed=length(axis);
-	vec2 forward=axis/max(speed,.001);
-	if(speed<.01){forward=vec2(0.,1.);}
-	vec2 side=vec2(forward.y,-forward.x);
-	float kind=round(ice.r*15.);
-	float size=min(max(.025,-centre.z*.09),max(.31,min(.68,-centre.z*.0045)));
-	if(kind==14.){centre.xy+=size*(side*VERTEX.x*2.1+forward*VERTEX.y*3.8);}
-	else if(kind==0. || kind==4. || kind==5.){
-		// Rice grains lengthen a little with screen-space speed, never below 2.1:1.
-		float len=2.1+speed*.55;
-		centre.xy+=size*1.05*(side*VERTEX.x+forward*VERTEX.y*len);
-	}else if(kind==1.){
-		centre.xy+=size*1.2*(side*VERTEX.x+forward*VERTEX.y*1.8);
-	}else if(kind==13.){centre.xy+=size*VERTEX.xy*3.6;}
-	else if(kind==2. || kind==3.){centre.xy+=size*VERTEX.xy*2.15;}
-	else{centre.xy+=size*VERTEX.xy*1.55;}
-	VERTEX=centre;
+	ice = INSTANCE_CUSTOM;
+	float kind = round(ice.r * 15.0);
+	vec3 v = VERTEX;
+	vec3 n = NORMAL;
+	vec3 scale_vec = vec3(0.36);
+
+	if (kind == 0.0 || kind == 4.0) {
+		// 3D pointed crystal rice / ice lance oriented along -Z velocity.
+		float r = 0.28;
+		float taper = 1.0 - 0.56 * abs(v.z);
+		v.xy *= taper;
+		scale_vec = vec3(r, r, r * 2.75);
+	} else if (kind == 5.0) {
+		// Player ice needle: sleek sharp 3D crystal spear.
+		float r = 0.22;
+		float taper = 1.0 - 0.62 * abs(v.z);
+		v.xy *= taper;
+		scale_vec = vec3(r, r, r * 3.1);
+	} else if (kind == 1.0) {
+		// 3D faceted ice crystal diamond.
+		float r = 0.36;
+		float facet = 1.0 - 0.34 * abs(v.z);
+		v.xy *= facet;
+		scale_vec = vec3(r, r, r * 1.75);
+	} else if (kind == 2.0 || kind == 3.0) {
+		// 3D medium sphere orb (Perfect Freeze).
+		float r = 0.48;
+		scale_vec = vec3(r);
+	} else if (kind == 13.0) {
+		// Large menacing 3D guided energy orb with subtle pulse.
+		float r = 0.78 * (1.0 + 0.045 * sin(TIME * 8.0 + ice.g * 6.283));
+		scale_vec = vec3(r);
+	} else if (kind == 14.0) {
+		// 3D crescent comet moon bolt with elongated trailing tail (+Z).
+		float r = 0.42;
+		float tail_stretch = v.z > 0.0 ? 2.6 : 1.15;
+		float tail_pinch = v.z > 0.0 ? (1.0 - 0.55 * v.z) : 1.0;
+		v.xy *= tail_pinch;
+		v.z *= tail_stretch;
+		scale_vec = vec3(r, r, r);
+	} else {
+		// Small 3D danmaku orbs (kinds 6-12).
+		float r = 0.36;
+		scale_vec = vec3(r);
+	}
+
+	VERTEX = v * scale_vec;
+	NORMAL = normalize(n / max(scale_vec, vec3(0.05)));
+	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 vec3 palette(float kind, float seed){
-	if(kind==0. || kind==4.) return vec3(.20,.62,1.);
-	if(kind==1.) return vec3(.36,.80,1.);
-	if(kind==2.){
-		// Perfect Freeze: the seven danmaku colours, picked per bullet.
-		float k=floor(seed*7.);
-		if(k<1.) return vec3(1.,.16,.20);
-		if(k<2.) return vec3(1.,.55,.10);
-		if(k<3.) return vec3(1.,.86,.12);
-		if(k<4.) return vec3(.20,.90,.35);
-		if(k<5.) return vec3(.20,.78,1.);
-		if(k<6.) return vec3(.22,.36,1.);
-		return vec3(.72,.26,1.);
+	if (kind == 0.0 || kind == 4.0) return vec3(0.18, 0.68, 1.0);
+	if (kind == 1.0) return vec3(0.35, 0.86, 1.0);
+	if (kind == 2.0) {
+		float k = floor(seed * 7.0);
+		if (k < 1.0) return vec3(1.0, 0.16, 0.22);
+		if (k < 2.0) return vec3(1.0, 0.54, 0.10);
+		if (k < 3.0) return vec3(1.0, 0.88, 0.12);
+		if (k < 4.0) return vec3(0.18, 0.94, 0.36);
+		if (k < 5.0) return vec3(0.18, 0.82, 1.0);
+		if (k < 6.0) return vec3(0.24, 0.38, 1.0);
+		return vec3(0.76, 0.26, 1.0);
 	}
-	if(kind==3.) return vec3(.80,.88,.96);
-	if(kind==5.) return vec3(.42,.95,1.);
-	if(kind==6.) return vec3(1.,.14,.18);
-	if(kind==7.) return vec3(.18,.48,1.);
-	if(kind==8.) return vec3(.18,.92,.42);
-	if(kind==9.) return vec3(1.,.78,.12);
-	if(kind==10.) return vec3(.70,.24,1.);
-	if(kind==11.) return vec3(.78,.86,1.);
-	if(kind==12.) return vec3(.30,.26,.92);
-	if(kind==13.) return vec3(.22,.44,1.);
-	return vec3(.62,.32,1.);
+	if (kind == 3.0) return vec3(0.84, 0.92, 1.0);
+	if (kind == 5.0) return vec3(0.45, 0.98, 1.0);
+	if (kind == 6.0) return vec3(1.0, 0.15, 0.22);
+	if (kind == 7.0) return vec3(0.18, 0.52, 1.0);
+	if (kind == 8.0) return vec3(0.18, 0.94, 0.44);
+	if (kind == 9.0) return vec3(1.0, 0.80, 0.14);
+	if (kind == 10.0) return vec3(0.76, 0.24, 1.0);
+	if (kind == 11.0) return vec3(0.86, 0.92, 1.0);
+	if (kind == 12.0) return vec3(0.32, 0.28, 0.98);
+	if (kind == 13.0) return vec3(0.26, 0.42, 1.0);
+	return vec3(0.68, 0.34, 1.0);
 }
 
 void fragment(){
-	vec2 p=(UV-.5)*2.;
-	float kind=round(ice.r*15.);
-	vec3 tint=palette(kind,ice.g);
-	// d: 0 centre, .72 body edge, 1 end of halo.
-	float d=length(p);
-	float core=.34;
-	float tail=0.;
-	if(kind==0. || kind==4. || kind==5.){
-		// Rice: a pointed ellipse along the direction of travel.
-		d=length(vec2(p.x*1.55,p.y))*(1.+.22*abs(p.y));
-		core=.30;
-	}else if(kind==1.){
-		// Crystal bullet: a long rhombus pointing along its travel.
-		d=(abs(p.x)*1.55+abs(p.y)*.86)*1.02;
-		core=.30;
-	}else if(kind==13.){
-		core=.52;
-	}else if(kind==2. || kind==3.){
-		core=.46;
-	}else if(kind==14.){
-		vec2 orb=vec2(p.x,(p.y+.44)*1.65);
-		d=length(orb)*1.37;
-		tail=.78*smoothstep(-.28,.05,p.y)*(1.-smoothstep(.0,.37,abs(p.x)))*(1.-smoothstep(.23,.95,p.y))*(.52+.48*cos(p.y*25.-TIME*19.));
-		core=.40;
+	float kind = round(ice.r * 15.0);
+	vec3 tint = palette(kind, ice.g);
+	vec3 n = normalize(NORMAL);
+	vec3 view_dir = normalize(VIEW);
+	float ndotv = clamp(abs(dot(n, view_dir)), 0.0, 1.0);
+
+	// Directional 3D shading + specular glint gives unmistakable depth & volume in 3D space.
+	vec3 key_dir = normalize(genso_sun_direction + vec3(0.0, 0.45, 0.15));
+	float hemi = clamp(dot(normalize(world_normal), key_dir) * 0.5 + 0.5, 0.0, 1.0);
+	float spec = pow(clamp(dot(normalize(world_normal), normalize(key_dir + vec3(0.0, 0.6, 0.2))), 0.0, 1.0), 16.0);
+
+	// Bright Touhou white core, rich 3D-shaded body, crisp dark rim for sky legibility, and HDR bloom edge.
+	float core_pow = (kind == 13.0) ? 1.35 : ((kind == 2.0 || kind == 3.0) ? 1.55 : 1.75);
+	float white_core = smoothstep(0.48, 0.88, pow(ndotv, core_pow));
+	float rim_dark = smoothstep(0.42, 0.18, ndotv) * (1.0 - smoothstep(0.18, 0.05, ndotv));
+	float fresnel_glow = pow(1.0 - ndotv, 2.5);
+
+	vec3 shaded_body = tint * mix(0.68, 1.28, hemi) + vec3(0.28) * spec;
+	if (kind == 3.0) {
+		shaded_body = mix(vec3(0.45, 0.65, 0.92), vec3(0.95, 0.98, 1.0), hemi);
 	}
-	float edge=.72;
-	float aa=max(fwidth(d),.01);
-	float body=1.-smoothstep(edge-aa,edge+aa,d);
-	float halo=(1.-smoothstep(edge,.94,d))*((kind==2.||kind==3.)?.30:.45);
-	float white=1.-smoothstep(core-.06,core+.10,d);
-	// The rim darkens towards the outline for contrast on white clouds.
-	float rim=smoothstep(edge-.16,edge,d);
-	vec3 body_col=mix(mix(tint*1.05,tint*.58,rim),vec3(1.25),white);
-	if(kind==3.) body_col=mix(mix(vec3(.70,.82,.95),vec3(.30,.48,.72),rim),vec3(1.3),white);
-	vec3 col=mix(tint*1.25,body_col,body);
-	float a=max(body,halo*(1.-body));
-	if(tail>.03){col=mix(col,tint*1.4,tail*(1.-body)); a=max(a,.45*tail);}
-	if(a<.02){discard;}
-	ALBEDO=col;
-	ALPHA=a;
+	vec3 col = mix(shaded_body, tint * 0.44, rim_dark * 0.65);
+	col = mix(col, vec3(1.55), white_core);
+	col += tint * fresnel_glow * 1.15;
+
+	ALBEDO = col;
+	ALPHA = 1.0;
 }

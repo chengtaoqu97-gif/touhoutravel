@@ -53,14 +53,15 @@ func _fire(field: Field, player: Vector3) -> float:
 	var turn := rng.randf_range(0.0, TAU)
 	# Two cones of petals; the inner one turns left, the outer one right, so they cross.
 	for layer in 2:
-		var count := 12
-		var cone := .40 if layer == 0 else .66
+		var count := 16
+		var cone := .36 if layer == 0 else .64
 		for i in count:
 			var angle := turn + TAU * (i + .5 * layer) / count
 			var ring := across.rotated(dir, angle)
 			var aim := (dir * cos(cone) + ring * sin(cone)).normalized()
-			field.emit(from, aim, 8.4 if layer == 0 else 9.8, Kind.GOLD, .30 if layer == 0 else -.30)
-	return 4.6
+			field.emit(from, aim, 10.6 if layer == 0 else 12.4, Kind.GOLD, .32 if layer == 0 else -.32)
+	field.emit(from, dir, 13.5, Kind.GOLD)
+	return 3.5
 
 func power_drops() -> Vector3i:
 	return Vector3i(2, 1, 3)

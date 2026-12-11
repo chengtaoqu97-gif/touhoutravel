@@ -372,10 +372,10 @@ func spell_break(at: Vector3, field: Node, final: bool) -> void:
 ## Marisa was struck by an enemy bullet or beam.
 func player_hit(field: Node) -> void:
 	var at := encounter.core()
-	field.request_cancel(at, 18.0)
+	field.request_cancel(at, 11.0)
 	pool.flare(at, Pool.Flare.PLAYER_HIT, 3.4, 0.55)
 	pool.flare(at, Pool.Flare.HIT, 1.3, 0.2)
-	shake(0.20, 3.2)
+	shake(0.22, 3.2)
 	if stage.api:
 		stage.api.combatEvent("pichuun", 1)
 
@@ -460,8 +460,8 @@ func _beam_tick(dt: float) -> void:
 		_damage_clock += 0.10
 		var inv := Vector3.ONE/(2.55 if spark else 0.78)
 		var boss:=current_boss()
-		if boss.active and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,boss.actor.global_position,Vector3.ONE/(2.9 if spark else 1.1))<=1.:
-			_hit({"boss":true},12 if spark else 4)
+		if boss.active and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,boss.actor.global_position,Vector3.ONE/(2.6 if spark else 1.0))<=1.:
+			_hit({"boss":true},8 if spark else 3)
 		for target in targets:
 			if target.active() and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,target.global_position,inv)<=1.0:
 				_hit({"target":target},12 if spark else 4)

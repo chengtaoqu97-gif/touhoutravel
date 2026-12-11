@@ -4,8 +4,8 @@ const Field = preload("res://scripts/boss/ice_field.gd")
 const Patterns = preload("res://scripts/boss/ice_patterns.gd")
 const Barrier = preload("res://scripts/boss/lake_barrier.gd")
 const Inventory = preload("res://scripts/player/flight_inventory.gd")
-const MAX_HP := 720
-const SEGMENT := 120
+const MAX_HP := 1320
+const SEGMENT := 220
 const SPELLS := ["","","雪符「暴风雪」","","冻符「完美冻结」","","雹符「雪暴」"]
 var stage: Node
 var combat: Node
@@ -147,7 +147,7 @@ func damage(amount: int) -> void:
 		phase += 1
 		flight_time = 0.
 		notice = 2.3
-		prep = .7 if phase%2==0 else .35
+		prep = .5 if phase%2==0 else .25
 	publish()
 
 func strike() -> void:
@@ -156,7 +156,7 @@ func strike() -> void:
 		immune = 1.
 		return
 	life -= 1
-	immune = 1.5
+	immune = 1.15
 	combat.pool.burst(core(),true,true)
 	combat.player_hit(field)
 	if life<=0:
@@ -223,13 +223,13 @@ func step(dt: float) -> void:
 					announce("冰之结界封锁中")
 					notice = 2.
 			if prep<=0.:flight_time += dt
-			var chase := player+Vector3(0,3.,-18.)
-			center = center.move_toward(chase,dt*minf(38.,maxf(0.,center.distance_to(chase)-12.)*.8))
-			var phase_altitude := 13. if phase==6 else 0.
-			var span := 10. if phase==2 else 4.
+			var chase := player+Vector3(0,3.2,-17.)
+			center = center.move_toward(chase,dt*minf(44.,maxf(0.,center.distance_to(chase)-10.)*1.05))
+			var phase_altitude := 11. if phase==6 else 0.
+			var span := 13. if phase==2 else 7.5
 			# Bank through the turn, climb out, then dip into the next pass.
-			var arc := flight_time*(.8 if phase==2 else .63)
-			goal = center+Vector3(sin(arc)*span,phase_altitude+sin(arc*2.)*1.45,cos(arc)*3.5)
+			var arc := flight_time*(1.05 if phase==2 else .85)
+			goal = center+Vector3(sin(arc)*span,phase_altitude+sin(arc*2.)*2.1,cos(arc)*4.5)
 			goal.y = maxf(2.8,goal.y)
 			if prep>0.:
 				goal = actor.position
@@ -243,8 +243,8 @@ func step(dt: float) -> void:
 			if not active:
 				last_player = core()
 				return
-		var desired := ((goal-actor.position)*2.2).limit_length(47.)
-		velocity = velocity.lerp(desired,1.-exp(-dt*4.))
+		var desired := ((goal-actor.position)*2.6).limit_length(54.)
+		velocity = velocity.lerp(desired,1.-exp(-dt*4.8))
 		actor.position += velocity*dt
 		actor.animate(dt,velocity,(velocity-prior)/maxf(.001,dt),player,phase if active else 0,prep,patterns)
 	if wave_age<1.:

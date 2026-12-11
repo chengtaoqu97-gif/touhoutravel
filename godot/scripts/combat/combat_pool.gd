@@ -23,7 +23,7 @@ class Batch:
 	var count := 0
 	var mesh: MultiMesh
 
-	func _init(owner_node: Node3D, title: String, family: int, capacity: int, shader: Shader) -> void:
+	func _init(owner_node: Node3D, title: String, family: int, capacity: int, shader: Shader, custom_mesh: Mesh = null) -> void:
 		positions.resize(capacity)
 		velocities.resize(capacity)
 		ages.resize(capacity)
@@ -34,13 +34,21 @@ class Batch:
 		var material := ShaderMaterial.new()
 		material.shader = shader
 		material.set_shader_parameter("family", family)
-		var quad := QuadMesh.new()
-		quad.size = Vector2(2.0, 2.0)
-		quad.material = material
+		var draw_mesh: Mesh = custom_mesh
+		if draw_mesh == null:
+			var quad := QuadMesh.new()
+			quad.size = Vector2(2.0, 2.0)
+			draw_mesh = quad
+		else:
+			draw_mesh = draw_mesh.duplicate()
+		if draw_mesh is PrimitiveMesh:
+			draw_mesh.material = material
+		else:
+			draw_mesh.surface_set_material(0, material)
 		mesh = MultiMesh.new()
 		mesh.transform_format = MultiMesh.TRANSFORM_3D
 		mesh.use_custom_data = true
-		mesh.mesh = quad
+		mesh.mesh = draw_mesh
 		mesh.instance_count = capacity
 		mesh.visible_instance_count = 0
 		var batch := MultiMeshInstance3D.new()

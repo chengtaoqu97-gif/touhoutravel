@@ -19,14 +19,14 @@ const Pool = preload("res://scripts/combat/combat_pool.gd")
 const S := Base.Species
 const Trace = preload("res://scripts/combat/combat_trace.gd")
 const SPECIES_KEYS := ["fairy", "kedama", "sunflower", "phantom"]
-const REGION_CAP := {"forest": 3, "lake": 3, "shrine": 2}
-const SPAWN_NEAR := 45.0
-const SPAWN_FAR := 90.0
-const RECYCLE := 120.0
-const DISENGAGE := 45.0
-const SHRINE_SAFE := 25.0
-const ALCHEMY_SAFE := 20.0
-const WARMUP := 15.0
+const REGION_CAP := {"forest": 5, "lake": 5, "shrine": 4, "meadow": 4}
+const SPAWN_NEAR := 24.0
+const SPAWN_FAR := 68.0
+const RECYCLE := 115.0
+const DISENGAGE := 52.0
+const SHRINE_SAFE := 24.0
+const ALCHEMY_SAFE := 19.0
+const WARMUP := 1.5
 const MAX_LIFE := 3
 const LIFE_REGEN := 18.0
 const MOTE_CAPACITY := 160
@@ -78,7 +78,7 @@ func _ready() -> void:
 	add_child(field)
 	add_child(loot)
 	_rng.randomize()
-	var sizes := {S.FAIRY: 20, S.KEDAMA: 16, S.SUNFLOWER: 4, S.PHANTOM: 6}
+	var sizes := {S.FAIRY: 32, S.KEDAMA: 28, S.SUNFLOWER: 8, S.PHANTOM: 12}
 	var scripts := {S.FAIRY: Fairy, S.KEDAMA: Kedama, S.SUNFLOWER: Sunflower, S.PHANTOM: Phantom}
 	var meshes := {S.FAIRY: Models.fairy(), S.KEDAMA: Models.kedama(), S.SUNFLOWER: Models.sunflower_fairy(), S.PHANTOM: Models.phantom()}
 	for species: int in sizes:
@@ -137,7 +137,7 @@ func core() -> Vector3:
 	return combat.encounter.core()
 
 func max_groups() -> int:
-	return 6 if stage.low else 8
+	return 10 if stage.low else 14
 
 ## Encounter state ------------------------------------------------------------------
 func step(dt: float) -> void:
@@ -255,8 +255,8 @@ func _think(dt: float, player: Vector3, lock: bool) -> void:
 			groups.remove_at(gi)
 
 func _remember(at: Vector3) -> void:
-	_recent.append(Vector4(at.x, at.y, at.z, 45.0))
-	if _recent.size() > 12:
+	_recent.append(Vector4(at.x, at.y, at.z, 14.0))
+	if _recent.size() > 16:
 		_recent.remove_at(0)
 
 func _regen(dt: float) -> void:
@@ -283,18 +283,20 @@ func _spawn_tick(dt: float, player: Vector3) -> void:
 	spawn_wait -= dt
 	if spawn_wait > 0.0:
 		return
-	spawn_wait = 2.2
+	spawn_wait = 0.55
 	if groups.size() >= max_groups():
 		return
 	var phase := Clock.phase_at(clock_time())
-	for attempt in 6:
+	var spawned_this_tick := 0
+	var burst_limit := 2 if groups.size() < 4 else 1
+	for attempt in 14:
 		var angle := _rng.randf() * TAU
-		var xz := Vector2(player.x, player.z) + Vector2(cos(angle), sin(angle)) * _rng.randf_range(SPAWN_NEAR + 4.0, SPAWN_FAR - 6.0)
+		var xz := Vector2(player.x, player.z) + Vector2(cos(angle), sin(angle)) * _rng.randf_range(SPAWN_NEAR + 2.0, SPAWN_FAR - 4.0)
 		var habitat := habitat_at(xz)
 		if habitat.is_empty():
 			continue
 		var region := str(habitat.region)
-		if region_count(region) >= int(REGION_CAP[region]):
+		if region_count(region) >= int(REGION_CAP.get(region, 4)):
 			continue
 		var tags: Array = habitat.tags
 		var species := _choose(tags, phase)
@@ -304,11 +306,14 @@ func _spawn_tick(dt: float, player: Vector3) -> void:
 		var distance := anchor.distance_to(player)
 		if distance < SPAWN_NEAR or distance > SPAWN_FAR:
 			continue
-		if stage.cam.is_position_in_frustum(anchor) or not site_clear(anchor):
+		if (distance < 36.0 and stage.cam.is_position_in_frustum(anchor)) or not site_clear(anchor):
 			continue
-		spawn_group(species, anchor, region)
-		spawn_wait = 6.0
-		return
+		if not spawn_group(species, anchor, region).is_empty():
+			spawned_this_tick += 1
+			if spawned_this_tick >= burst_limit or groups.size() >= max_groups():
+				break
+	if spawned_this_tick > 0:
+		spawn_wait = 0.65 if groups.size() < 4 else 1.55
 
 func region_count(region: String) -> int:
 	var n := 0
@@ -324,36 +329,43 @@ func habitat_at(xz: Vector2) -> Dictionary:
 	var tags: Array[String] = []
 	var region := ""
 	var to_shrine := xz.distance_to(Geography.SHRINE)
-	var road: bool = geo.path_distance(xz) < 3.5
-	if to_shrine < 160.0:
-		if to_shrine > 42.0:
+	var road: bool = geo.path_distance(xz) < 7.0
+	if to_shrine < 175.0:
+		if to_shrine > 34.0:
 			region = "shrine"
 			tags.append("outskirts")
-			if xz.y < Geography.SHRINE.y - 25.0:
+			if xz.y < Geography.SHRINE.y - 20.0:
 				tags.append("backhill")
-	elif geo.forest_weight(xz) > .22:
+			if road:
+				tags.append("trail")
+	elif geo.forest_weight(xz) > .16:
 		region = "forest"
 		var w: float = geo.forest_weight(xz)
 		if road: tags.append("trail")
-		elif w > .5: tags.append("woods")
-		if w < .58: tags.append("edge")
-		if w > .80: tags.append("deep")
-		if w > .45 and _open_ground(xz): tags.append("glade")
+		elif w > .42: tags.append("woods")
+		if w < .64: tags.append("edge")
+		if w > .72: tags.append("deep")
+		if w > .38 and _open_ground(xz): tags.append("glade")
 	else:
 		var coast: float = geo.coast(xz)
 		var h: float = geo.atlas_height(xz)
-		if coast < 260.0 and xz.x > -1100.0 and xz.y > -2200.0 and xz.y < 1300.0:
+		if coast < 280.0 and xz.x > -1200.0 and xz.y > -2300.0 and xz.y < 1400.0:
 			region = "lake"
-			if h < -1.2 and coast < -25.0:
+			if h < -1.2 and coast < -20.0:
 				tags.append("water")
-			elif h >= 0.0 and h < 24.0 and coast < 140.0:
+				if coast > -150.0:
+					tags.append("edge")
+			elif h >= -1.2 and h < 32.0 and coast < 180.0:
 				tags.append("shore")
-				if h > 1.5: tags.append("slope")
+				if h > 1.2: tags.append("slope")
 		if road:
 			region = "lake"
 			tags.append("trail")
 	if tags.is_empty():
-		return {}
+		region = "meadow"
+		tags.append("edge")
+		tags.append("woods")
+		tags.append("slope")
 	return {"region": region, "tags": tags}
 
 func _choose(tags: Array, phase: int) -> int:
@@ -391,20 +403,20 @@ func anchor_at(xz: Vector2, species: int, tags: Array) -> Vector3:
 	return Vector3(xz.x, ground + height, xz.y)
 
 func site_clear(anchor: Vector3) -> bool:
-	if in_safe_zone(anchor, 16.0) or stage._solid_scenery(anchor):
+	if in_safe_zone(anchor, 8.0) or stage._solid_scenery(anchor):
 		return false
-	if anchor.distance_to(combat.encounter.home) < 80.0:
+	if anchor.distance_to(combat.encounter.home) < 45.0:
 		return false
 	var routine = combat.rumia.routine
-	if anchor.distance_to(routine.shore) < 50.0 or anchor.distance_to(routine.forest) < 70.0:
+	if anchor.distance_to(routine.shore) < 28.0 or anchor.distance_to(routine.forest) < 42.0:
 		return false
 	for r in _recent:
-		if Vector3(r.x, r.y, r.z).distance_to(anchor) < 55.0:
+		if Vector3(r.x, r.y, r.z).distance_to(anchor) < 26.0:
 			return false
 	for g in groups:
-		if (g.anchor as Vector3).distance_to(anchor) < 30.0:
+		if (g.anchor as Vector3).distance_to(anchor) < 18.0:
 			return false
-	for axis: Vector3 in [Vector3(4, 0, 0), Vector3(0, 0, 4), Vector3(0, 1.5, 0)]:
+	for axis: Vector3 in [Vector3(3.2, 0, 0), Vector3(0, 0, 3.2), Vector3(0, 1.4, 0)]:
 		if not combat.terrain.solid_hit(anchor - axis, anchor + axis).is_empty():
 			return false
 	return true
