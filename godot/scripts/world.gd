@@ -759,13 +759,21 @@ func _craft(item: int) -> void:
 
 func _use_item(item: int) -> void:
 	if suspended or not Inventory.usable(item) or not pack.take_one(item):return
+	var healed := 0
 	if item in [Inventory.STAR_TONIC,Inventory.SUNSHADE_TONIC]:
 		combat.use_tonic(item)
+		if item == Inventory.SUNSHADE_TONIC: healed = 2
 	else:
 		buff=item
 		buff_until=elapsed+(70.0 if item in [4,5,6,Inventory.NECTAR] else 45.0)
+		if item == 6:
+			healed = combat.heal_player(2)
+		elif item in [4, 5, 9, Inventory.NECTAR]:
+			healed = combat.heal_player(1)
 	_sync_journal()
-	if api:api.message("已使用 · "+Inventory.ITEMS[item])
+	if api:
+		var suffix := (" · 恢复 %d 点生命（%d/%d）" % [healed, combat.hp, combat.MAX_HP]) if healed > 0 else ""
+		api.message("已使用 · "+Inventory.ITEMS[item]+suffix)
 
 ## Gale tonic: quicker broom turns while it lasts.
 func _turn_boost() -> float:
@@ -781,6 +789,7 @@ func _offer_coin() -> bool:
 	shrine.offer()
 	pack.wild["offerings"]=int(pack.wild.get("offerings",0))+1
 	combat.wild.buffs.start_luck()
+	var bless_heal: int = combat.heal_player(1)
 	_sync_journal()
 	if api:
 		api.sfx("coin")
@@ -788,7 +797,8 @@ func _offer_coin() -> bool:
 		var lines:=["总算来了个懂事的参拜客，今天就破例给你点好运吧。",
 			"叮当——嗯，是真钱。今日运势：大吉，擦弹的时候手脚会格外灵光哦。",
 			"魔理莎居然会投赛钱？……好吧，大吉。别把运气全花在偷书上。"]
-		api.message("灵梦：「"+lines[drops_rng.randi_range(0,lines.size()-1)]+"」 · 今日运势：大吉（3 分钟，擦弹回 P +50%）")
+		var heal_note := " · 神社赐福恢复 1 点生命" if bless_heal > 0 else ""
+		api.message("灵梦：「"+lines[drops_rng.randi_range(0,lines.size()-1)]+"」 · 今日运势：大吉（3 分钟，擦弹回 P +50%）" + heal_note)
 	return true
 
 func _report_perspective() -> void:
@@ -977,8 +987,11 @@ func _interact() -> void:
 		"visit":
 			_set_tour(false)
 			pack.completed.visit=true
+			var tea_heal: int = combat.heal_player(combat.MAX_HP)
 			_sync_journal()
-			if api:api.visit(pack.completed.hotpot,pack.completed.alchemy)
+			if api:
+				api.visit(pack.completed.hotpot,pack.completed.alchemy)
+				if tea_heal > 0: api.message("在神社缘侧喝茶小憩 · 生命已回满（3/3）")
 			else:print("已在缘侧拜访灵梦")
 		"bell":
 			shrine.ring()
@@ -1269,6 +1282,8 @@ func _update_position() -> void:
 		api.position(pilot.position.x,pilot.position.z,pilot.yaw)
 		var remaining:=maxf(0.0,buff_until-elapsed)
 		api.telemetry(pilot.position.y,pilot.velocity.length(),remaining,buff,combat.wild.status())
+		if api.has_method("radar") or OS.has_feature("web"):
+			api.radar(JSON.stringify(combat.radar_points(pilot.position)))
 
 func _set_tour(enable:bool) -> void:
 	if enable==tour_running:return

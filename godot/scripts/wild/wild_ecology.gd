@@ -42,7 +42,12 @@ var loot := Loot.new()
 var buffs := Buffs.new()
 ## Read by ice_field.step_enemy() after each strike.
 var active := true
-var life := MAX_LIFE
+var life: int:
+	get: return combat.hp if combat else MAX_LIFE
+	set(value):
+		if combat:
+			combat.hp = clampi(value, 0, MAX_LIFE)
+			combat._notify()
 var immune := 0.0
 var calm := 0.0
 var groups: Array[Dictionary] = []
@@ -124,7 +129,6 @@ func reset() -> void:
 	field.friendly.publish_bounds()
 	loot.clear()
 	_mote_count = 0
-	life = MAX_LIFE
 	immune = 0.0
 	calm = 0.0
 	spawn_wait = WARMUP
@@ -167,7 +171,6 @@ func step(dt: float) -> void:
 		if field.enemy.count > 0 or _field_drawn:
 			field.step_enemy(dt, _last_player, player, self)
 			_field_drawn = field.enemy.count > 0
-		_regen(dt)
 		loot.advance(dt, player, stage.pilot.velocity, Callable(combat.terrain, "surface"), _collect)
 		_step_motes(dt)
 	_last_player = player
@@ -259,17 +262,9 @@ func _remember(at: Vector3) -> void:
 	if _recent.size() > 16:
 		_recent.remove_at(0)
 
-func _regen(dt: float) -> void:
-	if life >= MAX_LIFE or engaged_any():
-		_regen_clock = 0.0
-		return
-	_regen_clock += dt
-	if _regen_clock >= LIFE_REGEN:
-		_regen_clock = 0.0
-		life += 1
-
 func heal(hearts: int) -> void:
-	life = mini(MAX_LIFE, life + hearts)
+	if combat:
+		combat.heal_player(hearts)
 
 ## Spawning ---------------------------------------------------------------------------
 func _spawn_tick(dt: float, player: Vector3) -> void:
@@ -548,25 +543,23 @@ func strike() -> void:
 		combat._sound("shatter")
 		announce("星光护盾挡下了一发弹幕")
 		return
-	life -= 1
-	immune = 1.6
-	_regen_clock = 0.0
+	immune = 1.4
 	combat.pool.burst(at, true, true)
-	combat.player_hit(field)
-	if life <= 0:
-		# Gentle failure: lose a power level, the yokai lose interest, and Marisa recovers.
-		life = MAX_LIFE
-		combat.power = maxf(0.0, combat.power - 1.0)
+	var alive: bool = combat.take_hit(field, false)
+	if not alive:
+		combat.hp = MAX_LIFE
+		combat.add_power(-50.0)
+		combat._notify()
 		calm = 8.0
 		for g in groups:
 			g.engaged = false
 		field.clear_enemy()
-		announce("被弹过多 · 失去 1.00 P，妖怪们一哄而散")
+		announce("生命耗尽 · 失去 50 P，妖怪们一哄而散")
 	else:
-		announce("被弹 · 生命 %d/%d" % [life, MAX_LIFE])
+		announce("被弹 · 生命 %d/%d（脱战不自动恢复，可用食物/药剂/按 H 治愈）" % [combat.hp, MAX_LIFE])
 
 func graze() -> void:
-	combat.power = minf(4.0, combat.power + combat.graze_gain())
+	combat.add_power(combat.graze_gain())
 	combat.pool.burst(core(), true)
 	combat._sound("graze")
 
@@ -586,21 +579,15 @@ func announce(text: String) -> void:
 		stage.api.message(text)
 
 func status() -> String:
-	var parts := PackedStringArray()
-	if life < MAX_LIFE or engaged_any():
-		parts.append("生命 %d/%d" % [life, MAX_LIFE])
-	var blessing := buffs.summary()
-	if not blessing.is_empty():
-		parts.append(blessing)
-	return " · ".join(parts)
+	return buffs.summary()
 
 ## Drops -----------------------------------------------------------------------------
 func _collect(kind: int) -> bool:
 	match kind:
 		Loot.Kind.SMALL_P:
-			combat.power = minf(4.0, combat.power + .15)
+			combat.add_power(8.0)
 		Loot.Kind.BIG_P:
-			combat.power = minf(4.0, combat.power + .60)
+			combat.add_power(30.0)
 		Loot.Kind.POINT:
 			stage.pack.add_points(1)
 			_journal_dirty = true

@@ -19,43 +19,173 @@ const CLASSIC := {"shot":"shot","laser":"laser","spark":"spark","ice":"ice","moo
 	"jump":"jump","up":"jump","down":"jump","map":"map","bag":"bag","journal":"journal","settings":"settings","photo":"photo",
 	"clock":"clock","menu":"settings","camera":"photo","help":"settings","back":"map","expand":"map","stick":"stick","knob":"knob"}
 
-## Four small pips for P (bars, stars or seals depending on the skin).
+## Two 100-P spell gauge segments (0..200 P total).
 class PMeter extends Control:
-	var power := 4.0
+	var power := 200.0
 	var look := "stg"
 	func _draw() -> void:
-		var w := size.x / 4.0
-		for i in 4:
-			var f := clampf(power - i, 0.0, 1.0)
-			var r := Rect2(i*w + 2, 0, w - 4, size.y)
+		var w := size.x / 2.0
+		for i in 2:
+			var f := clampf((power - i * 100.0) / 100.0, 0.0, 1.0)
+			var r := Rect2(i * w + 2.0, 0.0, w - 4.0, size.y)
 			match look:
 				"note":
-					var c := r.get_center()
-					var pts := PackedVector2Array()
-					for k in 10:
-						var a := -PI/2 + k*PI/5
-						var rr := (size.y*.55) if k%2==0 else (size.y*.24)
-						pts.append(c + Vector2(cos(a),sin(a))*rr)
-					draw_colored_polygon(pts, Color("#2f262033"))
-					if f > 0.01:
-						draw_colored_polygon(pts, Color(0.95,0.76,0.24,0.35+0.65*f))
-					draw_polyline(pts + PackedVector2Array([pts[0]]), Color("#2f2620"), 1.2)
+					var bar := Rect2(r.position.x, size.y * 0.5 - 3.5, r.size.x, 7.0)
+					draw_rect(bar, Color("#2f26202e"))
+					draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)), Color("#d98b29") if f >= 0.999 else Color("#c9653f"))
+					draw_rect(bar, Color("#2f2620aa"), false, 1.0)
 				"wa":
-					var s := Rect2(r.position.x, 0, minf(r.size.x, size.y), size.y)
-					draw_rect(s, Color("#f4ecd92e"))
-					draw_rect(Rect2(s.position, Vector2(s.size.x*f, s.size.y)), Color("#B8372B"))
+					var bar := Rect2(r.position.x, size.y * 0.5 - 3.5, r.size.x, 7.0)
+					draw_rect(bar, Color("#f4ecd92e"))
+					draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)), Color("#e9c97f") if f >= 0.999 else Color("#B8372B"))
 				_:
-					var bar := Rect2(r.position.x, size.y*.5-2, r.size.x, 4)
+					var bar := Rect2(r.position.x, size.y * 0.5 - 3.0, r.size.x, 6.0)
 					draw_rect(bar, Color("#ffffff2e"))
-					draw_rect(Rect2(bar.position, Vector2(bar.size.x*f, bar.size.y)), Color.WHITE)
+					var col := Color("#ffe082") if f >= 0.999 else Color("#f4a7c0")
+					draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)), col)
+
+## Persistent 3-point Marisa HP display (star-hearts).
+class HpMeter extends Control:
+	var hp := 3
+	var max_hp := 3
+	var look := "stg"
+	func _draw() -> void:
+		var step := size.x / maxf(1.0, float(max_hp))
+		for i in max_hp:
+			var c := Vector2(step * (i + 0.5), size.y * 0.5)
+			var rad := minf(step * 0.38, size.y * 0.44)
+			var pts := PackedVector2Array()
+			for k in 10:
+				var a := -PI * 0.5 + k * PI / 5.0
+				var rr := rad if k % 2 == 0 else rad * 0.45
+				pts.append(c + Vector2(cos(a), sin(a)) * rr)
+			var filled := i < hp
+			var fill_col := Color("#ff6b7a") if filled else Color("#ffffff26")
+			var rim_col := Color("#fff0c4") if filled else Color("#ffffff55")
+			if look == "note":
+				fill_col = Color("#c83d32") if filled else Color("#2f262028")
+				rim_col = Color("#2f2620")
+			if filled:
+				draw_circle(c, rad * 1.15, Color(1.0, 0.38, 0.48, 0.25))
+			draw_colored_polygon(pts, fill_col)
+			draw_polyline(pts + PackedVector2Array([pts[0]]), rim_col, 1.4, true)
+
+## Collapsible top-left live radar minimap with terrain, player heading, and red enemy blips.
+class MiniMap extends Control:
+	var atlas: Texture2D
+	var bounds := Rect2(-6000.0, -5000.0, 12000.0, 10000.0)
+	var trail := PackedVector2Array()
+	var player_pos := Vector2.ZERO
+	var player_yaw := 0.0
+	var enemies: Array = []
+	var view_radius := 240.0
+	var pulse_t := 0.0
+	func _ready() -> void:
+		clip_contents = true
+		if ResourceLoader.exists("res://ui/atlas_minimap.webp"):
+			atlas = load("res://ui/atlas_minimap.webp")
+		var geo_file := FileAccess.open("res://geography-v3.json", FileAccess.READ)
+		if geo_file:
+			var parsed: Variant = JSON.parse_string(geo_file.get_as_text())
+			if parsed is Dictionary:
+				var b: Variant = parsed.get("bounds", [])
+				if b is Array and b.size() == 4:
+					bounds = Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1]))
+				var line: Variant = parsed.get("line", [])
+				if line is Array:
+					trail.clear()
+					for p in line:
+						if p is Array and p.size() >= 2:
+							trail.append(Vector2(float(p[0]), float(p[1])))
+	func _process(dt: float) -> void:
+		if not visible: return
+		pulse_t += dt * 4.5
+		if not enemies.is_empty():
+			queue_redraw()
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w <= 4.0 or h <= 4.0: return
+		var c := Vector2(w * 0.5, h * 0.5)
+		var r := minf(w, h) * 0.5
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#0d1d1a"))
+		var px_per_m := r / view_radius
+		if atlas:
+			var tex_sz := atlas.get_size()
+			var src_min := Vector2(
+				(player_pos.x - view_radius - bounds.position.x) / bounds.size.x * tex_sz.x,
+				(player_pos.y - view_radius - bounds.position.y) / bounds.size.y * tex_sz.y
+			)
+			var src_span := Vector2(
+				(view_radius * 2.0) / bounds.size.x * tex_sz.x,
+				(view_radius * 2.0) / bounds.size.y * tex_sz.y
+			)
+			draw_texture_rect_region(atlas, Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)), Rect2(src_min, src_span), Color(0.88, 0.94, 0.90, 0.88))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.11, 0.10, 0.28))
+		# Draw trail polyline
+		if trail.size() >= 2:
+			var pts := PackedVector2Array()
+			for pt in trail:
+				pts.append(c + (pt - player_pos) * px_per_m)
+			draw_polyline(pts, Color("#f2d59a88"), 1.6, true)
+		# Concentric range rings & crosshairs
+		draw_arc(c, r * 0.45, 0.0, TAU, 36, Color("#e8d39a38"), 1.0, true)
+		draw_arc(c, r * 0.88, 0.0, TAU, 48, Color("#e8d39a55"), 1.2, true)
+		draw_line(Vector2(c.x, 4.0), Vector2(c.x, h - 4.0), Color("#ffffff1a"), 1.0)
+		draw_line(Vector2(4.0, c.y), Vector2(w - 4.0, c.y), Color("#ffffff1a"), 1.0)
+		# Enemy red dots
+		var pulse := 0.5 + 0.5 * sin(pulse_t)
+		for e in enemies:
+			if not (e is Array) or e.size() < 3: continue
+			var rel := (Vector2(float(e[0]), float(e[1])) - player_pos) * px_per_m
+			var max_d := r - 7.0
+			var clamped := rel.length() > max_d
+			if clamped:
+				rel = rel.normalized() * max_d
+			var pos := c + rel
+			var kind := int(e[2])
+			if kind == 2:
+				var br := 5.5 + pulse * 1.8
+				draw_circle(pos, br + 2.5, Color(1.0, 0.2, 0.28, 0.32 + 0.25 * pulse))
+				var diamond := PackedVector2Array([pos + Vector2(0, -br), pos + Vector2(br, 0), pos + Vector2(0, br), pos + Vector2(-br, 0)])
+				draw_colored_polygon(diamond, Color("#ff2442"))
+				draw_polyline(diamond + PackedVector2Array([diamond[0]]), Color("#fff3c4"), 1.3, true)
+			else:
+				var er := (4.2 if kind == 1 else 3.3) * (0.85 if clamped else 1.0)
+				if kind == 1:
+					draw_circle(pos, er + 2.4 + pulse * 1.4, Color(1.0, 0.24, 0.30, 0.38))
+				draw_circle(pos, er + 0.9, Color("#24090d"))
+				draw_circle(pos, er, Color("#ff3b4e") if kind == 1 else Color("#ff5964"))
+		# Player view cone & golden directional arrow
+		var fwd := Vector2(-sin(player_yaw), -cos(player_yaw))
+		var left := fwd.rotated(-0.48)
+		var right := fwd.rotated(0.48)
+		draw_colored_polygon(PackedVector2Array([c, c + left * 24.0, c + right * 24.0]), Color(1.0, 0.88, 0.52, 0.22))
+		var side := Vector2(-fwd.y, fwd.x)
+		var arrow := PackedVector2Array([c + fwd * 8.5, c - fwd * 5.0 + side * 5.2, c - fwd * 2.2, c - fwd * 5.0 - side * 5.2])
+		draw_colored_polygon(arrow, Color("#ffe38c"))
+		draw_polyline(arrow + PackedVector2Array([arrow[0]]), Color("#2e1c0a"), 1.3, true)
+		draw_rect(Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0)), Color("#e3c173aa"), false, 1.6)
 
 var world: Node
 var root: Control
 var ui_theme := "stg"
 var place_label: Label
 var stats: Label
+var hp_label: Label
+var hp_meter: HpMeter
+var heal_button: Button
 var power_label: Label
 var pmeter: PMeter
+var minimap_box: PanelContainer
+var minimap: MiniMap
+var minimap_toggle: Button
+var minimap_coord: Label
+var minimap_collapsed := false
+var current_hp := 3
+var current_max_hp := 3
+var player_xz := Vector2.ZERO
+var enemy_count := 0
 var toast_box: PanelContainer
 var toast: Label
 var spell: Label
@@ -229,31 +359,73 @@ func _build() -> void:
 	root.theme.default_font = BODY_FONT
 	_safe_area.call_deferred()
 
-	# Top-left: place, readouts and P.
+	# Top-left: collapsible minimap + persistent Marisa HP (3) & P (200) card.
+	var tl_stack := VBoxContainer.new()
+	tl_stack.add_theme_constant_override("separation", 6)
+	tl_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pin(tl_stack, Vector2.ZERO, Vector2(14,10))
+
+	minimap_box = PanelContainer.new()
+	minimap_box.add_theme_stylebox_override("panel", _panel_style("panel" if ui_theme == "note" else "hud"))
+	tl_stack.add_child(minimap_box)
+	var map_col := VBoxContainer.new()
+	map_col.add_theme_constant_override("separation", 4)
+	minimap_box.add_child(map_col)
+	var map_head := HBoxContainer.new()
+	map_head.add_theme_constant_override("separation", 6)
+	map_col.add_child(map_head)
+	place_label = Label.new()
+	_style_label(place_label, 22 if ui_theme in ["note","wa"] else 19, true)
+	place_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_head.add_child(place_label)
+	minimap_toggle = _button(map_head, "展开" if minimap_collapsed else "收起", _toggle_minimap, false)
+	minimap_toggle.custom_minimum_size = Vector2(54, 28)
+	minimap = MiniMap.new()
+	minimap.custom_minimum_size = Vector2(168, 146)
+	minimap.visible = not minimap_collapsed
+	map_col.add_child(minimap)
+	minimap_coord = Label.new()
+	_style_label(minimap_coord, 13)
+	minimap_coord.visible = not minimap_collapsed
+	map_col.add_child(minimap_coord)
+
 	var info := PanelContainer.new()
 	info.add_theme_stylebox_override("panel", _panel_style())
-	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pin(info, Vector2.ZERO, Vector2(14,10))
+	tl_stack.add_child(info)
 	var info_rows := VBoxContainer.new()
-	info_rows.add_theme_constant_override("separation", 2)
+	info_rows.add_theme_constant_override("separation", 3)
 	info.add_child(info_rows)
-	place_label = Label.new()
-	_style_label(place_label, 30 if ui_theme in ["note","wa"] else 24, true)
-	info_rows.add_child(place_label)
-	stats = Label.new()
-	_style_label(stats, 17 if ui_theme == "note" else 16)
-	info_rows.add_child(stats)
+	var hp_row := HBoxContainer.new()
+	hp_row.add_theme_constant_override("separation", 6)
+	info_rows.add_child(hp_row)
+	hp_label = Label.new()
+	_style_label(hp_label, 16, false, Color("#ff8f9c") if ui_theme != "note" else Color("#b33b2e"))
+	hp_row.add_child(hp_label)
+	hp_meter = HpMeter.new()
+	hp_meter.look = ui_theme
+	hp_meter.hp = current_hp
+	hp_meter.max_hp = current_max_hp
+	hp_meter.custom_minimum_size = Vector2(74, 20)
+	hp_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_row.add_child(hp_meter)
+	heal_button = _button(hp_row, "治愈-50P", func(): world._command(["combat","heal"]), false)
+	heal_button.custom_minimum_size = Vector2(76, 24)
+	heal_button.visible = current_hp < current_max_hp
 	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 6)
 	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_rows.add_child(prow)
 	power_label = Label.new()
-	_style_label(power_label, 18, false, Color("#f4a7c0") if ui_theme == "stg" else (Color("#b33b2e") if ui_theme == "note" else (Color("#e9c97f") if ui_theme == "wa" else Color(0,0,0,0))))
+	_style_label(power_label, 16, false, Color("#ffe082") if ui_theme == "stg" else (Color("#b33b2e") if ui_theme == "note" else (Color("#e9c97f") if ui_theme == "wa" else Color(0,0,0,0))))
 	prow.add_child(power_label)
 	pmeter = PMeter.new()
 	pmeter.look = ui_theme
-	pmeter.custom_minimum_size = Vector2(120, 18)
+	pmeter.custom_minimum_size = Vector2(116, 18)
 	pmeter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prow.add_child(pmeter)
+	stats = Label.new()
+	_style_label(stats, 14 if ui_theme == "note" else 13)
+	info_rows.add_child(stats)
 
 	# Top centre: boss strip.
 	boss_strip = PanelContainer.new()
@@ -740,11 +912,35 @@ func options() -> String:
 	_refresh_count()
 	return JSON.stringify({"device":"mobile","low":true,"scene":"forest","flight_save":save_data})
 
+func _toggle_minimap() -> void:
+	minimap_collapsed = not minimap_collapsed
+	if is_instance_valid(minimap): minimap.visible = not minimap_collapsed
+	if is_instance_valid(minimap_coord): minimap_coord.visible = not minimap_collapsed
+	if is_instance_valid(minimap_toggle): minimap_toggle.text = "展开" if minimap_collapsed else "收起"
+	_refresh_stats()
+
 func location(id: String) -> void:
 	place = id
 	_refresh_stats()
 func ready() -> void: root.show()
-func position(_x: float,_z: float,_yaw: float) -> void: pass
+func position(x: float,z: float,yaw: float) -> void:
+	player_xz = Vector2(x, z)
+	if is_instance_valid(minimap):
+		minimap.player_pos = player_xz
+		minimap.player_yaw = yaw
+		if minimap.visible: minimap.queue_redraw()
+	if is_instance_valid(minimap_coord):
+		var foe_note := "  ·  敌影 %d" % enemy_count if enemy_count > 0 else "  ·  周边平静"
+		minimap_coord.text = "X %d  Z %d%s" % [roundi(x), roundi(z), foe_note]
+func radar(serialized: String) -> void:
+	var parsed: Variant = JSON.parse_string(serialized)
+	if parsed is Array and is_instance_valid(minimap):
+		minimap.enemies = parsed
+		enemy_count = parsed.size()
+		if minimap.visible: minimap.queue_redraw()
+		if is_instance_valid(minimap_coord):
+			var foe_note := "  ·  敌影 %d" % enemy_count if enemy_count > 0 else "  ·  周边平静"
+			minimap_coord.text = "X %d  Z %d%s" % [roundi(player_xz.x), roundi(player_xz.y), foe_note]
 func camera(first: bool) -> void:
 	first_person = first
 	if is_instance_valid(camera_button): camera_button.text = "第一人称" if first else "第三人称"
@@ -781,16 +977,30 @@ func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String 
 	current_speed = roundi(speed*3.6)
 	wild_status = extra
 	_refresh_stats()
-func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool) -> void:
-	if absf(pmeter.power-power)>0.004:
+func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3) -> void:
+	var dirty := false
+	if absf(pmeter.power - power) > 0.2:
 		pmeter.power = power
 		pmeter.queue_redraw()
+		dirty = true
+	if hp != current_hp or max_hp != current_max_hp:
+		current_hp = hp
+		current_max_hp = max_hp
+		if is_instance_valid(hp_meter):
+			hp_meter.hp = hp
+			hp_meter.max_hp = max_hp
+			hp_meter.queue_redraw()
+		dirty = true
+	if is_instance_valid(heal_button):
+		heal_button.visible = hp < max_hp
+		heal_button.disabled = power < 50.0
+	if dirty:
 		_refresh_stats()
 	laser_button.disabled = not enabled or (mode!="laser" and laser_wait>0.01)
 	_highlight(laser_button, mode == "laser")
 	_seal(laser_button,left/5. if mode=="laser" else laser_wait/7.)
-	spark_button.disabled = not enabled or power<1.0 or spark_wait>0.01
-	_seal(spark_button,spark_wait/4.,power>=3.995 and spark_wait<=0.01)
+	spark_button.disabled = not enabled or power < 100.0 or spark_wait>0.01
+	_seal(spark_button,spark_wait/4.,power>=199.5 and spark_wait<=0.01)
 
 func _seal(button: Button, remaining: float, charged := false) -> void:
 	var mat := button.get_meta("seal") as ShaderMaterial
@@ -896,11 +1106,15 @@ func _flash(strength: float, seconds: float, tint := Color(0,0,0,0)) -> void:
 
 func _refresh_stats() -> void:
 	if not is_instance_valid(stats): return
-	place_label.text = REGIONS.get(place,place) + ("  ·  " if ui_theme == "classic" else "  ") + phase
+	var region_name: String = REGIONS.get(place, "河谷原野" if place == "valley" else place)
+	var badge := (" · 红点%d" % enemy_count) if minimap_collapsed and enemy_count > 0 else ""
+	place_label.text = region_name + " · " + phase + badge
 	stats.text = "海拔 %d m   航速 %d km/h" % [height_m,current_speed]
 	if not wild_status.is_empty(): stats.text += "\n" + wild_status
-	var p := pmeter.power
-	power_label.text = ("Power %.2f" if ui_theme == "stg" else ("灵力 %.2f" if ui_theme == "wa" else "P %.2f")) % p
+	if is_instance_valid(hp_label):
+		hp_label.text = "生命 %d/%d" % [current_hp, current_max_hp]
+	var p := floori(pmeter.power + 0.001)
+	power_label.text = ("P %d/200" if ui_theme != "wa" else "灵力 %d/200") % p
 
 func _refresh_count() -> void:
 	if is_instance_valid(bag_count): bag_count.text = "%d/24" % int(save_data.get("used",0))

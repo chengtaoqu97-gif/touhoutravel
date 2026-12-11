@@ -20,7 +20,10 @@ var combat: Node
 var home: Vector3
 var phase := 1
 var hp := MAX_HP
-var life := 3
+var life: int:
+	get: return combat.hp if combat else 3
+	set(value):
+		if combat: combat.hp = clampi(value, 0, 3)
 var grazes := 0
 var prep := 0.
 var immune := 0.
@@ -90,7 +93,6 @@ func reset() -> void:
 	active=false
 	hp=MAX_HP
 	phase=1
-	life=3
 	grazes=0
 	prep=0.
 	immune=0.
@@ -128,7 +130,7 @@ func message(text: String) -> void:
 
 func graze() -> void:
 	grazes+=1
-	combat.power=minf(4.,combat.power+combat.graze_gain())
+	combat.add_power(combat.graze_gain())
 	combat.pool.burst(combat.encounter.core(),true)
 	combat._sound("graze")
 
@@ -138,17 +140,19 @@ func strike() -> void:
 		immune=1.
 		return
 	immune=1.15
-	life-=1
 	combat.pool.burst(combat.encounter.core(),true,true)
-	combat.player_hit(field)
-	if life==0:
+	var alive: bool = combat.take_hit(field, false)
+	if not alive:
 		reset()
+		combat.hp=combat.MAX_HP
 		combat.cancel()
 		var safe: Vector3=world.geo.point(world.geo.forest_entry)
 		if world.pilot.mounted:safe.y+=world.MODEL_CLEARANCE
 		world.pilot.snap(safe,home)
 		world._update_pilot_camera()
-		message("已在森林入口恢复")
+		combat._notify()
+		combat.encounter.publish()
+		message("生命耗尽，已在森林入口恢复")
 
 func damage(amount: int) -> void:
 	if not active or prep>0.:return

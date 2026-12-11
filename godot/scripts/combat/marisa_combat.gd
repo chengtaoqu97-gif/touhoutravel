@@ -10,6 +10,10 @@ const WildEcology = preload("res://scripts/wild/wild_ecology.gd")
 const RANGE := 150.0
 const RATE := 1.0 / 7.5
 const EPS := 0.000001
+const MAX_HP := 3
+const MAX_POWER := 200.0
+const SPELL_COST := 100.0
+const HEAL_COST := 50.0
 var stage: Node
 var terrain := Trace.new()
 var pool := Pool.new()
@@ -19,7 +23,8 @@ var wild := WildEcology.new()
 var art := Art.new()
 var _waist_markers := WaistMarkers.new()
 var targets: Array[Target] = []
-var power := 4.0
+var hp := MAX_HP
+var power := MAX_POWER
 var mode := "idle"
 var age := 0.0
 var laser_cd := 0.0
@@ -69,7 +74,8 @@ func configure(world: Node) -> void:
 	_previous_hud.clear()
 	cancel()
 	pool.clear()
-	power = 4.0
+	hp = MAX_HP
+	power = MAX_POWER
 	spark_cd = 0.0
 	laser_cd = 0.0
 	peaceful = 10.0
@@ -104,10 +110,59 @@ func configure(world: Node) -> void:
 func _notify() -> void:
 	if not stage.api: return
 	var remaining := maxf(0.,5.0-age) if mode=="laser" else 0.
-	var state := [floori(power*100 + 1e-7),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled]
+	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP]
 	if state != _previous_hud:
 		_previous_hud = state
-		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled)
+		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP)
+
+func add_power(delta: float) -> void:
+	power = clampf(power + delta, 0.0, MAX_POWER)
+
+func heal_player(hearts: int) -> int:
+	if hearts <= 0:
+		return 0
+	var before := hp
+	hp = mini(MAX_HP, hp + hearts)
+	var gained := hp - before
+	if gained > 0:
+		_notify()
+		encounter.publish()
+	return gained
+
+func take_hit(field: Node, allow_shield := true) -> bool:
+	if allow_shield and shield_absorb(field):
+		return true
+	hp = maxi(0, hp - 1)
+	player_hit(field)
+	_notify()
+	encounter.publish()
+	return hp > 0
+
+func radar_points(center: Vector3, max_range := 340.0) -> Array:
+	var out: Array = []
+	var max_sq := max_range * max_range
+	if encounter.actor.visible:
+		var p := encounter.actor.global_position
+		if Vector2(p.x - center.x, p.z - center.z).length_squared() <= max_sq * 2.2:
+			out.append([roundi(p.x), roundi(p.z), 2])
+	if rumia.actor.visible:
+		var p := rumia.actor.global_position
+		if Vector2(p.x - center.x, p.z - center.z).length_squared() <= max_sq * 2.2:
+			out.append([roundi(p.x), roundi(p.z), 2])
+	for foe in wild.live_targets():
+		var p := foe.global_position
+		if Vector2(p.x - center.x, p.z - center.z).length_squared() <= max_sq:
+			out.append([roundi(p.x), roundi(p.z), 1 if foe.engaged else 0])
+			if out.size() >= 48:
+				return out
+	for target in targets:
+		if not target.active(): continue
+		var p := target.global_position
+		if Vector2(p.x - center.x, p.z - center.z).length_squared() <= max_sq:
+			out.append([roundi(p.x), roundi(p.z), 0])
+			if out.size() >= 48:
+				return out
+	return out
 
 func _sound(event: String) -> void:
 	if stage.api:
@@ -183,12 +238,23 @@ func command(action: String) -> void:
 			elif mode == "idle" and laser_cd <= EPS:
 				_start("laser")
 		"spark":
-			if power + EPS >= 1.0 and spark_cd <= EPS and mode in ["idle","laser"]:
+			if power + EPS >= SPELL_COST and spark_cd <= EPS and mode in ["idle","laser"]:
 				if mode == "laser":
 					_end_spell()
-				power = maxf(0.0,power-1.0)
+				power = maxf(0.0, power - SPELL_COST)
 				spark_cd = 4.0
 				_start("charge")
+		"heal":
+			if hp < MAX_HP and power + EPS >= HEAL_COST:
+				power = maxf(0.0, power - HEAL_COST)
+				heal_player(1)
+				pool.burst(stage.pilot.rider_visual.waist_position(), false, true)
+				pool.flare(stage.pilot.rider_visual.waist_position(), Pool.Flare.CANCEL, 3.6, 0.45)
+				_sound("pickup")
+				if stage.api:
+					stage.api.message("星光治愈 · 消耗 50 P，生命恢复至 %d/%d" % [hp, MAX_HP])
+			elif stage.api:
+				stage.api.message("生命已满" if hp >= MAX_HP else "灵力不足（回复魔法需要 50 P）")
 	_notify()
 
 func _start(next: String) -> void:
@@ -217,6 +283,7 @@ func native_input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.echo:
 		if event.keycode == KEY_G and event.pressed: command("moon")
 		if event.keycode == KEY_F and event.pressed: command("ice")
+		if event.keycode == KEY_H and event.pressed: command("heal")
 		if event.keycode == KEY_E and event.pressed and stage.selected.is_empty():
 			command("laser")
 		if event.keycode == KEY_Q:
@@ -389,21 +456,21 @@ func _hit(impact: Dictionary, damage: int) -> void:
 				_flare_wait = 0.07
 			_boss_flash(boss.actor, 0.55 if damage < 12 else 0.85)
 			boss.damage(damage)
-			power = minf(4.,power+.014*minf(damage,8.)/7.)
+			add_power(0.70 * minf(damage, 8.0) / 7.0)
 			peaceful = 0.
 			if boss.active: _sound("hit")
 		return
 	var foe: Node3D = impact.get("wild")
 	if foe != null:
 		if not foe.live(): return
-		power = minf(4.0,power + 0.014 * minf(damage,8.0)/7.0)
+		add_power(0.70 * minf(damage, 8.0) / 7.0)
 		peaceful = 0.0
 		_impact_flare(impact.get("position", foe.global_position), damage >= 12)
 		if not wild.damage(foe, damage): _sound("hit")
 		return
 	var target := impact.get("target") as Target
 	if target == null or not target.active(): return
-	power = minf(4.0,power + 0.014 * minf(damage,8.0)/7.0)
+	add_power(0.70 * minf(damage, 8.0) / 7.0)
 	peaceful = 0.0
 	_impact_flare(impact.get("position", target.global_position), damage >= 12)
 	if target.hit(damage):
@@ -417,28 +484,23 @@ func _hit(impact: Dictionary, damage: int) -> void:
 
 ## P gained per graze, raised by the shrine's daily fortune.
 func graze_gain() -> float:
-	return 0.08 * wild.buffs.graze_scale()
+	return 4.0 * wild.buffs.graze_scale()
 
 ## Lets a boss consult the star shield before taking a life. True when the hit was absorbed.
 func shield_absorb(field: Node) -> bool:
 	return wild.absorb_boss_hit(field)
 
-## Tonics from the alchemy table: P regeneration, or half health plus a one-hit shield.
+## Tonics from the alchemy table: P regeneration, or health restoration plus a one-hit shield.
 func use_tonic(item: int) -> void:
 	if item == Inventory.STAR_TONIC:
 		wild.buffs.start_regen()
 	elif item == Inventory.SUNSHADE_TONIC:
-		var hearts := ceili(WildEcology.MAX_LIFE * .5)
-		wild.heal(hearts)
-		var boss := current_boss()
-		if boss.active:
-			boss.life = mini(3, boss.life + hearts)
-			encounter.publish()
+		heal_player(2)
 		wild.buffs.start_shield()
 	pool.burst(stage.pilot.rider_visual.waist_position(), false, true)
 
 func _pickup() -> void:
-	power = minf(4.0,power+0.12)
+	add_power(6.0)
 	_sound("pickup")
 
 func _shoot() -> void:
@@ -446,7 +508,7 @@ func _shoot() -> void:
 	peaceful = 0.0
 	presence = 1.0
 	pool.fire(muzzle.origin,direction,0)
-	if power >= 2.0:
+	if power >= 100.0:
 		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,0.055),1)
 		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,-0.055),2)
 	_sound("shoot")
@@ -539,7 +601,7 @@ func advance(dt: float) -> void:
 				shot_wait = maxf(0.0,shot_wait-segment)
 			var prior := peaceful
 			peaceful += segment
-			power = minf(4.,power+0.08*(maxf(0.,peaceful-5.)-maxf(0.,prior-5.)))
+			add_power(1.5*(maxf(0.,peaceful-5.)-maxf(0.,prior-5.)))
 		else:
 			peaceful = 0.0
 			if mode != "charge": _beam_tick(segment)
@@ -552,7 +614,7 @@ func advance(dt: float) -> void:
 				_end_spell()
 	var regen := wild.buffs.regen_rate()
 	if regen > 0.0:
-		power = minf(4.0, power + regen * dt)
+		add_power(regen * dt)
 	presence = move_toward(presence,1.0 if peaceful <= 5.0 else 0.0,dt*3.6)
 	if presence>0.002 or art.visible or mode!="idle":
 		art.update_visuals(muzzle,beam_end,mode,age,presence,pulse,dt)

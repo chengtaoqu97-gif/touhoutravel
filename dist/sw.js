@@ -1,4 +1,4 @@
-const cacheName='gensokyo-summer-v18.0';
+const cacheName='gensokyo-summer-v19.1';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  await Promise.all((await caches.keys()).filter(name=>name.startsWith('gensokyo-summer-')&&name!==cacheName).map(name=>caches.delete(name)));

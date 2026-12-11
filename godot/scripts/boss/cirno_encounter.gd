@@ -23,7 +23,10 @@ var clock := 0.
 var active := false
 var hp := MAX_HP
 var phase := 1
-var life := 3
+var life: int:
+	get: return combat.hp if combat else 3
+	set(value):
+		if combat: combat.hp = clampi(value, 0, 3)
 var grazes := 0
 var immune := 0.
 var prep := 0.
@@ -86,7 +89,6 @@ func core() -> Vector3:
 func reset_fight() -> void:
 	active = false
 	hp = MAX_HP
-	life = 3
 	grazes = 0
 	phase = 1
 	immune = 0.
@@ -155,12 +157,12 @@ func strike() -> void:
 	if combat.shield_absorb(field):
 		immune = 1.
 		return
-	life -= 1
 	immune = 1.15
 	combat.pool.burst(core(),true,true)
-	combat.player_hit(field)
-	if life<=0:
+	var alive: bool = combat.take_hit(field, false)
+	if not alive:
 		reset_fight()
+		combat.hp = combat.MAX_HP
 		combat.cancel()
 		combat.pool.clear()
 		field.friendly.count = 0
@@ -170,12 +172,13 @@ func strike() -> void:
 		stage.pilot.snap(seat,home)
 		stage._update_pilot_camera()
 		last_player = core()
-		announce("已在湖岸恢复 · 再靠近琪露诺可重新挑战")
+		combat._notify()
+		announce("生命耗尽，已在湖岸恢复 · 再靠近琪露诺可重新挑战")
 	publish()
 
 func graze() -> void:
 	grazes += 1
-	combat.power = minf(4.,combat.power+combat.graze_gain())
+	combat.add_power(combat.graze_gain())
 	combat.pool.burst(core(),true)
 	combat._sound("graze")
 
@@ -263,10 +266,11 @@ func publish() -> void:
 	stage.music.select_battle("rumia" if dark.active else ("cirno" if active else ""))
 	if not stage.api:return
 	var label: String = SPELLS[phase] if phase%2==0 else "非符 · %d" % ((phase+1)/2)
-	var next := [active,hp,MAX_HP,phase,life,grazes,label if notice>0. and active else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
+	var cur_life: int = combat.hp if combat else 3
+	var next := [active,hp,MAX_HP,phase,cur_life,grazes,label if notice>0. and active else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
 	if dark.active:
 		var spell: String=dark.SPELLS[dark.phase] if dark.phase%2==0 else "非符 · %d"%((dark.phase+1)/2)
-		next=[true,dark.hp,dark.MAX_HP,dark.phase,dark.life,dark.grazes,spell if dark.notice>0. else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
+		next=[true,dark.hp,dark.MAX_HP,dark.phase,cur_life,dark.grazes,spell if dark.notice>0. else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
 	next.append_array(["露米娅" if dark.active else "琪露诺",stage.pack.moon_unlocked,ceili(dark.moon_cd*10.)*.1])
 	if next==hud:return
 	hud = next

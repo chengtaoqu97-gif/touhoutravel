@@ -3,6 +3,9 @@
 window.CombatHUD = (() => {
   const $ = id => document.getElementById(id);
   const clamp = (x, max = 1) => Math.max(0, Math.min(max, Number(x) || 0));
+  const MAX_P = 200;
+  const SPELL_COST = 100;
+  const HEAL_COST = 50;
   const names = {press: '射击', laser: '激光', spark: '极限火花', ice: '冰锥', moon: '宵暗月光弹'};
   const keys = {press: '左键', laser: '右键 / E', spark: '轻点 Q', ice: 'F', moon: 'G'};
   const tips = {
@@ -10,7 +13,7 @@ window.CombatHUD = (() => {
     ice: '扇形齐射五枚冰锥，冷却 3.5 秒',
     press: '点按射击，长按连射',
     laser: '右键或 E 开启激光，再按一次中断。有互动提示时 E 优先互动',
-    spark: '轻点 Q 释放恋符，长按 Q 骑扫帚下降。消耗 1.00 P'
+    spark: '轻点 Q 释放恋符，长按 Q 骑扫帚下降。消耗 100 P'
   };
   const icons = {
     moon: '<path d="M18 3a9 9 0 1 0 3 13A9 9 0 0 1 18 3Z"/>',
@@ -19,10 +22,11 @@ window.CombatHUD = (() => {
     laser: '<path d="m3.3 20.7 3-6.7L20.8 3.3l-10.7 14.5z"/><path d="m6.3 18 10.5-10.8M17.7 3l1-1m2.4 5.1 1.4-.5"/>',
     spark: '<path d="m12 1.6 1.9 6.7 6.2-2.8-3.5 5.6 6 1.6-6.5 1.1 3.4 6-5.9-3.2-2.3 6.1-1.2-6.8-6.7 2.6 4.2-5.7-6.4-1.5L8 10.2 5 4.5l5.1 3.3z"/><path d="m9.4 14.7 5.4-5.4"/>'
   };
+  const starHeartSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4 14.9 8.3 21.4 9.2 16.7 13.8 17.8 20.3 12 17.2 6.2 20.3 7.3 13.8 2.6 9.2 9.1 8.3Z"/></svg>';
 
-  let send, root, controls, fill, gauge, number, banner;
+  let send, root, controls, fill, tracksEls, gauge, number, banner, hpStars, hpNum, healBtn;
   let enabled = false, sound = true, mode = 'idle', buttonHold = null, qDown = null;
-  let laserCD = 0, sparkCD = 0, amount = 4, announcementTimer = 0;
+  let laserCD = 0, sparkCD = 0, amount = MAX_P, curHp = 3, maxHp = 3, announcementTimer = 0;
   let announcementStart = -Infinity;
   const pressed = new Set();
   const tracks = {
@@ -77,7 +81,6 @@ window.CombatHUD = (() => {
     }
   }
 
-  // Reuse the game's context and user gesture. Only this gain belongs to combat.
   const audio = (() => {
     let ctx, output, noise, sustained = '', group = null;
     const voices = new Set();
@@ -200,7 +203,6 @@ window.CombatHUD = (() => {
         pitched('triangle', 1870, 710, .13, .072);
         pitched('sine', 2330, 1330, .09, .04, output, .025);
       } else if (name === 'pichuun') {
-        // The classic "pichuun": a falling square sweep over a short sine drop.
         pitched('square', 1180, 120, .38, .055);
         pitched('sine', 760, 95, .42, .07, output, .02);
       } else if (name === 'retreat') {
@@ -227,7 +229,6 @@ window.CombatHUD = (() => {
       if (!ctx) return;
       const t = ctx.currentTime;
       for (const {source,gain} of voices) {
-        // Cancel a curve before replacing it; setTargetAtTime cannot overlap an active curve.
         gain.gain.cancelScheduledValues(0);
         gain.gain.setTargetAtTime(.0001, t, .009);
         source.stop(t + .055);
@@ -276,7 +277,6 @@ window.CombatHUD = (() => {
     }
   }
   function announce() {
-    // A state update and the audio event may describe the same cast.
     const now = performance.now();
     if (!available() || !banner || now - announcementStart < 700) return;
     announcementStart = now;
@@ -314,9 +314,29 @@ window.CombatHUD = (() => {
     if (clock.textContent !== value) clock.textContent = value;
     button.setAttribute('aria-label', remaining > 0 ? label+'，剩余 '+value+' 秒' : label);
   }
-  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true) {
+
+  function updateHpUI(hp, maxVal) {
+    const prevHp = curHp;
+    curHp = Math.max(0, Math.min(maxVal, Math.round(Number(hp ?? curHp))));
+    maxHp = Math.max(1, Math.round(Number(maxVal ?? maxHp)));
+    if (hpStars) {
+      hpStars.forEach((el, idx) => el.classList.toggle('is-empty', idx >= curHp));
+    }
+    if (hpNum) hpNum.textContent = curHp + '/' + maxHp;
+    if (healBtn) {
+      healBtn.hidden = curHp >= maxHp;
+      healBtn.disabled = amount < HEAL_COST;
+    }
+    if (curHp < prevHp && gauge) {
+      gauge.classList.remove('hp-shake');
+      void gauge.offsetWidth;
+      gauge.classList.add('hp-shake');
+    }
+  }
+
+  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true, hp = undefined, hpMax = undefined) {
     if (!root) return;
-    amount = clamp(power, 4);
+    amount = clamp(power, MAX_P);
     laserCD = Math.max(0, Number(laserCooldown) || 0);
     sparkCD = Math.max(0, Number(sparkCooldown) || 0);
     const previous = mode;
@@ -324,25 +344,33 @@ window.CombatHUD = (() => {
     enabled = !!on;
     root.hidden = !enabled;
     if (!enabled) { reset(); return; }
-    const reading = (Math.floor(amount * 100 + 1e-7) / 100).toFixed(2);
+    if (hp !== undefined) updateHpUI(hp, hpMax ?? 3);
+    else if (healBtn) healBtn.disabled = amount < HEAL_COST;
+
+    const reading = String(Math.floor(amount + 1e-5));
     if (number.textContent !== reading) {
       number.textContent = reading;
       gauge.setAttribute('aria-valuenow', reading);
-      fill.forEach((bar, i) => bar.style.transform = 'scaleX('+clamp(amount-i)+')');
+      fill.forEach((bar, i) => {
+        const frac = clamp((amount - i * SPELL_COST) / SPELL_COST);
+        bar.style.transform = 'scaleX(' + frac + ')';
+        tracksEls[i].classList.toggle('is-ready', frac >= 0.999);
+      });
     }
     const laserOn = mode === 'laser';
     const sparkOn = mode === 'charge' || mode === 'spark';
     setAction(controls.laser, laserOn ? laserRemaining : laserCD, laserOn ? 5 : 7,
       laserOn ? '中断激光' : '激光', !laserOn && (laserCD > .001 || sparkOn), laserOn);
-    setAction(controls.spark, sparkCD, 4, '恋符「极限火花」', amount < 1 || sparkCD > .001 || sparkOn, sparkOn);
-    controls.spark.classList.toggle('has-power', amount >= 1 && sparkCD <= .001 && !sparkOn);
-    controls.spark.classList.toggle('is-full', amount >= 3.995 && !sparkCD && !sparkOn);
+    setAction(controls.spark, sparkCD, 4, '恋符「极限火花」', amount < SPELL_COST || sparkCD > .001 || sparkOn, sparkOn);
+    controls.spark.classList.toggle('has-power', amount >= SPELL_COST && sparkCD <= .001 && !sparkOn);
+    controls.spark.classList.toggle('is-full', amount >= MAX_P - 0.5 && !sparkCD && !sparkOn);
     root.dataset.spell = mode;
     if (available()) {
       if (mode === 'charge' && previous !== mode) announce();
       audio.hold(mode);
     }
   }
+
   function handleKey(e) {
     if (e.altKey || e.ctrlKey || e.metaKey || !available() || $('game').classList.contains('touch-mode')) {
       if (e.code === 'KeyQ') qDown = null;
@@ -355,6 +383,9 @@ window.CombatHUD = (() => {
         if (qDown !== null && performance.now() - qDown < 220) aimInput('spark');
         qDown = null;
       }
+    } else if (e.type === 'keydown' && e.code === 'KeyH') {
+      e.preventDefault();
+      if (!e.repeat) aimInput('heal');
     } else if (e.type === 'keydown' && e.code === 'KeyG' && !controls.moon.hidden) {
       e.preventDefault();
       if (!e.repeat) aimInput('moon');
@@ -367,9 +398,11 @@ window.CombatHUD = (() => {
       if (!e.repeat) aimInput('laser');
     }
   }
-  let bossBar, bossFill, bossStars, bossStatus, bossCaption, health, lastGraze = 0;
+
+  let bossBar, bossFill, bossStars, bossStatus, bossCaption, lastGraze = 0;
   function bossState(live, hp, maximum, phase, life, grazes, label, learned, cooldown, bossName='琪露诺', moonLearned=false, moonCD=0) {
     if (!bossBar) return;
+    if (typeof life === 'number') updateHpUI(life, 3);
     controls.moon.hidden = !moonLearned;
     setAction(controls.moon, moonCD, 4, '宵暗月光弹', !moonLearned || moonCD>.001, false);
     controls.ice.hidden = !learned;
@@ -382,13 +415,13 @@ window.CombatHUD = (() => {
     bossFill.style.width = (100 * clamp(hp / maximum))+'%';
     bossStars.textContent = '★'.repeat(3-Math.floor((phase-1)/2));
     bossStatus.textContent = 'GRAZE '+grazes;
-    health.value = life;
     if (grazes > lastGraze) bossStatus.animate?.([{color:'#fff',transform:'scale(1.09)'},{transform:'scale(1)'}],230);
     lastGraze = grazes;
     if (label && bossCaption.textContent!==label)
       bossCaption.animate?.([{transform:'translateX(18px)',opacity:0},{transform:'translateX(0)',opacity:1}],260);
     bossCaption.textContent = label;
   }
+
   function makeUI() {
     root = document.createElement('div');
     root.id = 'combatHUD';
@@ -397,10 +430,20 @@ window.CombatHUD = (() => {
       '<button type="button" class="combat-action combat-'+action+'" data-cast="'+action+'" title="'+tips[action]+'">'+
       '<span class="combat-ring" aria-hidden="true"></span><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">'+icons[action]+'</svg>'+
       '<span class="combat-name">'+names[action]+'</span><kbd>'+keys[action]+'</kbd><span class="combat-time" aria-hidden="true"></span></button>').join('');
-    root.innerHTML = '<div class="combat-gauge" role="meter" aria-label="灵力 P 点" aria-valuemin="0" aria-valuemax="4" aria-valuenow="4">'+
-      '<div class="combat-p-read"><i aria-hidden="true">P</i><b>4.00</b><small>/ 4.00</small></div>'+
-      '<div class="combat-p-track" aria-hidden="true">'+ '<span><i></i></span>'.repeat(4) +'</div></div>'+
-      '<div class="combat-actions" role="group" aria-label="八卦炉战斗技能">'+buttons+'</div>'+
+    root.innerHTML =
+      '<div class="combat-gauge" role="meter" aria-label="魔理莎生命值与灵力 P 点" aria-valuemin="0" aria-valuemax="200" aria-valuenow="200">' +
+        '<div class="combat-hp-row">' +
+          '<span class="combat-hp-tag">HP</span>' +
+          '<span class="combat-hp-stars">' +
+            '<span class="combat-hp-star">' + starHeartSvg + '</span>'.repeat(3) +
+          '</span>' +
+          '<span class="combat-hp-num">3/3</span>' +
+          '<button type="button" class="combat-heal-btn" title="星光治愈魔法：消耗 50 P 恢复 1 点生命 (快捷键 H)" hidden>治愈</button>' +
+        '</div>' +
+        '<div class="combat-p-read"><i aria-hidden="true">P</i><b>200</b><small>/ 200</small><span class="p-cost-note">符卡 -100</span></div>' +
+        '<div class="combat-p-track" aria-hidden="true"><span class="is-ready"><i></i></span><span class="is-ready"><i></i></span></div>' +
+      '</div>' +
+      '<div class="combat-actions" role="group" aria-label="八卦炉战斗技能">'+buttons+'</div>' +
       '<div class="combat-declare" role="status" hidden><span>恋符</span><strong>「极限火花」</strong></div>';
     $('game').appendChild(root);
     controls = Object.fromEntries([...root.querySelectorAll('[data-cast]')].map(b => [b.dataset.cast, b]));
@@ -408,20 +451,24 @@ window.CombatHUD = (() => {
     bossBar = document.createElement('section');
     bossBar.className = 'cirno-hud';
     bossBar.hidden = true;
-    bossBar.innerHTML = '<header><strong>琪露诺</strong><span class="stars"></span><small></small></header><div class="cirno-hp"><i></i></div><div class="marisa-health"><label for="marisaHealth">魔理沙</label><progress id="marisaHealth" max="3" value="3"></progress><button class="boss-track-button" type="button" aria-expanded="false" aria-label="切换 B 站原曲" hidden>B 站原曲</button></div><p aria-live="polite"></p><span class="boss-track-credit" role="status" hidden></span><div class="boss-track-player" hidden><div><a rel="noopener" target="_blank"></a><small>无声时点播放器内的播放键</small></div></div>';
+    bossBar.innerHTML = '<header><strong>琪露诺</strong><span class="stars"></span><small></small></header><div class="cirno-hp"><i></i></div><div class="marisa-health"><button class="boss-track-button" type="button" aria-expanded="false" aria-label="切换 B 站原曲" hidden>B 站原曲</button></div><p aria-live="polite"></p><span class="boss-track-credit" role="status" hidden></span><div class="boss-track-player" hidden><div><a rel="noopener" target="_blank"></a><small>无声时点播放器内的播放键</small></div></div>';
     root.appendChild(bossBar);
     bossFill = bossBar.querySelector('i');
     bossStars = bossBar.querySelector('.stars');
     bossStatus = bossBar.querySelector('small');
     bossCaption = bossBar.querySelector('p');
-    health = bossBar.querySelector('progress');
     trackCredit = bossBar.querySelector('.boss-track-credit');
     trackButton = bossBar.querySelector('.boss-track-button');
     trackPlayer = bossBar.querySelector('.boss-track-player');
     trackButton.addEventListener('click', openOriginalTrack);
     gauge = root.querySelector('.combat-gauge');
-    number = gauge.querySelector('b');
+    number = gauge.querySelector('.combat-p-read b');
+    tracksEls = [...gauge.querySelectorAll('.combat-p-track span')];
     fill = [...gauge.querySelectorAll('.combat-p-track i')];
+    hpStars = [...gauge.querySelectorAll('.combat-hp-star')];
+    hpNum = gauge.querySelector('.combat-hp-num');
+    healBtn = gauge.querySelector('.combat-heal-btn');
+    healBtn.addEventListener('click', () => aimInput('heal'));
     banner = root.querySelector('.combat-declare');
     for (const [action, btn] of Object.entries(controls)) {
       btn.addEventListener('pointerdown', e => {

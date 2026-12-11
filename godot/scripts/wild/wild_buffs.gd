@@ -1,7 +1,7 @@
 extends RefCounted
 ## Short combat blessings from tonics and the shrine. Times are active game seconds.
 const REGEN_SECONDS := 30.0
-const REGEN_RATE := .10
+const REGEN_RATE := 5.0
 const SHIELD_SECONDS := 30.0
 const LUCK_SECONDS := 180.0
 const LUCK_GRAZE := 1.5
