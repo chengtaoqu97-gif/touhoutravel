@@ -1,0 +1,260 @@
+'use strict';
+const FlightPanel = (() => {
+ // Items 12-16 drop from wild yokai; 17-19 are tonics brewed from them. Craft ids 11 and 12
+ // are the boss-crystal spells, listed separately in `spells`.
+ const names=[
+  '米色普通蘑菇','红色帽蘑菇','蓝色帽蘑菇','彩虹色奇幻蘑菇','苹果','梨',
+  '蘑菇火锅','疾风药','浮空药','虹彩药','琪露诺的冰晶','宵暗结晶',
+  '自然灵露','亮晶晶的文钱','软绵魔力绒球','日向花蜜','冰冷灵质','星辉回灵药','疾风轻身药','日影护身药'
+ ];
+ const kinds=['食材','炼药材料','炼药材料','稀有炼药材料','果实','果实','料理','药剂','药剂','药剂','魔法材料','魔法材料',
+  '炼药材料','稀有珍品','炼药材料','食材 · 炼药材料','炼药材料','实用魔药','实用魔药','实用魔药'];
+ const tints=['#decba1','#ed8b70','#8fc7ec','#c4a6e5','#e99b88','#c3d17f','#ffbc74','#e98b74','#80c9df','#c5a9f1','#b7edff','#bd9ce4',
+  '#8fe3a8','#d9a36b','#f2e6d2','#f2b44b','#a8dcef','#9fc0ff','#9fe0c0','#f5c97a'];
+ const descriptions=[
+  '健康鲜美，适合炖火锅。','两朵可炼成一瓶疾风药。','两朵可炼成一瓶浮空药。',
+  '一朵可炼成一瓶虹彩药。','吃下后，短时间内升降更轻盈。','吃下后，短时间内升降更轻盈。',
+  '炖好后放进背包。享用后 70 秒内，扫帚升降提高 10%。',
+  '饮用后 45 秒内，水平飞行速度提高 25%。','饮用后 45 秒内，升降速度提高 45%。',
+  '饮用后 45 秒内，水平飞行速度提高 25%，升降提高 45%。','带到魔法森林的炼药台，可领悟冰锥攻击。','露米娅留下的结晶，可带到森林炼药台。',
+  '清早挂在妖精翅膀上的露水，凝着一点自然的灵气。配一朵蓝蘑菇就能熬成回灵药。别直接喝，上回我喝完打了一下午喷嚏。',
+  '妖精不知从哪儿捡来的古铜钱，方孔里还透着光。灵梦看见它眼睛会发亮，去神社摇摇铃，投进赛钱箱试试吧。',
+  '毛玉掉下来的一团绒毛，软乎乎的还带点静电。跟红蘑菇一起炼，扫帚快得像被风推着走。',
+  '向日葵妖精的花心里滴下来的蜜，琥珀色，甜得过头。淋在烤苹果或蘑菇汤旁边都行，飞行前喝一口超提神。也能直接享用。',
+  '幽灵蹭过的地方结出的冷雾晶，握久了手指发麻。跟日向花蜜一冷一热，正好拿来炼护身药。',
+  '自然灵露加蓝蘑菇。30 秒内每秒回复 0.10 P，喝起来像星星在舌头上蹦。',
+  '绒球加红蘑菇。45 秒内扫帚最高航速 +25%，转向也更灵敏。小心别一头撞上鸟居。',
+  '花蜜、灵质和彩虹蘑菇。立刻回复一半生命，30 秒内还能挡下一次被弹。这瓶我可舍不得随便喝。'
+ ];
+ const spells={
+  11:['冰锥攻击','从八卦炉扇射五枚冰锥。','#b7edff'],
+  12:['宵暗月光弹','从八卦炉发射追踪月光弹，冷却四秒。','#a98ae5']
+ };
+ const recipeList={
+  hotpot:[{item:6,parts:[[0,3]]}],
+  alchemy:[{item:7,parts:[[1,2]]},{item:8,parts:[[2,2]]},{item:9,parts:[[3,1]]},
+   {item:17,parts:[[12,1],[2,1]]},{item:18,parts:[[14,1],[1,1]]},{item:19,parts:[[15,1],[16,1],[3,1]]}],
+  spells:[{item:11,parts:[[10,1]]},{item:12,parts:[[11,1]]}]
+ };
+ const usable=i=>(i>=4&&i<10)||i===15||(i>=17&&i<=19);
+ const food=i=>(i>=4&&i<=6)||i===15;
+ const species=[['fairy','妖精'],['kedama','毛玉'],['sunflower','向日葵妖精'],['phantom','幽灵']];
+ const wildGlyphs={
+  drop:'<path d="M12 3c3.5 4.6 6 8 6 11a6 6 0 0 1-12 0c0-3 2.5-6.4 6-11Z"/><path d="M9.5 15.5a2.6 2.6 0 0 0 2.4 2.4"/>',
+  coin:'<circle cx="12" cy="12" r="8.5"/><path d="M10 10h4v4h-4z"/>',
+  fluff:'<path d="M7 9.5a3 3 0 0 1 4-3.4 3.2 3.2 0 0 1 5.6 1.5A3 3 0 0 1 18 13a3 3 0 0 1-2.6 4.4A3.2 3.2 0 0 1 10 18a3 3 0 0 1-4-3.5 3 3 0 0 1 1-5Z"/>',
+  gem:'<path d="m12 2.5 5 7-5 12-5-12Z"/><path d="M7 9.5h10"/>'
+ };
+ $('#symbols')?.insertAdjacentHTML('beforeend',Object.entries(wildGlyphs).map(([key,path])=>'<symbol id="i-'+key+'" viewBox="0 0 24 24">'+path+'</symbol>').join(''));
+ const goals=[
+  ['hotpot','炖一锅蘑菇','在魔法森林采集三朵米色蘑菇，到小屋西侧的松柴火锅制作。'],
+  ['alchemy','炼一瓶药','采集带颜色的蘑菇，到小屋东侧的炼药台配药。'],
+  ['ridge','飞越妖怪之山','飞向北部山脊，从南往北依次穿过三道金色航标。'],
+  ['visit','拜访灵梦','飞到博丽神社，到拜殿东侧的居所缘侧拜访灵梦。']
+ ];
+ const first=()=>({items:names.map((_,i)=>Math.max(0,Math.floor(Number(legacy?.[i])||0))),capacity:24,goals:{},destinations:{},ridge_leg:0});
+ const legacy=get('bag',[]);
+ let state=get('flight-save-v5',null)||first();
+ let firstPerson=get('camera-v5-first',false), tracked='hotpot', activeStation='', running=false;
+ let chaseDistance=Math.min(8,Math.max(1.85,Number(get('chase-distance-v6',4.35))||4.35));
+ const slotCount=()=>state.items.reduce((sum,n)=>sum+n,0);
+ const available=i=>state.items[i]||0;
+ const itemIcon=i=>icon(i<4?'mushroom':i<6?'apple':i===6?'pot':i===12||i===15?'drop':i===13?'coin':i===14?'fluff':i===16?'gem':'vial');
+ const menuButton=(label,action,i,disabled=false)=>'<button class="small-btn" data-'+action+'="'+i+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
+ function bindActions(selector,action,handler){
+  document.querySelectorAll(selector).forEach(el=>el.onclick=()=>handler(el.dataset[action]));
+ }
+ function backpack() {
+  const slots=slotCount(), cap=state.capacity;
+  const tally=state.wild||{};
+  const defeats=(tally.fairy||0)+(tally.kedama||0)+(tally.sunflower||0)+(tally.phantom||0);
+  const spellBadges=['八卦炉',state.ice_unlocked?'冰锥攻击':'',state.moon_unlocked?'宵暗月光弹':''].filter(Boolean)
+   .map(s=>'<span class="marisa-badge">'+s+'</span>').join('');
+  const hero='<div class="marisa-profile">'+
+   '<figure class="marisa-portrait"><img src="assets/portraits/marisa.jpg" alt="雾雨魔理沙立绘" loading="eager"></figure>'+
+   '<div class="marisa-stats"><div class="marisa-name"><b>雾雨魔理沙</b><small>普通的魔法使 · 魔法森林</small></div>'+
+   '<div class="marisa-badges">'+spellBadges+'</div>'+
+   '<div class="marisa-meta"><span>退治妖怪 <b>'+defeats+'</b></span><span>蓝[点] <b>'+(tally.points||0)+'</b></span><span>赛钱 <b>'+(tally.offerings||0)+'</b></span></div>'+
+   '<div class="capacity"><div><strong>'+slots+'</strong><span> / '+cap+' 件</span></div>'+
+   '<progress value="'+Math.min(slots,cap)+'" max="'+cap+'" aria-label="背包容量"></progress></div></div></div>';
+  const cards=names.map((name,i)=>[name,i]).filter(([,i])=>available(i)>0);
+  const contents=cards.length ? '<div class="book-grid flight-items">'+cards.map(([name,i])=>
+   '<article class="book-card"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+'</span>'+
+   '<div><b>'+name+'</b><small>'+kinds[i]+' · ×'+available(i)+'</small><p>'+descriptions[i]+'</p>'+
+   (inGame&&(i<10||i>11||(i===10?state.ice_unlocked:state.moon_unlocked)||available(i)>1)?'<div class="item-actions">'+(usable(i)?menuButton(food(i)?'享用':'饮用','use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
+   '</div></article>').join('')+'</div>' : '<p class="flight-empty">背包是空的。低空飞进魔法森林，靠近蘑菇后采集。</p>';
+  modal('backpack','BACKPACK','魔理莎的背包',hero+contents);
+  bindActions('[data-use]','use',i=>gameBound?.('use',Number(i)));
+  bindActions('[data-discard]','discard',i=>gameBound?.('discard',Number(i)));
+ }
+ function recipeCard({item,parts},verb,spell){
+  const enough=parts.every(([id,count])=>available(id)>=count);
+  const [label,text,tint]=spell?spells[item]:[names[item],descriptions[item],tints[item]];
+  return '<article class="book-card"><span class="book-icon" style="--tint:'+tint+'">'+(spell?icon('vial'):itemIcon(item))+'</span>'+
+   '<div><b>'+label+'</b><p>'+text+'</p>'+parts.map(([id,count])=>
+    '<small class="'+(available(id)>=count?'':'shortage')+'">'+names[id]+' · 已有 '+available(id)+' / 需要 '+count+'</small>').join('')+'</div>'+
+   menuButton(verb,'craft',item,!enough)+'</article>';
+ }
+ function station(which) {
+  if(!recipeList[which])return;
+  activeStation=which;
+  const hotpot=which==='hotpot';
+  const verb=hotpot?'炖制':'炼制';
+  const learnable=hotpot?[]:recipeList.spells.filter(r=>!(r.item===11?state.ice_unlocked:state.moon_unlocked)&&available(r.parts[0][0])>0);
+  modal('flightcraft',hotpot?'CAMP COOKING':'ALCHEMY',hotpot?'松柴火锅':'森林炼药台',
+   '<p>'+ (hotpot?'米色蘑菇可以炖成一份火锅，装进背包带走。':'蘑菇和野外妖怪的掉落物可炼成实用魔药；首领结晶用于永久领悟魔法。') +'</p>'+
+   (hotpot?'':'<h3>实用魔药</h3>')+
+   '<div class="flight-recipes">'+recipeList[which].map(r=>recipeCard(r,verb,false)).join('')+'</div>'+
+   (learnable.length?'<h3>永久魔法 · 首领结晶</h3><div class="flight-recipes">'+learnable.map(r=>recipeCard(r,'领悟',true)).join('')+'</div>':''));
+  bindActions('[data-craft]','craft',i=>gameBound?.('craft',Number(i)));
+ }
+ function fieldNotes(){
+  const tally=state.wild||{};
+  const seen=new Set(state.seen||[]);
+  const notes=[12,13,14,15,16,17,18,19].filter(i=>seen.has(i)||available(i)>0);
+  return '<h3>野外见闻</h3><p>蓝色[点] '+(tally.points||0)+' 枚 · '+species.map(([key,label])=>label+' '+(tally[key]||0)).join(' · ')+
+   ' · 赛钱 '+(tally.offerings||0)+' 次</p>'+
+   (notes.length?'<div class="book-grid flight-items">'+notes.map(i=>'<article class="book-card"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+
+    '</span><div><b>'+names[i]+'</b><small>'+kinds[i]+'</small><p>'+descriptions[i]+'</p></div></article>').join('')+'</div>':
+    '<p class="flight-empty">妖精、毛玉、向日葵妖精和幽灵偶尔会在森林、湖边和神社外围出没。击退它们，记下掉落的东西。</p>');
+ }
+ function journal(){
+  const done=goals.filter(([key])=>state.goals[key]).length;
+  modal('flightjournal','FLIGHT JOURNAL','飞行手记','<p>已完成 '+done+' / 4。你可以按任意顺序游览。</p>'+
+   '<div class="flight-goals">'+goals.map(([key,label,text])=>
+    '<article class="book-card"><span class="book-icon">'+icon(state.goals[key]?'check':'compass')+'</span>'+
+    '<div><b>'+label+'</b><p>'+text+'</p>'+
+    (key==='ridge'?'<small>航标 '+(state.ridge_leg||0)+' / 3</small>':'')+'</div>'+
+    (inGame&&!state.goals[key]?menuButton(tracked===key?'停止追踪':'追踪','track',key):'')+'</article>').join('')+'</div>'+fieldNotes());
+  bindActions('[data-track]','track',key=>{tracked=tracked===key?'':key;updateHud();close()});
+ }
+ function visit(cooked, brewed) {
+  const response=cooked&&brewed?'你从森林带来了火锅和新配的药。放在缘侧吧，等茶泡好我们慢慢聊。':
+   cooked?'路上还带了蘑菇火锅？把它放在缘侧桌上吧，我去拿茶。':
+   brewed?'药先搁在靠门那张桌上。飞了一路，坐下把茶喝了再走。':'飞累了就坐会儿。茶在缘侧，天色还早呢。';
+  modal('flightvisit','HAKUREI SHRINE','在缘侧拜访灵梦',
+   '<div class="visit-lines"><p><b>魔理莎</b>灵梦，我来找你喝茶了。</p><p><b>灵梦</b>'+response+
+   '</p></div><div class="modal-actions"><button class="primary" id="endVisit">告辞，再去飞一圈</button></div>');
+  $('#endVisit').onclick=close;
+ }
+ function refreshBossSetting(){
+  for (const [id,cap,name,region] of [['cirno','Cirno','琪露诺','雾之湖'],['rumia','Rumia','露米娅','魔法森林']]){
+   const button=$('#revive'+cap), status=$('#'+id+'Rest');
+   if(!button||!status)continue;
+   const seconds=Math.ceil(state.rest_seconds?.[id]||0);
+   button.disabled=seconds<=0;
+   status.textContent=seconds?'恢复元气中 · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):(id==='rumia'?'白天在雾之湖南岸，夜里在森林入口前方上空':'已在'+region);
+   button.onclick=()=>{
+    if(gameBound)gameBound('revive',id);
+    else if(seconds){delete state.rest_seconds[id];progress(JSON.stringify(state));toast(name+(id==='rumia'?'白天在雾之湖南岸，夜里在森林入口前方上空':'已在'+region)+'恢复元气')}
+   };
+  }
+ }
+ function progress(json){
+  try { state=JSON.parse(json); save('flight-save-v5',state) } catch { return }
+  updateHud();
+  if(opened==='settings') refreshBossSetting();
+  else if(opened==='backpack') backpack();
+  else if(opened==='flightcraft') station(activeStation);
+  else if(opened==='flightjournal') journal();
+ }
+ function camera(isFirst){
+  firstPerson=isFirst;
+  save('camera-v5-first',isFirst);
+  const button=$('#cameraControl');
+  button.querySelector('span').textContent=isFirst?'第一人称':'第三人称';
+  button.setAttribute('aria-pressed',String(!isFirst));
+  button.setAttribute('aria-label',(isFirst?'第一人称':'第三人称')+'，点击切换');
+  $('#distanceControl').hidden=isFirst;
+  if(isFirst)showDistance(false);
+ }
+ function showDistance(open){
+  $('#distancePanel').hidden=!open;
+  $('#distanceControl').setAttribute('aria-expanded',String(open));
+ }
+ function flightMode(mounted){
+  const button=$('#mountControl');
+  const text=mounted?'收起扫帚':'骑上扫帚';
+  button.querySelector('span').textContent=text;
+  button.setAttribute('aria-label',text+'，快捷键 R');
+  button.setAttribute('aria-pressed',String(mounted));
+  $('#flyTouch').hidden=!mounted;
+  $('#walkTouch').hidden=mounted;
+  $('#flightSpeed').hidden=!mounted;
+  $('#game').classList.toggle('is-mounted',mounted);
+  running=false;
+  for(const control of ['#runTouch','#boostTouch'])$(control).setAttribute('aria-pressed','false');
+ }
+ function target(){
+  if(!tracked||state.goals[tracked])return null;
+  const key=tracked;
+  const coordinates=key==='ridge'?state.ridge_target:state.destinations[key];
+  if(!Array.isArray(coordinates))return null;
+  return {key, label:goals.find(([id])=>id===key)[1], x:coordinates[0], y:coordinates[1], z:coordinates[2]};
+ }
+ function updateHud(x,z,yaw){
+  const destination=target();
+  const tracker=$('#flightTracker');
+  $('#packCount').textContent=slotCount()+'/'+state.capacity;
+  if(typeof x==='number')observer={x,z,yaw};
+  tracker.hidden=!destination||!observer;
+  if(tracker.hidden)return;
+  const dx=destination.x-observer.x, dz=destination.z-observer.z;
+  const range=Math.hypot(dx,dz);
+  const bearing=Math.atan2(dx,-dz)+observer.yaw;
+  tracker.querySelector('svg').style.transform='rotate('+bearing+'rad)';
+  const distance=range>1000?(range/1000).toFixed(1)+' km':Math.round(range)+' m';
+  tracker.querySelector('span').textContent=destination.label+' · '+distance+(destination.key==='ridge'?' · '+Math.round(destination.y)+' m 高':'');
+ }
+ function telemetry(y,mps,remaining,effect,extra=''){
+  $('#flightHeight').textContent=Math.round(y)+' m';
+  $('#flightSpeedValue').textContent=Math.round(mps*3.6)+' km/h';
+  const chip=$('#flightEffect');
+  const parts=[];
+  if(remaining>0&&names[effect])parts.push(names[effect]+' · '+Math.ceil(remaining)+' 秒');
+  if(extra)parts.push(extra);
+  chip.hidden=!parts.length;
+  if(!chip.hidden)chip.textContent=parts.join(' · ');
+ }
+ function options(){
+  return {flight_save:state,legacy_bag:legacy,first_person:firstPerson,chase_distance:chaseDistance};
+ }
+ function attach(){
+  $('#cameraControl').onclick=()=>gameBound?.('camera',!firstPerson);
+  $('#mountControl').onclick=()=>gameBound?.('mount',0);
+  $('#jumpTouch').onpointerdown=e=>{e.preventDefault();gameBound?.('jump',0)};
+  $('#jumpTouch').onclick=e=>{if(e.detail===0)gameBound?.('jump',0)};
+  for(const control of ['#runTouch','#boostTouch']){
+   const button=$(control);
+   button.onclick=()=>{
+    running=!running;
+    button.setAttribute('aria-pressed',String(running));
+    gameBound?.('run',running);
+   };
+  }
+  const slider=$('#chaseDistance');
+  slider.value=chaseDistance;
+  const showValue=()=>{$('#chaseReadout').textContent=chaseDistance.toFixed(2)+' m'};
+  showValue();
+  slider.oninput=()=>{
+   chaseDistance=Number(slider.value);
+   save('chase-distance-v6',chaseDistance);
+   showValue();
+   gameBound?.('camera_distance',chaseDistance);
+  };
+  $('#distanceControl').onclick=()=>showDistance($('#distancePanel').hidden);
+  document.addEventListener('pointerdown',e=>{
+   if(!e.target.closest('#distanceControl,#distancePanel'))showDistance(false);
+  });
+  $('#questPanel').onclick=$('#flightTracker').onclick=journal;
+  document.addEventListener('keydown',e=>{
+   if(!inGame||!gameBound||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
+   if(e.code==='Escape'&&!$('#distancePanel').hidden)showDistance(false);
+   if(e.code==='KeyB'&&(!dlg.open||opened==='backpack')){e.preventDefault();dlg.open?close():backpack()}
+   if(e.code==='KeyJ'&&(!dlg.open||opened==='flightjournal')){e.preventDefault();dlg.open?close():journal()}
+  });
+  updateHud();
+ }
+ return {attach,options,refreshBossSetting,progress,station,visit,camera,flightMode,telemetry,target,updateHud,backpack,state:()=>state};
+})();
+FlightPanel.attach();

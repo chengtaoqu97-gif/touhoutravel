@@ -84,3 +84,15 @@ dialog{color:#edf0e5;background:#172a26;border:1px solid #a6b5a54d;border-radius
   .touch-mode.is-mounted .flight-tracker{top:max(181px,calc(env(safe-area-inset-top) + 168px))}
 }
 @media(max-width:440px){#cameraControl span{display:none}#distanceControl{min-width:30px}}
+.marisa-profile{display:grid;grid-template-columns:138px minmax(0,1fr);gap:16px;align-items:center;margin:6px 0 18px;padding:12px;border-radius:11px;background:linear-gradient(135deg,#192338d9,#1a2f29cc);border:1px solid #e6c68166;box-shadow:0 8px 24px #060f1466}
+.marisa-portrait{margin:0;border-radius:8px;overflow:hidden;border:1.5px solid #e7c882aa;box-shadow:0 4px 16px #060b1688;aspect-ratio:3/4;background:#111728}
+.marisa-portrait img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
+.marisa-stats{display:grid;gap:9px;min-width:0}
+.marisa-name b{display:block;font:700 1.18rem/1.3 var(--serif);color:#fff2cc;letter-spacing:.08em}
+.marisa-name small{display:block;font-size:.76rem;color:#c7d0c4;margin-top:2px}
+.marisa-badges{display:flex;flex-wrap:wrap;gap:6px}
+.marisa-badge{padding:2px 8px;border-radius:999px;font-size:.73rem;color:#ffeab5;background:#2f3a54cc;border:1px solid #e2c17966}
+.marisa-meta{display:flex;flex-wrap:wrap;gap:10px 14px;font-size:.78rem;color:#c5d2c7}
+.marisa-meta b{color:#ffdf95;font-variant-numeric:tabular-nums}
+.marisa-stats .capacity{margin:2px 0 0}
+@media(max-width:520px){.marisa-profile{grid-template-columns:104px minmax(0,1fr);gap:12px;padding:10px}.marisa-name b{font-size:1.02rem}}
