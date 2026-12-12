@@ -283,6 +283,8 @@ func command(action: String) -> void:
 				pulse=1.
 				presence=1.
 				_sound("ice")
+				if stage.api:
+					stage.api.spellCutin("marisa", "月符「宵暗月光」")
 				encounter.publish()
 		"ice":
 			if stage.pack.ice_unlocked and stage.pack.is_skill_equipped("ice") and encounter.ice_cd <= EPS and mode=="idle":
@@ -293,6 +295,8 @@ func command(action: String) -> void:
 				pulse = 1.
 				presence = 1.
 				_sound("ice")
+				if stage.api:
+					stage.api.spellCutin("marisa", "冰符「冰瀑连射」")
 				encounter.publish()
 		"press":
 			if not held:
@@ -314,6 +318,8 @@ func command(action: String) -> void:
 				power = maxf(0.0, power - SPELL_COST)
 				spark_cd = 4.0
 				_start("charge")
+				if stage.api:
+					stage.api.spellCutin("marisa", "恋符「极限火花」")
 		"autofire":
 			auto_fire = not auto_fire
 			if stage.api:

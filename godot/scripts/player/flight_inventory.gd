@@ -41,6 +41,8 @@ var dusk_drops := 0
 var dusk_pos := Vector3.ZERO
 var moon_unlocked := false
 var ice_unlocked := false
+## Rumia night-battle prerequisite: must talk to Rumia by Misty Lake during daytime first.
+var rumia_met_day := false
 ## Activated teleport magic circles and last teleported/activated respawn shrine.
 var activated_circles: Dictionary = {}
 var last_circle := ""
@@ -69,6 +71,7 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 			if source[i] is float or source[i] is int:
 				amounts[i] = clampi(int(source[i]), 0, 10000)
 	moon_unlocked = data.get("moon_unlocked",false)==true
+	rumia_met_day = data.get("rumia_met_day",false)==true
 	dusk_drops=maxi(0,int(data.get("dusk_drops",0)))
 	var dp: Variant=data.get("dusk_pos",[])
 	if dp is Array and dp.size()==3:dusk_pos=Vector3(float(dp[0]),float(dp[1]),float(dp[2]))
@@ -186,4 +189,4 @@ func take_one(item: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate()}
+	return {"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate()}

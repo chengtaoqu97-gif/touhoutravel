@@ -39,6 +39,8 @@ var mobile := false
 var sensitivity := 1.0
 var suspended := false
 var paused := false
+var dialogue_active := false
+var _dialogue_id := ""
 var cam := Camera3D.new()
 var lighting := Lighting.new()
 var geo := Geography.new()
@@ -198,6 +200,8 @@ func _command(args: Array) -> void:
 		if api:api.message("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中")
 		return
 	match str(args[0]):
+		"dialogue_done":
+			_finish_dialogue(str(args[1]) if args.size() > 1 else _dialogue_id)
 		"circle_rest":
 			var healed := combat.heal_player(combat.MAX_HP)
 			combat.pool.burst(pilot.rider_visual.waist_position(), false, true)
@@ -1040,8 +1044,34 @@ func _interaction_score(point:Vector3,reach:float)->float:
 	var view:=offset.dot(-pilot.aiming.z)/maxf(distance,.001)
 	return distance*.24+(1.-view)*2.8 if view>=-.2 else INF
 
+func start_dialogue(id: String, lines: Array) -> void:
+	if dialogue_active: return
+	dialogue_active = true
+	_dialogue_id = id
+	touch_move = Vector2.ZERO
+	touch_rise = 0
+	drag = false
+	touch_turn = Vector2.ZERO
+	_reset_motion_input()
+	_set_tour(false)
+	combat.set_enabled(false)
+	if api:
+		api.dialogue(JSON.stringify({"id": id, "lines": lines}))
+	else:
+		_finish_dialogue(id)
+
+func _finish_dialogue(id: String) -> void:
+	dialogue_active = false
+	_dialogue_id = ""
+	if not paused and not suspended and not overview and cinematic <= 0.0:
+		combat.set_enabled(true)
+	if id == "cirno_intro":
+		combat.encounter.begin()
+	elif id == "rumia_intro":
+		combat.rumia.begin_battle()
+
 func _interact() -> void:
-	if paused or suspended or cinematic>0 or overview:return
+	if paused or suspended or dialogue_active or cinematic>0 or overview:return
 	_nearby()
 	if selected.is_empty():return
 	match selected.action:
@@ -1098,7 +1128,7 @@ func _interact() -> void:
 	_nearby()
 
 func _input(e:InputEvent) -> void:
-	if paused or suspended:return
+	if paused or suspended or dialogue_active:return
 	if combat.is_frozen():
 		if (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed):
 			combat.struggle_freeze()
@@ -1143,7 +1173,7 @@ func _lighting(dt:float=0.0) -> void:
 		api.clockPhase(stage)
 
 func _process(dt:float) -> void:
-	if paused or suspended:return
+	if paused or suspended or dialogue_active:return
 	combat.set_enabled(not overview and cinematic <= 0.0 and not pilot.is_summoning())
 	combat.prepare_pose()
 	world_time=fposmod(world_time+dt,Lighting.Clock.SECONDS)
@@ -1316,7 +1346,7 @@ func _reset_motion_input() -> void:
 	jump_requested=false
 
 func _toggle_mount() -> void:
-	if paused or suspended or overview or cinematic>0:
+	if paused or suspended or dialogue_active or overview or cinematic>0:
 		return
 	_set_tour(false)
 	var floor_y:=_camera_floor(pilot.position)

@@ -5,6 +5,7 @@ extends CanvasLayer
 const Inventory = preload("res://scripts/player/flight_inventory.gd")
 const Meter = preload("res://scripts/boss/health_meter.gd")
 const PrologueManga = preload("res://scripts/mobile/prologue_manga.gd")
+const GalgameDialogue = preload("res://scripts/mobile/galgame_dialogue.gd")
 const SAVE_PATH := "user://flight-progress.json"
 const UI_PATH := "user://ui.cfg"
 const REGIONS := {"forest":"魔法森林","lake":"雾之湖","shrine":"博丽神社","ridge":"妖怪之山"}
@@ -259,6 +260,7 @@ var mounted_now := false
 var first_person := false
 var last_boss: Array = []
 var stick_home := Vector2.ZERO
+var galgame: CanvasLayer
 
 func _ready() -> void:
 	layer = 10
@@ -285,6 +287,9 @@ func _ready() -> void:
 	prologue = PrologueManga.new()
 	prologue.finished.connect(func(): if world: world._command(["pause", false]))
 	add_child(prologue)
+	galgame = GalgameDialogue.new()
+	galgame.dialogue_finished.connect(func(id: String): if world: world._command(["dialogue_done", id]))
+	add_child(galgame)
 	root.hide()
 
 # ------------------------------------------------------------------ theme helpers
@@ -1027,6 +1032,12 @@ func message(value: String) -> void:
 	toast.text = value
 	_animate_show(toast_box)
 	toast_timer.start(2.9)
+func dialogue(payload_json: String) -> void:
+	if is_instance_valid(galgame):
+		galgame.open_dialogue(payload_json)
+func spellCutin(char_id: String, spell_name: String) -> void:
+	if is_instance_valid(galgame):
+		galgame.show_cutin(char_id, spell_name)
 func station(id: String) -> void:
 	if id.begins_with("circle:"):
 		_show_circle(id.trim_prefix("circle:"))

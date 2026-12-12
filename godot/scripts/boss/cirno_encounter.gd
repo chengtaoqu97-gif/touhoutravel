@@ -7,6 +7,15 @@ const Inventory = preload("res://scripts/player/flight_inventory.gd")
 const MAX_HP := 1320
 const SEGMENT := 220
 const SPELLS := ["","","雪符「暴风雪」","","冻符「完美冻结」","","雹符「雪暴」"]
+const INTRO_LINES := [
+	{"side": "right", "char": "cirno", "name": "琪露诺", "expr": "angry", "text": "喂！不许无视我！"},
+	{"side": "left", "char": "marisa", "name": "雾雨魔理莎", "expr": "normal", "text": "琪露诺啊，你要是再从寺子屋跑出来不学习的话，脑子会越来越笨的哦？"},
+	{"side": "right", "char": "cirno", "name": "琪露诺", "expr": "blush", "text": "今天放假啦……我没逃课……不对不许说我是笨蛋！！！"},
+	{"side": "left", "char": "marisa", "name": "雾雨魔理莎", "expr": "smile", "text": "你还是这么有活力呀。"},
+]
+const OUTRO_LINES := [
+	{"side": "left", "char": "marisa", "name": "雾雨魔理莎", "expr": "smile", "text": "我还不至于制服不了你哦，还是回去对青蛙恶作剧吧。"},
+]
 var stage: Node
 var combat: Node
 var actor := Pose.new()
@@ -173,11 +182,14 @@ func damage(amount: int) -> void:
 		reward.show()
 		stage._sync_journal()
 		announce("冰晶落在湖面上 · 琪露诺将在一个昼夜后恢复元气")
+		stage.start_dialogue("cirno_outro", OUTRO_LINES)
 	else:
 		phase += 1
 		flight_time = 0.
 		notice = 2.3
 		prep = .5 if phase%2==0 else .25
+		if phase % 2 == 0 and stage.api:
+			stage.api.spellCutin("cirno", SPELLS[phase])
 	publish()
 
 func strike() -> void:
@@ -232,7 +244,9 @@ func step(dt: float) -> void:
 	if active or barrier.level>0.:barrier.advance(dt,active)
 	if actor.visible and (active or player.distance_squared_to(actor.position)<220.*220.):
 		clock += dt
-		if not active and not combat.rumia.active and player.distance_squared_to(actor.position)<=35.*35.:begin()
+		if not active and not combat.rumia.active and not stage.dialogue_active and player.distance_squared_to(actor.position)<=35.*35.:
+			stage.start_dialogue("cirno_intro", INTRO_LINES)
+			return
 		var prior := velocity
 		var goal := home+Vector3(sin(clock*.72)*2.7,sin(clock*1.43)*.47,sin(clock*1.44)*.85)
 		if active:

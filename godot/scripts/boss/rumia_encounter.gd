@@ -11,6 +11,14 @@ const MAX_HP := 1380
 const SEGMENT := 230
 const SURVIVAL_DURATION := 30.0
 const SPELLS := ["","","月符「Moonlight Ray（月光）」","","夜符「Night Bird（夜雀）」","","暗符「Demarcation（边界线）」"]
+const INTRO_LINES := [
+	{"side": "right", "char": "rumia", "name": "露米娅", "expr": "smile", "text": "魔理莎！又见面了，嘿嘿"},
+	{"side": "left", "char": "marisa", "name": "雾雨魔理莎", "expr": "speechless", "text": "你在周围我都有点看不清路了……我可不是食物哦。"},
+	{"side": "right", "char": "rumia", "name": "露米娅", "expr": "smile", "text": "我只是想和魔理莎玩而已♪"},
+]
+const OUTRO_LINES := [
+	{"side": "left", "char": "marisa", "name": "雾雨魔理莎", "expr": "sad", "text": "妖怪也变得躁动了呢……不管是露米娅还是附近小妖都是。"},
+]
 var actor := Pose.new()
 var field := preload("res://scripts/boss/ice_field.gd").new()
 var patterns := Patterns.new()
@@ -184,6 +192,8 @@ func clock_time() -> float:
 	return fposmod(world.world_time,Routine.Clock.SECONDS) if world.lighting_preview<0 else Routine.Clock.PREVIEW_TIMES[world.lighting_preview]
 
 func whereabouts() -> String:
+	if world != null and not world.pack.rumia_met_day:
+		return "白天在雾之湖南岸看湖（先与她对话，夜晚才会现身）"
 	if routine.progress<=.0001: return "在雾之湖南岸看湖"
 	if routine.progress>=.9999: return "在魔法森林入口上空"
 	return "正在森林与湖岸之间飞行"
@@ -194,7 +204,21 @@ func can_talk() -> bool:
 func talk() -> void:
 	if not can_talk() or talk_wait>0.:return
 	talk_wait=.8
-	message(routine.dialogue())
+	var first_meet: bool = not world.pack.rumia_met_day
+	world.pack.rumia_met_day = true
+	world._sync_journal()
+	if first_meet:
+		message(routine.dialogue() + "（已结识露米娅 · 夜晚将现身魔法森林入口）")
+	else:
+		message(routine.dialogue())
+
+func begin_battle() -> void:
+	if active: return
+	active = true
+	notice = 2.
+	previous = combat.encounter.core()
+	world._set_tour(false)
+	combat.encounter.publish()
 
 func message(text: String) -> void:
 	if world.api:world.api.message(text)
@@ -231,6 +255,8 @@ func damage(amount: int) -> void:
 		phase+=1
 		prep=.5 if phase%2==0 else .25
 		notice=2.6
+		if phase % 2 == 0 and world.api:
+			world.api.spellCutin("rumia", SPELLS[phase])
 		if phase==6:
 			survival_left=SURVIVAL_DURATION
 			actor.hide()
@@ -257,10 +283,19 @@ func _finish_victory() -> void:
 	world._sync_journal()
 	combat.encounter.publish()
 	message("熬过了 30 秒绝对黑暗！宵暗结界消散 · 露米娅留下了宵暗结晶")
+	world.start_dialogue("rumia_outro", OUTRO_LINES)
 
 func step(dt: float) -> void:
 	var time := clock_time()
 	var is_night := Routine.night(time)
+	var resting: bool = world.pack.rest_seconds.has("rumia")
+	var met_day: bool = world.pack.rumia_met_day
+	# Daytime Misty Lake prerequisite: Rumia does NOT appear at night unless Marisa talked to her by the lake during the day.
+	if is_night and not met_day:
+		actor.visible = false
+		callout.visible = false
+	elif not resting and not (active and phase == 6):
+		actor.visible = true
 	routine.travel(dt,time)
 	if active and not is_night:
 		# At dawn both hit detection and the ward end before combat updates.
@@ -296,11 +331,9 @@ func step(dt: float) -> void:
 		var orbit_pos:=routine.orbit()
 		velocity=((orbit_pos-actor.position)/maxf(dt,.0001)).limit_length(18.)
 		actor.position=orbit_pos
-	if is_night and routine.progress>=.9999 and actor.visible and not active and not combat.encounter.active and not world.overview and world.cinematic<=0. and player.distance_to(home)<=Routine.APPROACH_RADIUS:
-		active=true
-		notice=2.
-		previous=player
-		world._set_tour(false)
+	if is_night and met_day and routine.progress>=.9999 and actor.visible and not active and not combat.encounter.active and not world.dialogue_active and not world.overview and world.cinematic<=0. and player.distance_to(home)<=Routine.APPROACH_RADIUS:
+		world.start_dialogue("rumia_intro", INTRO_LINES)
+		return
 	level=move_toward(level,1. if active else 0.,dt*1.8)
 	if active or dome.visible:
 		dome.visible=level>.001
