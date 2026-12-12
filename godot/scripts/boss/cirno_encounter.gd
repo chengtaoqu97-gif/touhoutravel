@@ -179,7 +179,9 @@ func damage(amount: int) -> void:
 			reward.position = Vector3(actor.position.x,1.65,actor.position.z)
 			stage.pack.crystal_pos = reward.position
 		stage.pack.pending_crystals += 1
+		stage.pack.mark_quest_flag("cirno_defeated")
 		reward.show()
+		stage.quests.on_flag_changed("cirno_defeated")
 		stage._sync_journal()
 		announce("冰晶落在湖面上 · 琪露诺将在一个昼夜后恢复元气")
 		stage.start_dialogue("cirno_outro", OUTRO_LINES)

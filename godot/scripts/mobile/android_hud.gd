@@ -9,7 +9,6 @@ const GalgameDialogue = preload("res://scripts/mobile/galgame_dialogue.gd")
 const SAVE_PATH := "user://flight-progress.json"
 const UI_PATH := "user://ui.cfg"
 const REGIONS := {"forest":"魔法森林","lake":"雾之湖","shrine":"博丽神社","ridge":"妖怪之山"}
-const GOAL_LABELS := {"hotpot":"做蘑菇火锅","alchemy":"炼制药剂","ridge":"飞越妖怪之山","visit":"拜访灵梦"}
 const THEMES := ["stg","note","wa","classic"]
 const THEME_NAMES := {"stg":"原作","note":"手账","wa":"和风","classic":"经典"}
 const BODY_FONT := preload("res://scripts/mobile/NativeHud.otf")
@@ -148,7 +147,19 @@ class MiniMap extends Control:
 				rel = rel.normalized() * max_d
 			var pos := c + rel
 			var kind := int(e[2])
-			if kind == 3 or kind == 4:
+			if kind == 5:
+				# Tracked quest golden star beacon
+				var qr := 6.8 + pulse * 1.6
+				draw_circle(pos, qr + 3.0, Color(1.0, 0.85, 0.25, 0.34 + 0.24 * pulse))
+				var star := PackedVector2Array([
+					pos + Vector2(0, -qr), pos + Vector2(qr * 0.42, -qr * 0.42),
+					pos + Vector2(qr, 0), pos + Vector2(qr * 0.42, qr * 0.42),
+					pos + Vector2(0, qr), pos + Vector2(-qr * 0.42, qr * 0.42),
+					pos + Vector2(-qr, 0), pos + Vector2(-qr * 0.42, -qr * 0.42),
+				])
+				draw_colored_polygon(star, Color("#ffdf59"))
+				draw_polyline(star + PackedVector2Array([star[0]]), Color("#3a2204"), 1.3, true)
+			elif kind == 3 or kind == 4:
 				var cr := 6.0 if kind == 4 else 4.8
 				var col := Color("#ffd966") if kind == 4 else Color("#5ad6ff")
 				draw_circle(pos, cr + 2.2, Color(col.r, col.g, col.b, 0.25 + 0.18 * pulse))
@@ -196,6 +207,12 @@ var minimap: MiniMap
 var minimap_toggle: Button
 var minimap_coord: Label
 var minimap_collapsed := false
+var quest_box: PanelContainer
+var quest_title_label: Label
+var quest_guide_label: Label
+var quest_filter := "all"
+var quest_selected := ""
+var player_yaw_now := 0.0
 var current_hp := 3
 var current_max_hp := 3
 var player_xz := Vector2.ZERO
@@ -238,7 +255,12 @@ var boss_meter: Meter
 var down_button: Button
 var jump_button: Button
 var bag: PanelContainer
+var bag_scroll: ScrollContainer
 var bag_rows: VBoxContainer
+var bag_drag_finger := -1
+var bag_drag_start := Vector2.ZERO
+var bag_drag_last_y := 0.0
+var bag_dragging := false
 var menu_panel: PanelContainer
 var prologue: PrologueManga
 var toast_timer: Timer
@@ -403,13 +425,35 @@ func _build() -> void:
 	minimap_toggle = _button(map_head, "展开" if minimap_collapsed else "收起", _toggle_minimap, false)
 	minimap_toggle.custom_minimum_size = Vector2(54, 28)
 	minimap = MiniMap.new()
-	minimap.custom_minimum_size = Vector2(168, 146)
+	minimap.custom_minimum_size = Vector2(168, 122)
 	minimap.visible = not minimap_collapsed
 	map_col.add_child(minimap)
 	minimap_coord = Label.new()
 	_style_label(minimap_coord, 13)
 	minimap_coord.visible = not minimap_collapsed
 	map_col.add_child(minimap_coord)
+
+	# Below minimap: live Quest Tracker Card (tappable to open full quest details)
+	quest_box = PanelContainer.new()
+	quest_box.add_theme_stylebox_override("panel", _panel_style("panel" if ui_theme == "note" else "hud"))
+	tl_stack.add_child(quest_box)
+	var qcol := VBoxContainer.new()
+	qcol.add_theme_constant_override("separation", 2)
+	quest_box.add_child(qcol)
+	var qhead := HBoxContainer.new()
+	qhead.add_theme_constant_override("separation", 6)
+	qcol.add_child(qhead)
+	quest_title_label = Label.new()
+	_style_label(quest_title_label, 15, true, Color("#ffe082") if ui_theme != "note" else Color("#7a3e12"))
+	quest_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	qhead.add_child(quest_title_label)
+	var qbtn := _button(qhead, "任务", func(): _show_quests("all", ""), false)
+	qbtn.custom_minimum_size = Vector2(52, 24)
+	quest_guide_label = Label.new()
+	_style_label(quest_guide_label, 13)
+	quest_guide_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quest_guide_label.custom_minimum_size = Vector2(215, 0)
+	qcol.add_child(quest_guide_label)
 
 	var info := PanelContainer.new()
 	info.add_theme_stylebox_override("panel", _panel_style())
@@ -510,7 +554,7 @@ func _build() -> void:
 	var corner := HBoxContainer.new()
 	corner.add_theme_constant_override("separation", 6)
 	_pin(corner, Vector2(1,0), Vector2(-14-3*64-12,8))
-	_icon_button(corner,"手记","journal",_journal,Vector2(64,64))
+	_icon_button(corner,"任务","journal",func(): _show_quests("all", ""),Vector2(64,64))
 	var bag_button := _icon_button(corner,"背包","bag",_toggle_bag,Vector2(64,64))
 	bag_count = Label.new()
 	_style_label(bag_count, 14, false, Color.WHITE if ui_theme != "stg" else Color("#ffe28a"))
@@ -656,14 +700,28 @@ func _build() -> void:
 	root.add_child(flash)
 	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# Panels: bag/settings in the centre, menu as a right-hand drawer.
+	# Panels: scrollable bag/settings/circle/quest panel clamped safely to landscape height.
 	bag = PanelContainer.new()
 	bag.add_theme_stylebox_override("panel", _panel_style("panel"))
-	_pin(bag,Vector2(0.5,0.08),Vector2(-250,0))
+	root.add_child(bag)
+	bag.set_anchor(SIDE_LEFT, 0.5)
+	bag.set_anchor(SIDE_RIGHT, 0.5)
+	bag.set_anchor(SIDE_TOP, 0.04)
+	bag.set_anchor(SIDE_BOTTOM, 0.96)
+	bag.offset_left = -280
+	bag.offset_right = 280
+	bag.offset_top = 0
+	bag.offset_bottom = 0
+	bag_scroll = ScrollContainer.new()
+	bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bag_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	bag_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bag_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bag.add_child(bag_scroll)
 	bag_rows = VBoxContainer.new()
+	bag_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag_rows.add_theme_constant_override("separation", 8)
-	bag.add_child(bag_rows)
-	bag.custom_minimum_size.x = 500
+	bag_scroll.add_child(bag_rows)
 	bag.hide()
 	menu_panel = PanelContainer.new()
 	menu_panel.add_theme_stylebox_override("panel", _panel_style("panel"))
@@ -914,21 +972,61 @@ func _overlay_active() -> bool:
 
 func _input(event: InputEvent) -> void:
 	if _overlay_active(): return
-	if not is_instance_valid(root) or not root.visible or not event is InputEventScreenTouch: return
+	if not is_instance_valid(root) or not root.visible: return
+	# Handle finger drag-scrolling inside the centered scrollable panel (bag / circle / quests / settings)
+	if is_instance_valid(bag) and bag.visible:
+		if event is InputEventScreenDrag and event.index == bag_drag_finger:
+			if (event.position - bag_drag_start).length() > 10.0:
+				bag_dragging = true
+				var held_btn: Button = touch_buttons.get(event.index)
+				if is_instance_valid(held_btn):
+					touch_buttons.erase(event.index)
+					held_btn.button_up.emit()
+			if bag_dragging and is_instance_valid(bag_scroll):
+				var dy: float = event.position.y - bag_drag_last_y
+				bag_scroll.scroll_vertical = maxi(0, bag_scroll.scroll_vertical - roundi(dy))
+			bag_drag_last_y = event.position.y
+			get_viewport().set_input_as_handled()
+			return
+	if not event is InputEventScreenTouch: return
 	if event.pressed:
+		var in_bag: bool = is_instance_valid(bag) and bag.visible and bag.get_global_rect().has_point(event.position)
+		if in_bag:
+			bag_drag_finger = event.index
+			bag_drag_start = event.position
+			bag_drag_last_y = event.position.y
+			bag_dragging = false
 		for index in range(buttons.size()-1,-1,-1):
 			var button := buttons[index]
-			if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(event.position):
+			if not button.is_visible_in_tree() or button.disabled: continue
+			if is_instance_valid(bag_scroll) and bag_scroll.is_ancestor_of(button):
+				if not bag.visible or not bag_scroll.get_global_rect().has_point(event.position): continue
+			elif in_bag:
+				continue
+			if button.get_global_rect().has_point(event.position):
 				touch_buttons[event.index] = button
 				button.button_down.emit()
 				get_viewport().set_input_as_handled()
 				return
+		if in_bag:
+			get_viewport().set_input_as_handled()
+			return
+		# Tapping the quest tracker card opens quest details
+		if is_instance_valid(quest_box) and quest_box.visible and quest_box.get_global_rect().has_point(event.position):
+			_show_quests("all", "")
+			get_viewport().set_input_as_handled()
+			return
 	else:
+		var was_drag := false
+		if event.index == bag_drag_finger:
+			was_drag = bag_dragging
+			bag_drag_finger = -1
+			bag_dragging = false
 		var button: Button = touch_buttons.get(event.index)
 		if is_instance_valid(button):
 			touch_buttons.erase(event.index)
 			button.button_up.emit()
-			if not event.canceled and button.get_global_rect().has_point(event.position):
+			if not was_drag and not event.canceled and button.get_global_rect().has_point(event.position):
 				if button.toggle_mode: button.button_pressed = not button.button_pressed
 				button.pressed.emit()
 			get_viewport().set_input_as_handled()
@@ -1007,6 +1105,7 @@ func _open_prologue() -> void:
 	prologue.open()
 func position(x: float,z: float,yaw: float) -> void:
 	player_xz = Vector2(x, z)
+	player_yaw_now = yaw
 	if is_instance_valid(minimap):
 		minimap.player_pos = player_xz
 		minimap.player_yaw = yaw
@@ -1014,6 +1113,7 @@ func position(x: float,z: float,yaw: float) -> void:
 	if is_instance_valid(minimap_coord):
 		var foe_note := "  ·  敌影 %d" % enemy_count if enemy_count > 0 else "  ·  周边平静"
 		minimap_coord.text = "X %d  Z %d%s" % [roundi(x), roundi(z), foe_note]
+	_refresh_quest_card()
 func radar(serialized: String) -> void:
 	var parsed: Variant = JSON.parse_string(serialized)
 	if parsed is Array and is_instance_valid(minimap):
@@ -1239,6 +1339,7 @@ func progress(serialized: String) -> void:
 	if file: file.store_string(serialized)
 	_refresh_count()
 	_refresh_revival()
+	_refresh_quest_card()
 
 # ------------------------------------------------------------------ panels
 func _panel_label(text: String, size := 18, title := false) -> Label:
@@ -1287,6 +1388,10 @@ func _reset_panel() -> void:
 	revivals.clear()
 	_reset_input()
 	menu_panel.hide()
+	bag_drag_finger = -1
+	bag_dragging = false
+	if is_instance_valid(bag_scroll):
+		bag_scroll.scroll_vertical = 0
 	for child in bag_rows.get_children():
 		bag_rows.remove_child(child)
 		child.queue_free()
@@ -1364,11 +1469,6 @@ func _show_bag(station_id: String) -> void:
 		bag_rows.add_child(_panel_label("背包是空的。低空飞进魔法森林，靠近蘑菇后采集。", 17))
 	if items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0 and world.pack.can_discard(Inventory.CRYSTAL):
 		_button(bag_rows,"丢弃一颗冰晶",func(): world._command(["discard",Inventory.CRYSTAL]); _show_bag(station_id),false)
-	var goals: Dictionary = save_data.get("goals",{})
-	var labels: PackedStringArray = []
-	for id in GOAL_LABELS:
-		labels.append(("✓ " if goals.get(id,false) else "· ")+GOAL_LABELS[id])
-	bag_rows.add_child(_panel_label("   ".join(labels), 16))
 	if station_id=="alchemy":
 		bag_rows.add_child(_panel_label("实用魔药", 18, true))
 	if not station_id.is_empty():
@@ -1396,7 +1496,7 @@ func _show_circle(cid: String) -> void:
 			title = str(c.get("name", title))
 	bag_rows.add_child(_panel_label("✦ " + title, 28, true))
 	var respawn_id := str(save_data.get("last_circle", ""))
-	bag_rows.add_child(_panel_label("① 休息：恢复全部生命 · ② 整备：技能与符卡 · ③ 传送 · ④ 炼药", 14))
+	bag_rows.add_child(_panel_label("⇅ 上下滑动查看全部内容 · ①休息 ②整备 ③传送 ④炼药", 14))
 	_button(bag_rows, "① 休息 · 恢复所有生命 (%d/3)" % current_hp, func(): world._command(["circle_rest", 0]); _show_circle(cid), false)
 	bag_rows.add_child(_panel_label("② 整备 · 装备 / 卸下技能与符卡", 19, true))
 	var skill_grid := GridContainer.new()
@@ -1437,3 +1537,125 @@ func _use(id: int) -> void:
 func _craft(id: int,station_id: String) -> void:
 	world._command(["craft",id])
 	_show_bag(station_id)
+
+func _bearing_arrow(tx: float, tz: float) -> String:
+	var dx := tx - player_xz.x
+	var dz := tz - player_xz.y
+	var rel := fposmod(atan2(dx, -dz) + player_yaw_now + PI / 8.0, TAU)
+	var arrows := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
+	return arrows[clampi(int(rel / (TAU / 8.0)), 0, 7)]
+
+func _format_dist(tx: float, tz: float) -> String:
+	var d := Vector2(tx - player_xz.x, tz - player_xz.y).length()
+	return "%.1f km" % (d / 1000.0) if d >= 1000.0 else "%d m" % roundi(d)
+
+func _refresh_quest_card() -> void:
+	if not is_instance_valid(quest_title_label) or not is_instance_valid(quest_guide_label):
+		return
+	var qs_v: Variant = save_data.get("quest_state", {})
+	var qs: Dictionary = qs_v if qs_v is Dictionary else {}
+	var active_v: Variant = qs.get("active", {})
+	var active: Dictionary = active_v if active_v is Dictionary else {}
+	if active.is_empty():
+		quest_title_label.text = "★ 主线 · 调查异变"
+		quest_guide_label.text = "点击查看任务详情"
+		return
+	var done_all: bool = str(active.get("status", "")) == "completed"
+	if done_all:
+		quest_title_label.text = "✓ 主线 · 调查异变（已查明）"
+		quest_guide_label.text = "琪露诺与露米娅线索已全部查明 · 点击查看详情"
+		return
+	quest_title_label.text = "★ " + str(active.get("short_title", "调查异变"))
+	var tgt_v: Variant = active.get("target", [])
+	var guide := str(active.get("summary", ""))
+	if tgt_v is Array and tgt_v.size() >= 3:
+		var tx := float(tgt_v[0])
+		var tz := float(tgt_v[2])
+		guide = "%s %s · %s\n%s" % [_bearing_arrow(tx, tz), str(active.get("location", "")), _format_dist(tx, tz), guide]
+	quest_guide_label.text = guide
+
+func _show_quests(filter_cat: String = "all", selected_id: String = "") -> void:
+	quest_filter = filter_cat
+	quest_selected = selected_id
+	_reset_panel()
+	var qs_v: Variant = save_data.get("quest_state", {})
+	var qs: Dictionary = qs_v if qs_v is Dictionary else {}
+	var all_v: Variant = qs.get("quests", [])
+	var all_quests: Array = all_v if all_v is Array else []
+	var tracked_id := str(qs.get("tracked", ""))
+	var main_done := int(qs.get("main_done", 0))
+	var main_total := int(qs.get("main_total", 2))
+
+	bag_rows.add_child(_panel_label("★ 幻想乡任务志 · 调查异变 (%d/%d)" % [main_done, main_total], 26, true))
+	bag_rows.add_child(_panel_label("⇅ 上下滑动查看 · 点击任意任务可查看详情与地点指引", 14))
+
+	if not selected_id.is_empty():
+		var found: Dictionary = {}
+		for q_v: Variant in all_quests:
+			if q_v is Dictionary and str(q_v.get("id", "")) == selected_id:
+				found = q_v
+				break
+		if not found.is_empty():
+			var status := str(found.get("status", "active"))
+			var badge := "✓ 已完成" if status == "completed" else ("★ 追踪中" if selected_id == tracked_id else "进行中")
+			bag_rows.add_child(_panel_label("%s  [%s]" % [str(found.get("chapter", "")), badge], 18, true))
+			bag_rows.add_child(_panel_label(str(found.get("title", "")), 24, true))
+			bag_rows.add_child(_panel_label(str(found.get("description", "")), 16))
+			var tgt_v: Variant = found.get("target", [])
+			var loc_line := "地点：" + str(found.get("location", ""))
+			if tgt_v is Array and tgt_v.size() >= 3:
+				loc_line += "（%s %s）" % [_bearing_arrow(float(tgt_v[0]), float(tgt_v[2])), _format_dist(float(tgt_v[0]), float(tgt_v[2]))]
+			bag_rows.add_child(_panel_label(loc_line, 16))
+			bag_rows.add_child(_panel_label("触发条件：" + str(found.get("time_hint", "")), 15))
+			bag_rows.add_child(_panel_label("任务步骤：", 18, true))
+			var steps_v: Variant = found.get("steps", [])
+			if steps_v is Array:
+				for st_v: Variant in steps_v:
+					if st_v is Dictionary:
+						var sdone := bool(st_v.get("done", false))
+						bag_rows.add_child(_panel_label(("✓ " if sdone else "▶ ") + str(st_v.get("text", "")), 16))
+			bag_rows.add_child(_panel_label("完成奖励：" + str(found.get("reward", "")), 15))
+			if status != "completed":
+				var tbtn := _button(bag_rows, "★ 已在追踪中" if selected_id == tracked_id else "★ 设为当前任务指引", func(): world._command(["track_quest", selected_id]); _show_quests(filter_cat, selected_id), false)
+				tbtn.disabled = selected_id == tracked_id
+			_button(bag_rows, "← 返回任务列表", func(): _show_quests(filter_cat, ""), false)
+			_button(bag_rows, "关闭", bag.hide, false)
+			return
+
+	# Category filter tabs (ready for future main & side quests)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	bag_rows.add_child(tabs)
+	for tab in [["all", "全部任务"], ["main", "主线 · 调查异变"], ["side", "支线委托"]]:
+		var tid := str(tab[0])
+		var tlabel := ("▸ " if filter_cat == tid else "") + str(tab[1])
+		var tb := _button(tabs, tlabel, func(): _show_quests(tid, ""), false)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var shown := 0
+	for q_v: Variant in all_quests:
+		if not (q_v is Dictionary): continue
+		var q: Dictionary = q_v
+		var cat := str(q.get("category", "main"))
+		if filter_cat != "all" and cat != filter_cat: continue
+		shown += 1
+		var qid := str(q.get("id", ""))
+		var status := str(q.get("status", "active"))
+		var prefix := "✓ " if status == "completed" else ("★ " if qid == tracked_id else "○ ")
+		var tgt_v: Variant = q.get("target", [])
+		var dtxt := ""
+		if status != "completed" and tgt_v is Array and tgt_v.size() >= 3:
+			dtxt = " · %s %s" % [_bearing_arrow(float(tgt_v[0]), float(tgt_v[2])), _format_dist(float(tgt_v[0]), float(tgt_v[2]))]
+		var btn_text := "%s%s：%s%s\n%s" % [prefix, str(q.get("chapter", "")), str(q.get("title", "")), dtxt, str(q.get("summary", ""))]
+		var qb := _button(bag_rows, btn_text, func(): _show_quests(filter_cat, qid), false)
+		qb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+	if shown == 0:
+		bag_rows.add_child(_panel_label("暂无支线委托 · 后续版本将在幻想乡各地陆续开放更多主线章节与支线任务！", 16))
+
+	# Compact wild encounter tally at the bottom
+	var tally: Dictionary = save_data.get("wild", {})
+	bag_rows.add_child(_panel_label("野外见闻  蓝点 %d · 妖精 %d · 毛玉 %d · 向日葵妖精 %d · 幽灵 %d" % [
+		int(tally.get("points", 0)), int(tally.get("fairy", 0)), int(tally.get("kedama", 0)),
+		int(tally.get("sunflower", 0)), int(tally.get("phantom", 0))], 14))
+	_button(bag_rows, "关闭", bag.hide, false)

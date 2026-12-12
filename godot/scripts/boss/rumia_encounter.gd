@@ -277,6 +277,8 @@ func _finish_victory() -> void:
 	crystal.show()
 	actor.hide()
 	world.pack.begin_rest("rumia")
+	world.pack.mark_quest_flag("rumia_defeated")
+	world.quests.on_flag_changed("rumia_defeated")
 	world._sync_journal()
 	combat.encounter.publish()
 	message("熬过了 30 秒绝对黑暗！宵暗结界消散 · 露米娅留下了宵暗结晶")

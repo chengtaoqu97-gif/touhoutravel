@@ -48,6 +48,9 @@ var activated_circles: Dictionary = {}
 var last_circle := ""
 ## Equipped combat skills & spellcards (can be toggled at any activated magic circle).
 var equipped_skills: Dictionary = {"laser": true, "spark": true, "ice": true, "moon": true}
+## Extensible quest progress flags and currently tracked quest id.
+var quest_flags: Dictionary = {}
+var tracked_quest := "main_anomaly_cirno"
 ## Journal statistics for the wild ecology: blue points, defeats per species, shrine offerings.
 var wild := {}
 ## Item indices Marisa has ever held, for the journal's field notes.
@@ -113,6 +116,23 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 	var eq_raw: Variant = data.get("equipped_skills", {})
 	for sk: String in ["laser", "spark", "ice", "moon"]:
 		equipped_skills[sk] = (eq_raw.get(sk, true) == true) if eq_raw is Dictionary else true
+	quest_flags.clear()
+	var qf_raw: Variant = data.get("quest_flags", {})
+	if qf_raw is Dictionary:
+		for k: String in qf_raw:
+			if qf_raw[k] == true:
+				quest_flags[k] = true
+	# Backwards-compat inference: if player already obtained ice/dusk rewards before v0.21, mark defeated.
+	if ice_unlocked or amounts[CRYSTAL] > 0 or rest_seconds.has("cirno"):
+		quest_flags["cirno_defeated"] = true
+	if moon_unlocked or amounts[DUSK] > 0 or rest_seconds.has("rumia"):
+		quest_flags["rumia_defeated"] = true
+	tracked_quest = str(data.get("tracked_quest", "main_anomaly_cirno"))
+	if tracked_quest.is_empty():
+		tracked_quest = "main_anomaly_cirno"
+
+func mark_quest_flag(flag: String) -> void:
+	quest_flags[flag] = true
 
 func activate_circle(id: String) -> void:
 	activated_circles[id] = true
@@ -189,4 +209,4 @@ func take_one(item: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate()}
+	return {"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate(), "quest_flags": quest_flags.duplicate(), "tracked_quest": tracked_quest}

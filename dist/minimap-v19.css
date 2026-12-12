@@ -157,6 +157,62 @@
   border-top:1px solid rgba(227, 193, 115, 0.18);
 }
 .mm-foot small { color:#9eb2a8; font-size:10px; }
+/* Below-minimap live Quest Tracker Bar */
+.mm-quest-bar {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  width:100%;
+  text-align:left;
+  appearance:none;
+  border:none;
+  border-top:1px solid rgba(227, 193, 115, 0.32);
+  background:linear-gradient(180deg, rgba(28, 46, 39, 0.92), rgba(14, 24, 24, 0.95));
+  padding:7px 9px;
+  color:#fff5db;
+  cursor:pointer;
+  transition:background .16s ease;
+}
+.mm-quest-bar:hover { background:linear-gradient(180deg, rgba(44, 68, 56, 0.95), rgba(20, 34, 32, 0.96)); }
+.mm-quest-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+}
+.mm-quest-head b {
+  font-size:11.5px;
+  color:#ffe082;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.mm-quest-head small {
+  font-size:10px;
+  color:#c8d8cf;
+  flex-shrink:0;
+}
+.mm-quest-sub {
+  font-size:10.5px;
+  line-height:1.35;
+  color:#e5dcc6;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+:root[data-ui=note] .mm-quest-bar { background:rgba(240, 230, 206, 0.92); color:#2f2620; border-top-color:rgba(94, 71, 52, 0.28); }
+:root[data-ui=note] .mm-quest-head b { color:#8a4414; }
+:root[data-ui=note] .mm-quest-head small, :root[data-ui=note] .mm-quest-sub { color:#4a3c30; }
+.quest-tabs { display:flex; gap:8px; margin:10px 0 12px; }
+.quest-tab { flex:1; padding:7px 10px; border-radius:8px; border:1px solid rgba(227,193,115,0.45); background:rgba(255,248,230,0.06); color:inherit; cursor:pointer; font-weight:700; font-size:13px; }
+.quest-tab.is-active { background:rgba(227,193,115,0.24); border-color:#ffe082; }
+.quest-steps { margin:10px 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; }
+.quest-steps li { padding:7px 10px; border-radius:8px; background:rgba(255,248,230,0.06); font-size:13.5px; }
+.quest-steps li.is-done { opacity:.74; text-decoration:line-through; }
+.quest-detail-meta { display:flex; flex-direction:column; gap:4px; padding:10px 12px; border-radius:10px; background:rgba(227,193,115,0.10); border:1px solid rgba(227,193,115,0.28); margin:10px 0; font-size:13px; }
+#modal .modal-shell { max-height:88vh; display:flex; flex-direction:column; }
+#modalContent { overflow-y:auto; max-height:76vh; -webkit-overflow-scrolling:touch; padding-right:4px; }
 
 /* Theme accents */
 :root[data-ui=note] #miniMapDock {

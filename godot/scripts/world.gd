@@ -85,6 +85,7 @@ var face := Face.new()
 var gold_trail := GoldTrail.new()
 var flight_spray := FlightSpray.new()
 var shrines := TeleportShrines.new()
+var quests := preload("res://scripts/player/quest_system.gd").new()
 var music := SummerMusic.new()
 var web_boss_music := false
 var audio_enabled := true
@@ -112,6 +113,8 @@ func _ready() -> void:
 	add_child(gold_trail)
 	add_child(flight_spray)
 	add_child(shrines)
+	add_child(quests)
+	quests.configure(self)
 	add_child(music)
 	var avatar := RiderScene.instantiate() as Node3D
 	var mount := _instantiate_rider("res://rider/local_assets/marisa_broom.glb")
@@ -189,6 +192,8 @@ func _configure(options: Dictionary) -> void:
 	if vp:
 		vp.scaling_3d_scale = 0.84 if low else 1.0
 	_build(str(options.get("scene","forest")))
+	shrines.sync_visuals()
+	_sync_journal()
 	_sync_music()
 
 
@@ -200,6 +205,12 @@ func _command(args: Array) -> void:
 		if api:api.message("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中")
 		return
 	match str(args[0]):
+		"track_quest":
+			pack.tracked_quest = str(args[1])
+			_sync_journal()
+			if api:
+				var qd: Dictionary = quests.active_quest()
+				api.message("★ 已切换任务追踪：%s（%s）" % [str(qd.get("short_title", "")), str(qd.get("location", ""))])
 		"dialogue_done":
 			_finish_dialogue(str(args[1]) if args.size() > 1 else _dialogue_id)
 		"circle_rest":
@@ -734,7 +745,7 @@ func _flight_destinations() -> void:
 
 func _show_ridge_gate() -> void:
 	for i in rings.size():
-		rings[i].visible=i==ridge_leg and not pack.completed.ridge
+		rings[i].visible = false
 
 func _check_ridge(from: Vector3, to: Vector3) -> void:
 	if pack.completed.ridge:return
@@ -766,6 +777,7 @@ func _sync_journal() -> void:
 				destinations[place.action]=[place.pos.x,place.pos.y,place.pos.z]
 		data["destinations"]=destinations
 		data["circles"]=shrines.metadata_list()
+		data["quest_state"]=quests.snapshot()
 		api.progress(JSON.stringify(data))
 
 func _teleport_to_circle(id: String) -> void:
@@ -1199,6 +1211,7 @@ func _process(dt:float) -> void:
 		_move_player(dt)
 	combat.advance(dt)
 	shrines.step(dt, pilot.position)
+	quests.step(dt, pilot.position, combat.current_boss().active)
 	_step_perf_governor(dt)
 	_lighting(dt)
 	var planar_speed:=Vector2(pilot.velocity.x,pilot.velocity.z).length()
@@ -1428,6 +1441,7 @@ func _update_position() -> void:
 		if api.has_method("radar") or OS.has_feature("web"):
 			var pts: Array = combat.radar_points(pilot.position)
 			pts.append_array(shrines.radar_entries(pilot.position))
+			pts.append_array(quests.radar_entry())
 			api.radar(JSON.stringify(pts))
 
 func _set_tour(enable:bool) -> void:

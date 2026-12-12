@@ -146,6 +146,7 @@ func _build_circle(id: String, title: String, short_name: String, pos: Vector3) 
 		"crystal": crystal,
 		"cmat": cmat,
 		"label": label,
+		"last_active": false,
 	}
 
 func get_circle(id: String) -> Dictionary:
@@ -191,6 +192,7 @@ func begin_activation(id: String) -> void:
 func sync_visuals() -> void:
 	for c in circles:
 		var active := is_activated(str(c.id))
+		c["last_active"] = active
 		var mat: ShaderMaterial = c.mat
 		var pmat: StandardMaterial3D = c.pmat
 		var cmat: StandardMaterial3D = c.cmat
@@ -225,6 +227,8 @@ func step(dt: float, player_pos: Vector3) -> void:
 	for c in circles:
 		var id: String = str(c.id)
 		var active := is_activated(id)
+		if active != bool(c.get("last_active", false)):
+			sync_visuals()
 		var is_activating := id == _activating_id
 		var dist := Vector2(player_pos.x - c.pos.x, player_pos.z - c.pos.z).length()
 		var mat: ShaderMaterial = c.mat
