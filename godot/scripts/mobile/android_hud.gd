@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const Inventory = preload("res://scripts/player/flight_inventory.gd")
 const Meter = preload("res://scripts/boss/health_meter.gd")
+const PrologueManga = preload("res://scripts/mobile/prologue_manga.gd")
 const SAVE_PATH := "user://flight-progress.json"
 const UI_PATH := "user://ui.cfg"
 const REGIONS := {"forest":"魔法森林","lake":"雾之湖","shrine":"博丽神社","ridge":"妖怪之山"}
@@ -238,6 +239,7 @@ var jump_button: Button
 var bag: PanelContainer
 var bag_rows: VBoxContainer
 var menu_panel: PanelContainer
+var prologue: PrologueManga
 var toast_timer: Timer
 var spell_timer: Timer
 var move_finger := -1
@@ -280,6 +282,9 @@ func _ready() -> void:
 	add_child(spell_timer)
 	get_viewport().size_changed.connect(_safe_area,CONNECT_DEFERRED)
 	_build()
+	prologue = PrologueManga.new()
+	prologue.finished.connect(func(): if world: world._command(["pause", false]))
+	add_child(prologue)
 	root.hide()
 
 # ------------------------------------------------------------------ theme helpers
@@ -978,7 +983,18 @@ func _toggle_minimap() -> void:
 func location(id: String) -> void:
 	place = id
 	_refresh_stats()
-func ready() -> void: root.show()
+func ready() -> void:
+	root.show()
+	if not PrologueManga.has_seen():
+		_open_prologue()
+
+func _open_prologue() -> void:
+	if not is_instance_valid(prologue): return
+	bag.hide()
+	menu_panel.hide()
+	_reset_input()
+	if world: world._command(["pause", true])
+	prologue.open()
 func position(x: float,z: float,yaw: float) -> void:
 	player_xz = Vector2(x, z)
 	if is_instance_valid(minimap):
@@ -1231,6 +1247,7 @@ func _show_settings() -> void:
 	for id: String in ["cirno","rumia"]:
 		revivals[id]=_button(bag_rows,"",_revive.bind(id),false)
 	_refresh_revival()
+	_button(bag_rows,"重温序幕漫画剧情",_open_prologue,false)
 	_button(bag_rows,"关闭",bag.hide,false)
 
 func _revive(id: String) -> void:
