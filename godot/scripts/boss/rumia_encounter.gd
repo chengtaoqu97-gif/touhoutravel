@@ -383,8 +383,9 @@ func step(dt: float) -> void:
 		elif at_shore and routine.speaking<=0.:gaze=actor.position+Vector3(-4.,-.8,-12.)
 		var release := smoothstep(0.,.82,patterns.gesture) if active else 0.
 		var hand := 0. if phase in [2,6] else (1. if patterns.beat%2 else -1.)
+		var pounce_weight := 1.0 if pounce_state == 2 else (0.45 if pounce_state == 1 else 0.0)
 		actor.animate(dt,velocity.limit_length(18.),((velocity-prior)/maxf(dt,.0001)).limit_length(30.),
-			gaze,pose_charge,release,hand,at_shore,at_shore and routine.speaking>0.)
+			gaze,pose_charge,release,hand,at_shore,at_shore and routine.speaking>0., pounce_weight)
 	previous=player
 
 ## Phase 2-5 Pounce Attack: telegraphs with crimson rail, then lunges straight at Marisa.

@@ -27,6 +27,7 @@ var magic_circle: MeshInstance3D
 var magic_mat: ShaderMaterial
 var dark_orbs: Array[MeshInstance3D] = []
 var battle_glow := 0.0
+var pounce_pose := 0.0
 
 func _ready() -> void:
 	add_child(body)
@@ -129,9 +130,10 @@ func aim_limb(joint_name: String, next_name: String, direction: Vector3) -> void
 	rig.set_bone_pose_rotation(joint,Quaternion(outgoing,desired)*rest_rotation)
 
 func animate(dt: float, speed: Vector3, accel: Vector3, look_at_point: Vector3,
-		charge: float, release: float, attack_side: float, at_lake: bool, speaking: bool) -> void:
+		charge: float, release: float, attack_side: float, at_lake: bool, speaking: bool, pounce: float = 0.0) -> void:
 	age+=dt
 	lakeside=lerpf(lakeside,float(at_lake),1.-exp(-dt*5.))
+	pounce_pose=lerpf(pounce_pose, clampf(pounce, 0.0, 1.0), 1.0 - exp(-dt * 8.5))
 	battle_glow=lerpf(battle_glow, 0.0 if at_lake else (1.25 if (charge > 0.1 or release > 0.1) else 0.72), 1.0 - exp(-dt * 4.5))
 	if magic_circle:
 		magic_circle.visible = battle_glow > 0.04
@@ -162,7 +164,7 @@ func animate(dt: float, speed: Vector3, accel: Vector3, look_at_point: Vector3,
 		rotation.y=lerp_angle(rotation.y,yaw,1.-exp(-dt*4.))
 	var local_speed := speed*global_basis
 	var local_accel := accel*global_basis
-	var pitch := clampf(local_speed.z*.037-local_speed.y*.064,-.31,.40)
+	var pitch := clampf(local_speed.z*.037-local_speed.y*.064 + pounce_pose * 0.48,-.31,.65)
 	var bank := clampf(turn*-1.22-local_accel.x*.022-local_speed.x*.016,-.37,.37)
 	var goal := Vector3((pitch+.10*thrust-.13*cast)*(1.-lakeside),0.,bank*(1.-lakeside))
 	var ticks:=maxi(1,ceili(dt/.01667))

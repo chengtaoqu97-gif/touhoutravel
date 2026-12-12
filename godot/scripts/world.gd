@@ -97,6 +97,9 @@ var buff := -1
 var buff_until := 0.0
 var cinematic := 0.0
 var displayed_phase := -1
+var _perf_dt_avg := 0.016
+var _perf_clock := 0.0
+var _perf_tier := 0
 var mats := {}
 var local_meshes := {}
 
@@ -179,6 +182,10 @@ func _configure(options: Dictionary) -> void:
 			ridge_leg=clampi(int(progress.get("ridge_leg",0)),0,RIDGE_GATES.size()-1)
 	pilot.first_person=bool(options.get("first_person",false))
 	pilot.chase_distance=clampf(float(options.get("chase_distance",4.35)),1.85,8.0)
+	_perf_tier = 1 if low else 0
+	var vp := get_viewport()
+	if vp:
+		vp.scaling_3d_scale = 0.84 if low else 1.0
 	_build(str(options.get("scene","forest")))
 	_sync_music()
 
@@ -1162,6 +1169,7 @@ func _process(dt:float) -> void:
 		_move_player(dt)
 	combat.advance(dt)
 	shrines.step(dt, pilot.position)
+	_step_perf_governor(dt)
 	_lighting(dt)
 	var planar_speed:=Vector2(pilot.velocity.x,pilot.velocity.z).length()
 	face.tick(dt, planar_speed, pilot.bank, clampf(pilot.lift_pitch / .16, -1., 1.),
@@ -1197,6 +1205,25 @@ func _process(dt:float) -> void:
 	if hint_tick<=0:
 		hint_tick=.16
 		_nearby()
+
+func _step_perf_governor(dt: float) -> void:
+	_perf_dt_avg = lerpf(_perf_dt_avg, clampf(dt, 0.008, 0.12), 0.05)
+	_perf_clock += dt
+	if _perf_clock < 2.5:
+		return
+	_perf_clock = 0.0
+	var vp := get_viewport()
+	if vp == null:
+		return
+	# Dynamically lower render tier & 3D scale on weak GPUs (<26 FPS) and recover smoothly (>48 FPS).
+	if _perf_dt_avg > 0.038 and _perf_tier < 2:
+		_perf_tier += 1
+		lighting.set_perf_tier(_perf_tier)
+		vp.scaling_3d_scale = 0.72 if _perf_tier == 2 else 0.84
+	elif _perf_dt_avg < 0.021 and _perf_tier > (1 if low else 0):
+		_perf_tier -= 1
+		lighting.set_perf_tier(_perf_tier)
+		vp.scaling_3d_scale = 0.84 if _perf_tier == 1 else 1.0
 
 func _move_player(dt:float) -> void:
 	if combat.is_frozen():

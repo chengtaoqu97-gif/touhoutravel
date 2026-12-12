@@ -770,7 +770,28 @@ func _pin(control: Control, anchor: Vector2, offset: Vector2) -> void:
 func _register(button: Button, action: Callable) -> void:
 	buttons.append(button)
 	button.tree_exiting.connect(func(): buttons.erase(button))
+	button.button_down.connect(func():
+		button.pivot_offset = button.size * 0.5
+		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(button, "scale", Vector2(0.93, 0.93), 0.08))
+	button.button_up.connect(func():
+		button.pivot_offset = button.size * 0.5
+		create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(button, "scale", Vector2.ONE, 0.14))
 	if action.is_valid(): button.pressed.connect(action)
+
+func _animate_show(ctrl: Control, slide_x := 0.0) -> void:
+	if not is_instance_valid(ctrl): return
+	ctrl.show()
+	ctrl.modulate.a = 0.0
+	ctrl.pivot_offset = ctrl.size * 0.5
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "modulate:a", 1.0, 0.18)
+	if absf(slide_x) > 0.5:
+		var base_x := ctrl.position.x
+		ctrl.position.x = base_x + slide_x
+		tw.tween_property(ctrl, "position:x", base_x, 0.22)
+	else:
+		ctrl.scale = Vector2(0.95, 0.95)
+		tw.tween_property(ctrl, "scale", Vector2.ONE, 0.20)
 
 ## A text button for panels, styled for the active skin.
 func _button(parent: Control, title: String, action: Callable, large: bool = true) -> Button:
@@ -867,7 +888,7 @@ func _toggle_menu() -> void:
 		return
 	bag.hide()
 	_reset_input()
-	menu_panel.show()
+	_animate_show(menu_panel, 48.0)
 
 # ------------------------------------------------------------------ input
 func _send_axes() -> void:
@@ -945,7 +966,11 @@ func options() -> String:
 
 func _toggle_minimap() -> void:
 	minimap_collapsed = not minimap_collapsed
-	if is_instance_valid(minimap): minimap.visible = not minimap_collapsed
+	if is_instance_valid(minimap):
+		if not minimap_collapsed:
+			_animate_show(minimap)
+		else:
+			minimap.hide()
 	if is_instance_valid(minimap_coord): minimap_coord.visible = not minimap_collapsed
 	if is_instance_valid(minimap_toggle): minimap_toggle.text = "展开" if minimap_collapsed else "收起"
 	_refresh_stats()
@@ -984,7 +1009,7 @@ func hint(value: String) -> void:
 	interact_button.visible = not value.is_empty()
 func message(value: String) -> void:
 	toast.text = value
-	toast_box.show()
+	_animate_show(toast_box)
 	toast_timer.start(2.9)
 func station(id: String) -> void:
 	if id.begins_with("circle:"):
@@ -1232,7 +1257,7 @@ func _reset_panel() -> void:
 	for child in bag_rows.get_children():
 		bag_rows.remove_child(child)
 		child.queue_free()
-	bag.show()
+	_animate_show(bag)
 
 func _toggle_starts() -> void:
 	if bag.visible:

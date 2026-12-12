@@ -150,8 +150,13 @@ func step_friendly(dt: float, combat: Node) -> void:
 
 func draw_batch(batch: Batch) -> void:
 	for i in batch.count:
-		var dir := batch.velocities[i].normalized()
-		var basis := Basis.IDENTITY if dir.is_zero_approx() else Basis.looking_at(dir,Vector3.RIGHT if absf(dir.y)>.98 else Vector3.UP)
+		var kind := int(batch.kinds[i])
+		var basis := Basis.IDENTITY
+		# Isotropic sphere bullets skip expensive Basis.looking_at orientation math.
+		if kind == Kind.LANCE or kind == Kind.FLAKE or kind == Kind.HAIL or kind == Kind.PLAYER or kind == Kind.MOON:
+			var dir := batch.velocities[i].normalized()
+			if not dir.is_zero_approx():
+				basis = Basis.looking_at(dir, Vector3.RIGHT if absf(dir.y) > .98 else Vector3.UP)
 		batch.mesh.set_instance_transform(i,Transform3D(basis,batch.positions[i]))
-		batch.mesh.set_instance_custom_data(i,Color(batch.kinds[i]/15.,fposmod(batch.seeds[i],1.),0.,1.))
+		batch.mesh.set_instance_custom_data(i,Color(kind/15.,fposmod(batch.seeds[i],1.),0.,1.))
 	batch.publish_bounds()

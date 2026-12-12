@@ -8,11 +8,11 @@ const NORTH_BASIN := Vector2(615, 740)
 const NORTH_OFFSET := Vector2(-135, -1180)
 const RESOLUTION_SCALE := 0.50
 const MIRROR_OVERSCAN := 1.10
-const DESKTOP_PIXEL_LIMIT := 1280 * 720
-const MOBILE_PIXEL_LIMIT := 960 * 540
+const DESKTOP_PIXEL_LIMIT := 960 * 540
+const MOBILE_PIXEL_LIMIT := 480 * 270
 const RIDER_LAYER := 8
-const MOVING_INTERVAL := 0.080
-const STILL_INTERVAL := 0.320
+const MOVING_INTERVAL := 0.110
+const STILL_INTERVAL := 0.360
 
 var source_camera: Camera3D
 var surface_material: ShaderMaterial
@@ -80,13 +80,13 @@ func _process(dt: float) -> void:
 	var moving := not previous_camera.is_equal_approx(source) or absf(source_camera.fov-captured_fov)>.03
 	var period := MOVING_INTERVAL if moving else STILL_INTERVAL
 	if compact:
-		period = .135 if moving else .40
+		period = .22 if moving else .55
 	var pixel_limit := MOBILE_PIXEL_LIMIT if compact else DESKTOP_PIXEL_LIMIT
 	var scale_factor := minf(RESOLUTION_SCALE, sqrt(float(pixel_limit) / (visible_size.x * visible_size.y)))
 	var render_size := Vector2i((visible_size * scale_factor).round()).max(Vector2i(1, 1))
 	# On a fill-rate-limited phone a single long frame can exceed the time
-	# interval. Leave two main-view frames between captures in that case.
-	var skip_heavy := compact and dt > .044 and frames_since_capture < 3
+	# interval. Leave extra main-view frames between captures in that case.
+	var skip_heavy := (compact and dt > .034 and frames_since_capture < 5) or (dt > .042 and frames_since_capture < 3)
 	if warmed and (since_capture < period or skip_heavy) and render_size == last_view_size:
 		surface_material.set_shader_parameter("mirror_strength", weight)
 		return
@@ -105,7 +105,8 @@ func _process(dt: float) -> void:
 	# Extra angular coverage keeps the edge blend outside the visible water.
 	var half_angle := deg_to_rad(source_camera.fov * .5)
 	var mirror_fov := rad_to_deg(2.0 * atan(tan(half_angle) * MIRROR_OVERSCAN))
-	mirror_camera.set_perspective(mirror_fov, source_camera.near, source_camera.far)
+	var mirror_far := minf(source_camera.far, 1800.0 if compact else 4200.0)
+	mirror_camera.set_perspective(mirror_fov, source_camera.near, mirror_far)
 	mirror_camera.cull_mask = (source_camera.cull_mask | RIDER_LAYER) & ~WATER_LAYER
 	_update_environment()
 	var view := Projection(mirror_camera.global_transform.affine_inverse())

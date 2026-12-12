@@ -28,6 +28,8 @@ var atmosphere := Environment.new()
 var sky_material := ShaderMaterial.new()
 
 var dusk_arena := 0.
+var _perf_tier := 0
+var _mobile_profile := false
 
 func _ready() -> void:
 	name="SummerLighting"
@@ -89,16 +91,41 @@ func _attach_light(light:DirectionalLight3D, label:String) -> void:
 	add_child(light)
 
 func set_profile(mobile_profile:bool) -> void:
-	film.set_shader_parameter("edge_filter", mobile_profile)
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if mobile_profile else RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
-	RenderingServer.directional_shadow_atlas_set_size(1536 if mobile_profile else 2048,true)
-	for light in [sun,moon]:
-		light.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if mobile_profile else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		light.directional_shadow_split_1=.14
-		light.directional_shadow_split_2=.30
-		light.directional_shadow_split_3=.56
-	sun.directional_shadow_max_distance=92.0 if mobile_profile else 220.0
-	moon.directional_shadow_max_distance=75.0 if mobile_profile else 155.0
+	_mobile_profile = mobile_profile
+	set_perf_tier(1 if mobile_profile else 0)
+
+## Performance tier: 0 = High desktop, 1 = Balanced mobile/Web, 2 = Ultra-smooth low-end governor.
+func set_perf_tier(tier: int) -> void:
+	_perf_tier = clampi(tier, 0, 2)
+	film.set_shader_parameter("edge_filter", _perf_tier == 1)
+	atmosphere.glow_enabled = _perf_tier < 2
+	rim.visible = _perf_tier < 2
+	match _perf_tier:
+		0:
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+			RenderingServer.directional_shadow_atlas_set_size(2048, true)
+			for light in [sun, moon]:
+				light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				light.directional_shadow_split_1 = .14
+				light.directional_shadow_split_2 = .30
+				light.directional_shadow_split_3 = .56
+			sun.directional_shadow_max_distance = 220.0
+			moon.directional_shadow_max_distance = 155.0
+		1:
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+			RenderingServer.directional_shadow_atlas_set_size(1024, true)
+			for light in [sun, moon]:
+				light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				light.directional_shadow_split_1 = .22
+			sun.directional_shadow_max_distance = 76.0
+			moon.directional_shadow_max_distance = 62.0
+		2:
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+			RenderingServer.directional_shadow_atlas_set_size(1024, true)
+			for light in [sun, moon]:
+				light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			sun.directional_shadow_max_distance = 48.0
+			moon.directional_shadow_max_distance = 40.0
 
 func advance(world_time:float, preview:int, dt:float, forest_cover:float, clearance:float) -> int:
 	cycle.update(world_time,preview,dt)
@@ -128,7 +155,10 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	var key_dir := solar if sun_energy >= moon_energy else lunar
 	var rim_dir := Vector3(-key_dir.x, maxf(.22, .52 - key_dir.y * .35), -key_dir.z).normalized()
 	var rim_color := RIM_NIGHT.lerp(RIM_DAY, daylight).lerp(RIM_DUSK, maxf(dawn, dusk) * .72)
-	_set_light(rim, rim_dir, rim_color, lerpf(.22, .30, daylight) + .06 * maxf(dawn, dusk), 0.0, 1.0)
+	if _perf_tier < 2:
+		_set_light(rim, rim_dir, rim_color, lerpf(.22, .30, daylight) + .06 * maxf(dawn, dusk), 0.0, 1.0)
+	else:
+		rim.visible = false
 	atmosphere.ambient_light_color=NIGHT_AMBIENT.lerp(CLEAR_AMBIENT,daylight).lerp(DAWN_AMBIENT,dawn*.78).lerp(DUSK_AMBIENT,dusk*.65)
 	atmosphere.ambient_light_energy=lerpf(.34,.28,daylight)+.045*dawn+.045*dusk
 	atmosphere.fog_light_color=NIGHT_HAZE.lerp(CLEAR_HAZE,daylight).lerp(DAWN_HAZE,dawn*.82).lerp(DUSK_HAZE,dusk*.82)

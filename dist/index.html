@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#122421"><meta name="description" content="自由游览盛夏的幻想乡。在魔法森林采集，于雾之湖观蛙，在博丽神社摇铃参拜。"><title>幻想乡巡游 · Gensokyo Explorer</title><link rel="icon" href="assets/crest.svg"><link rel="preload" as="image" href="assets/forest-full.webp"><link rel="stylesheet" href="style-v6.css"><link rel="stylesheet" href="atlas-map.css"><link rel="stylesheet" href="grimoire-v15.css"><link rel="stylesheet" href="themes-v16.css"><link rel="stylesheet" href="combat-v19.css"><link rel="stylesheet" href="minimap-v19.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#122421"><meta name="description" content="自由游览盛夏的幻想乡。在魔法森林采集，于雾之湖观蛙，在博丽神社摇铃参拜。"><title>幻想乡巡游 · Gensokyo Explorer</title><link rel="icon" href="assets/crest.svg"><link rel="preload" as="image" href="assets/forest-full.webp"><link rel="stylesheet" href="style-v6.css"><link rel="stylesheet" href="atlas-map.css"><link rel="stylesheet" href="grimoire-v15.css"><link rel="stylesheet" href="themes-v16.css"><link rel="stylesheet" href="combat-v19.css"><link rel="stylesheet" href="minimap-v19.css"><link rel="stylesheet" href="transitions-v19.css"></head>
 <body>
 <svg id="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
 <main id="shell">
@@ -16,7 +16,7 @@
 <div class="hero-actions"><button class="primary" id="enter"><i data-icon="play"></i>开始游历</button><button class="secondary" id="notes"><i data-icon="scroll"></i>场景手记</button></div></div><button id="routePreview" class="route-preview" aria-label="打开三地游览路线图"><svg aria-hidden="true"></svg><span class="route-label"><span><i data-icon="compass"></i>全境地形</span><small>12 × 10 km</small></span></button></section>
 <section class="scene-shelf" aria-label="出发地点"><div class="shelf-head"><div class="shelf-label"><i data-icon="layers"></i><h2>出发地点</h2><small>STARTING POINT</small></div><span class="keyboard-hint"><kbd>←</kbd><kbd>→</kbd> 切换起点</span></div>
 <div class="cards" id="cards"></div></section>
-<footer><span><b class="live-dot"></b>探索端已就绪</span><span>东方 Project 同人作品 <em></em> DEMO v0.19.4</span></footer></div>
+<footer><span><b class="live-dot"></b>探索端已就绪</span><span>东方 Project 同人作品 <em></em> DEMO v0.19.5</span></footer></div>
 <div id="game" hidden><canvas id="canvas" tabindex="0" aria-label="Godot 三维自由探索场景"></canvas><div id="worldHUD"><div class="hud-town"><button class="world-back" id="leaveGame"><i data-icon="back"></i> 返回</button><span id="gameLocation"></span></div><div class="hud-tools"><button class="chip" id="gameMap" aria-label="游览地图"></button><button class="chip" id="gameSettings" aria-label="探索设置"><i data-icon="settings"></i></button><button class="chip" id="gameHelp" aria-label="操作说明"><i data-icon="help"></i></button><button class="chip" id="photoCapture" aria-label="保存留影" title="保存留影"><i data-icon="camera"></i></button><button class="chip" id="dayLabel" aria-label="光影预览" title="预览凌晨、大白天、黄昏与午夜"><i data-icon="sun"></i><span>大白天</span></button></div></div>
 <div class="flight-readouts"><span><small>海拔</small><b id="flightHeight">0 m</b></span><span><small>航速</small><b id="flightSpeedValue">0 km/h</b></span></div>
 <span class="flight-effect" id="flightEffect" hidden></span>
@@ -29,4 +29,4 @@
 </main>
 <dialog id="modal"><div class="modal-shell"><button class="close-modal round-btn" aria-label="关闭"><i data-icon="x"></i></button><div id="modalContent"></div></div></dialog>
 <div role="status" aria-live="polite" id="toast"></div>
-<script src="ui-theme-v16.js" defer></script><script src="flight-controls.js" defer></script><script src="combat-v19.js" defer></script><script src="minimap-v19.js" defer></script><script src="app-v19.4.js" defer></script><script src="trail-map-v5.1.js" defer></script><script src="flight-panel-v19.4.js" defer></script></body></html>
+<script src="ui-theme-v16.js" defer></script><script src="flight-controls.js" defer></script><script src="combat-v19.js" defer></script><script src="minimap-v19.js" defer></script><script src="app-v19.5.js" defer></script><script src="trail-map-v5.1.js" defer></script><script src="flight-panel-v19.5.js" defer></script></body></html>
