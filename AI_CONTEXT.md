@@ -8,6 +8,7 @@
 - world.gd 在 160 发以上按持续帧耗时提前降档，稳定 4 秒再升档。低档使用烘焙山体和动态天空反射。Web 自动像素预算跟随屏幕，手动分辨率保留。
 - bake_atlas_ground.py 生成每格 384px + 64px 循环边的地表细节。近景树皮、岩面用现有颜色求表面梯度，树冠用预烘焙笔触，增加近镜头渐隐、湖岸焦散和细碎反光。
 - 本次发布的 Android 并行版使用 io.github.chengtaoqu97.touhoutravel.parallel，存档独立。标准导出预设仍供持有 v0.21.0 发布签名者升级原应用。
+- **官方覆盖升级版同步构建完成**：已使用标准预设（`io.github.chengtaoqu97.touhoutravel`，`versionCode=211`）与正式发布签名密钥打包 16 KB 对齐 + v2/v3 验签通过的 `TouhouTravel-v0.21.1.apk`（83.58 MB）及同步 `TouhouTravel-v0.21.1-Web.zip`（56.97 MB），通过 `tests/dense_barrage.gd`、`world.gd`、`android_hud.gd` 严格校验并上传至 `v0.21.1` Release，可直接覆盖升级 `v0.21.0` 无损保留存档。
 
 ## v0.21.0 · 可扩展任务系统（调查异变）、地图下方指引、横屏滑动弹窗 & 魔法阵状态同步修复
 - **修复魔法阵状态不同步 Bug**：`teleport_shrines.gd` 在 `step()` 中自动检测 `is_activated` 与视觉状态差异并同步，且 `world._configure()` 读档后立即刷新全部魔法阵 3D 光柱、水晶颜色与浮标文字，彻底杜绝「显示未激活却可用」问题。
