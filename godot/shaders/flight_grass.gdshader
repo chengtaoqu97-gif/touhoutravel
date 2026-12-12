@@ -3,13 +3,7 @@ render_mode cull_disabled, specular_disabled;
 #include "res://shaders/meadow_pigment.gdshaderinc"
 #include "res://shaders/combat/spark_field.gdshaderinc"
 
-global uniform vec3 genso_rider_position;
-global uniform vec3 genso_flight_velocity;
-global uniform vec3 genso_takeoff_position;
-global uniform float genso_takeoff_impulse;
-global uniform float genso_takeoff_radius;
-global uniform float genso_flight_active;
-
+#include "res://shaders/woodland_wind.gdshaderinc"
 uniform vec2 fade_distance = vec2(40., 56.);
 varying flat vec3 root_pigment;
 varying flat float seed;
@@ -23,45 +17,13 @@ void vertex() {
 	float distance_to_view = distance(root, CAMERA_POSITION_WORLD);
 	float fade = 1.0 - smoothstep(fade_distance.x, fade_distance.y, distance_to_view);
 
-	// Slow wind banks share phase across neighbouring tufts. A higher
-	// harmonic travels along the bank and breaks up the silhouette.
-	float gust = sin(TIME * 1.33 + dot(root.xz, vec2(.169, .196)));
-	float flicker = sin(TIME * 3.23 + dot(root.xz, vec2(.49, -.29)) + seed * 2.0);
-	wind_bank=.5+.5*sin(dot(root.xz,vec2(.050,.069))-TIME*1.63+.85*sin(dot(root.xz,vec2(.036,-.023))-TIME*.47));
-	vec2 flex = vec2(.82, .57) * (.009 + .038 * wind_bank + .020 * gust + .008 * flicker);
-	float lay = 0.0;
-
-	if (genso_takeoff_impulse > .001) {
-		vec2 radial = root.xz - genso_takeoff_position.xz;
-		float radius = genso_takeoff_radius;
-		float d = length(radial);
-		if (d < radius + 3.2) {
-			float band = 1.0 - smoothstep(.1, 2.8, abs(d - radius));
-			float trail = (1.0 - smoothstep(0.0, radius + .15, d)) * .40;
-			float lift = 1.0 - smoothstep(1.0, 3.9, abs(root.y - genso_takeoff_position.y));
-			float pulse = min(1.0, band + trail) * genso_takeoff_impulse * lift;
-			flex += radial / max(d, .15) * pulse * (.36 + .16 * seed);
-			lay += pulse * .69;
-		}
-	}
-	if (genso_flight_active > .01) {
-		vec3 relative = root - genso_rider_position;
-		float altitude = -relative.y;
-		if (altitude > -.22 && altitude < 5.6 && dot(relative.xz, relative.xz) < 144.0) {
-			float speed = length(genso_flight_velocity.xz);
-			vec2 forward = genso_flight_velocity.xz / max(speed, .05);
-			float along = dot(relative.xz, forward);
-			vec2 sideways = relative.xz - forward * along;
-			float side2 = dot(sideways, sideways);
-			float corridor = 1.0 - smoothstep(.07, 9.0, side2);
-			float stream = smoothstep(-10.2, -4.2, along) * (1.0 - smoothstep(.74, 4.1, along));
-			float falloff = (1.0 - smoothstep(.6, 5.6, altitude)) * smoothstep(3.0, 36.0, speed);
-			float pressure = corridor * stream * falloff * genso_flight_active;
-			flex += (sideways * .20 + forward * .42) * pressure;
-			lay += pressure * .43;
-		}
-	}
-
+	vec3 wind=summer_breeze(root,TIME);
+	wind_bank=wind.z;
+	float flicker=sin(TIME*3.4-dot(root.xz,vec2(.49,-.29))+seed*2.);
+	vec4 wake=broom_wind(root);
+	vec2 flex=wind.xy*.094 + vec2(.008,.014)*flicker + wake.xz*.64;
+	float lay=wind.z*.12+wake.w*.71;
+	NORMAL=normalize(NORMAL+to_branch_space(MODEL_MATRIX,vec3(-flex.x,0.,-flex.y))*UV.y*1.9);
 	spell_glow = 0.0;
 	if (genso_spell_power > .001 && spark_near_segment(root, 10.0)) {
 		vec4 field = spark_segment_offset(root);

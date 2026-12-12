@@ -1,6 +1,13 @@
 # AI_CONTEXT
 
-版本 **v0.21.1**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+版本 **v0.21.2**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## v0.21.2 · 夏林风场与穿叶飞行
+
+- `leaf_boughs.gd` 在建树时生成多方向叶簇，采用 `bake_canopy_sprigs.py` 生成的四格图集。UV2.y 为叶尖权重，近远景共享裁剪阴影和透光。主林区和山地仍使用 MultiMesh。
+- `woodland_wind.gdshaderinc` 是树、柳条、林下植物与花草的共用风场。`FlightAtmosphere` 维护世界坐标 `genso_wake_elbow` 和 `genso_wake_tail`（xyz 位置，w 强度），转向、刹车平滑衰减，传送清空。
+- `tree_volumes.gd` 与 `combat_trace.gd` 只保留实木阻挡，手工林按树干中轴分段。测试覆盖 `woodland_wind`、`mountain_trees`、`flight_smoke`、`dense_barrage`。旧 `combat_smoke` 在基线与本版均有相同的 20 项失败，仍断言满 P=4、符卡消耗=1，现行规则是 200/100。
+- Web 资源与缓存 v21.2，Android versionCode 212。本次提供并行安装包，沿用 v0.21.1 并行版签名。正式版需使用原发布密钥另行签名。
 
 ## v0.21.1 · 弹幕性能与近景材质
 

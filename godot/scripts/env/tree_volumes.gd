@@ -4,17 +4,11 @@ extends RefCounted
 const MISS := Vector4(0, 0, 0, 2)
 var branches: Array[Vector3] = []
 var branch_radii := PackedFloat32Array()
-var crowns: Array[Vector3] = []
-var crown_radii: Array[Vector3] = []
 
 func add_branch(a: Vector3, b: Vector3, radius: float) -> void:
 	branches.append(a)
 	branches.append(b)
 	branch_radii.append(radius)
-
-func add_crown(center: Vector3, extent: Vector3) -> void:
-	crowns.append(center)
-	crown_radii.append(extent)
 
 static func quadratic_entry(offset: Vector3, travel: Vector3, radius: float) -> float:
 	var b := offset.dot(travel)
@@ -56,8 +50,5 @@ func sweep(a: Vector3, delta: Vector3, pad: Vector3) -> Vector4:
 	var best := MISS
 	for i in branch_radii.size():
 		var hit := capsule(a,delta,branches[i*2],branches[i*2+1],branch_radii[i]+maxf(pad.x,maxf(pad.y,pad.z)))
-		if hit.w < best.w: best = hit
-	for i in crowns.size():
-		var hit := ellipsoid(a,delta,crowns[i],crown_radii[i]+pad)
 		if hit.w < best.w: best = hit
 	return best

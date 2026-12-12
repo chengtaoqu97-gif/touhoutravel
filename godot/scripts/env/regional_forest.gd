@@ -10,6 +10,7 @@ const FOREST := Vector2(-3200., 1100.)
 const SHRINE := Vector2(2040., 630.)
 const CLOSE_STEP := 12.5
 const MAT := preload("res://shaders/regional_foliage.gdshader")
+const Boughs = preload("res://scripts/env/leaf_boughs.gd")
 const SPRIG := preload("res://canopy_sprigs.png")
 const BARK := preload("res://forest_bark.webp")
 const DARK := Color("#41493c")
@@ -155,6 +156,7 @@ class TreePlacement:
 const Volumes = preload("res://scripts/env/tree_volumes.gd")
 var templates: Array[Volumes] = [Volumes.new(), Volumes.new()]
 var recording: Volumes
+var crown_lod := 0
 var contact_cells: Dictionary = {}
 
 func _tree(ix: int, iz: int, far_tree: bool) -> TreePlacement:
@@ -328,15 +330,16 @@ func _commit_tile(key: Vector3i) -> void:
 		var tile := _size(key.z)
 		mm.custom_aabb = AABB(Vector3(-36., lowest[species] - 5., -36.), Vector3(tile + 72., highest[species] - lowest[species] + 42., tile + 72.))
 		mm.visible_instance_count = count
-		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.z == 0 and not compact else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.z == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		batch.visible = true
 		nodes.append(batch)
 	active[key] = nodes
 	_clear_work()
 
-# A shared one-surface mesh per tree, including bark, leaf masses and close
-# foliage cutouts. The round broadleaf and layered cedar have distinct skylines.
+# A shared one-surface mesh per tree, including bark and open leaf sprays
+# with progressively fewer layers. The round broadleaf and layered cedar have distinct skylines.
 func _build_mesh(level: int, cedar: bool, material: Material) -> ArrayMesh:
+	crown_lod=level
 	recording = templates[int(cedar)] if level==0 else null
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -347,13 +350,13 @@ func _build_mesh(level: int, cedar: bool, material: Material) -> ArrayMesh:
 			var a := 2.4 * i + .37
 			var center := Vector3(cos(a) * .27, .57 + sin(a * 1.6) * .095, sin(a) * .22)
 			if cedar:
-				_conifer_skirt(st, center, .235, .52, 5, i, true)
+				_conifer_skirt(st, center, .235, .52, i)
 			else:
-				_crown(st, center, Vector3(.31, .26, .21), 7, 3, i, DARK, LIT)
+				_crown(st, center, Vector3(.31, .26, .21), i, DARK, LIT)
 		if cedar:
-			_conifer_skirt(st, Vector3(0., .63, 0.), .23, .55, 5, 4, true)
+			_conifer_skirt(st, Vector3(0., .63, 0.), .23, .55, 4)
 		else:
-			_crown(st, Vector3(.03, .79, .01), Vector3(.30, .22, .29), 7, 3, 4, DARK, LIT)
+			_crown(st, Vector3(.03, .79, .01), Vector3(.30, .22, .29), 4, DARK, LIT)
 	else:
 		var near_tree := level == 0
 		var root := Vector3(0., -.04, 0.)
@@ -373,16 +376,13 @@ func _build_mesh(level: int, cedar: bool, material: Material) -> ArrayMesh:
 			for i in (6 if near_tree else 4):
 				var t := float(i) / (5. if near_tree else 3.)
 				var c := Vector3(sin(i * 1.8) * .021, lerpf(.24, .84, t), cos(i * 2.8) * .022)
-				var edge_sides := 9 if near_tree and not compact else (8 if near_tree else 7)
-				_conifer_skirt(st, c, lerpf(.295, .105, t), lerpf(.49, .26, t), edge_sides, i, false, near_tree and not compact and i < 2)
+				_conifer_skirt(st, c, lerpf(.295, .105, t), lerpf(.49, .26, t), i, near_tree and not compact and i < 2)
 				if near_tree:
-					# Fingered branch tips break up the stacked silhouette at close range.
-					var tips := 4 if compact else 7
-					for j in tips:
-						var phi := j*TAU/tips+i*2.4
-						var spread := Vector3(cos(phi),0.,sin(phi))
-						var tip := c+spread*lerpf(.285,.095,t)+Vector3.UP*lerpf(.13,.058,t)
-						_leaf_card(st,tip,(spread+Vector3.UP*.3).normalized(),lerpf(.067,.031,t),FIR_LIT,j%4,phi*.17)
+					for j in 3:
+						var phi := i*2.4+j*TAU/3.
+						var d := Vector3(cos(phi),0.,sin(phi))
+						var tip := c+d*lerpf(.205,.074,t)+Vector3.UP*lerpf(.16,.077,t)
+						_branch(st,Vector3(0.,c.y+.13,0.),tip,.009,.002,3)
 		else:
 			var fork := Vector3(.04, .36, -.012)
 			var heart := Vector3(.012, .71, .036)
@@ -397,9 +397,7 @@ func _build_mesh(level: int, cedar: bool, material: Material) -> ArrayMesh:
 					center = Vector3(.01, .898, .033)
 				var radius := Vector3(.222 + .014 * cos(phi), .125 + .015 * f, .19) * (1. + .17 * sin(i * 5.4))
 				var tint := LIT.lerp(Color("#afa959"), .08 + .11 * sin(i * 1.2))
-				var side_count := 9 if near_tree and not compact else (7 if near_tree else 5)
-				var rows := 4 if near_tree and not compact else (3 if near_tree else 2)
-				_crown(st, center, radius * (1. if near_tree else 1.06), side_count, rows, i, DARK, tint)
+				_crown(st, center, radius * (1. if near_tree else 1.06), i, DARK, tint)
 				if near_tree or i % 2 == 0:
 					var joint := fork.lerp(heart, f * .64) + direction * .12 + Vector3.UP * .042
 					_branch(st, fork.lerp(heart, f * .44), joint, .018, .011, 5 if not compact else 4)
@@ -407,17 +405,7 @@ func _build_mesh(level: int, cedar: bool, material: Material) -> ArrayMesh:
 					if near_tree and i < (2 if compact else 4):
 						var offshoot := center + direction.rotated(Vector3.UP, .77) * .15 + Vector3.DOWN * .033
 						_branch(st, joint, offshoot, .007, .0028, 4)
-						_crown(st, offshoot, Vector3(.114, .074, .104), 5, 2, i + 7, DARK, tint)
-				if near_tree:
-					var leaf_count := 8 if compact else 10
-					for j in leaf_count:
-						var a := j * 2.39996 + phi
-						var y := .92 - 1.75 * (j + .5) / leaf_count
-						var r := sqrt(1. - y * y)
-						var face := Vector3(cos(a) * r, y, sin(a) * r)
-						var col := DARK.lerp(tint, .54 + y * .28)
-						var n := (face + Vector3.UP * .43).normalized()
-						_leaf_card(st, center + radius * face * 1.10, n, .079 + .034 * sin(a), col, (j + i) % 4, a)
+						_crown(st, offshoot, Vector3(.114, .074, .104), i + 7, DARK, tint)
 	st.index()
 	return st.commit()
 
@@ -438,7 +426,7 @@ func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3, col:
 	_vertex(st, a, n, col, kind, Vector2.ZERO)
 
 func _branch(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, sides: int) -> void:
-	if recording: recording.add_branch(a,b,maxf(ra,rb))
+	if recording and ra>=.025: recording.add_branch(a,b,maxf(ra,rb))
 	var axis := a.direction_to(b)
 	var tangent := axis.cross(Vector3.FORWARD if absf(axis.y) > .8 else Vector3.UP).normalized()
 	var bitangent := axis.cross(tangent)
@@ -452,55 +440,16 @@ func _branch(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, side
 		_face(st, a + u * ra, a + v * ra, b + v * rb, n, col, 0.)
 		_face(st, a + u * ra, b + v * rb, b + u * rb, n, col, 0.)
 
-func _crown(st: SurfaceTool, center: Vector3, radius: Vector3, sides: int, rows: int, variant: int, dark: Color, lit: Color) -> void:
-	if recording: recording.add_crown(center,radius*1.12)
-	var pos := PackedVector3Array()
-	var norm := PackedVector3Array()
-	var colors := PackedColorArray()
-	for j in range(rows + 1):
-		var t := PI * j / rows
-		for i in sides:
-			var az := TAU * i / sides + .25 * (j % 2) + variant * .6
-			var dir := Vector3(cos(az) * sin(t), cos(t), sin(az) * sin(t))
-			var folds := .13 * sin(az * 3. + variant + j * .85) + .06 * cos(az * 2. - variant)
-			var rim := sin(t)
-			pos.append(center + dir * radius * (1. + folds * rim)
-					+ Vector3.UP * (.10 * radius.y * rim * cos(az * 3. + variant)))
-			var n := (dir / radius).normalized()
-			norm.append((n+Vector3.UP*.31).normalized())
-			var index := clampf(.52 + .41 * n.y - .12 * n.x + .08 * n.z + folds, 0., 1.)
-			colors.append(dark.lerp(lit, index))
-	for j in rows:
-		for i in sides:
-			var a := j * sides + i
-			var b := j * sides + (i + 1) % sides
-			var c := b + sides
-			var d := a + sides
-			# Spherical parametrisation is clockwise when viewed from outside.
-			if j > 0:
-				for k: int in [a, c, b]:
-					_vertex(st, pos[k], norm[k], colors[k], .5, Vector2.ZERO)
-			if j + 1 < rows:
-				for k: int in [a, d, c]:
-					_vertex(st, pos[k], norm[k], colors[k], .5, Vector2.ZERO)
+func _crown(st: SurfaceTool, center: Vector3, radius: Vector3, variant: int, dark: Color, lit: Color, cedar: bool = false) -> void:
+	var count := 4 if crown_lod==2 else (5 if crown_lod==1 else (12 if compact else 17))
+	if variant>=7 and crown_lod==0: count=7
+	Boughs.cluster(st,center,radius,dark,lit,variant*2.37,count,2 if cedar else -1)
 
-func _conifer_skirt(st: SurfaceTool, base: Vector3, r: float, h: float, sides: int, variant: int, grove: bool, tiered: bool = false) -> void:
+func _conifer_skirt(st: SurfaceTool, base: Vector3, r: float, h: float, variant: int, tiered: bool = false) -> void:
 	# Layer asymmetrical boughs with rounded shoulders, including in skyline LOD.
 	var extent := Vector3(r*1.03,h*.40,r*.90)
 	var offset := Vector3(.17*r*cos(variant),h*.36,.19*r*sin(variant))
-	_crown(st,base+offset,extent,maxi(6,sides),3,variant,FIR_DARK,FIR_LIT)
+	_crown(st,base+offset,extent,variant,FIR_DARK,FIR_LIT,true)
 	if tiered:
 		var spur := Vector3(cos(variant*2.4)*r*.6,h*.32,sin(variant*2.4)*r*.62)
-		_crown(st,base+spur,extent*.64,6,3,variant+2,FIR_DARK,FIR_LIT)
-
-func _leaf_card(st: SurfaceTool, c: Vector3, n: Vector3, r: float, col: Color, tile: int, roll: float) -> void:
-	var lateral := n.cross(Vector3.UP).normalized()
-	if lateral.length_squared() < .1:
-		lateral = Vector3.RIGHT
-	lateral = lateral.rotated(n, roll) * r
-	var up := lateral.normalized().cross(n) * r
-	var pos := [c - lateral - up, c + lateral - up, c + lateral + up, c - lateral + up]
-	var base := Vector2(tile % 2, tile >> 1) * .5
-	var uv := [base + Vector2(.006, .494), base + Vector2(.494, .494), base + Vector2(.494, .006), base + Vector2(.006, .006)]
-	for i: int in [0, 1, 2, 0, 2, 3]:
-		_vertex(st, pos[i], n, col, 1., uv[i])
+		_crown(st,base+spur,extent*.64,variant+2,FIR_DARK,FIR_LIT,true)

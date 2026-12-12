@@ -48,3 +48,5 @@ genso_water_contact={"type":"float","value":0.0}
 genso_spell_start={"type":"vec3","value":Vector3(0, 0, 0)}
 genso_spell_end={"type":"vec3","value":Vector3(0, 0, 0)}
 genso_spell_power={"type":"float","value":0.0}
+genso_wake_elbow={"type":"vec3","value":Vector3(0, 0, 0)}
+genso_wake_tail={"type":"vec4","value":Vector4(0, 0, 0, 0)}

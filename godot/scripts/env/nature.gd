@@ -4,6 +4,7 @@ extends Node3D
 var rng := RandomNumberGenerator.new()
 var _design_rng := RandomNumberGenerator.new()
 var _library: Dictionary = {}
+var trunks: Dictionary = {}
 var _placements: Dictionary = {}
 var _materials: Dictionary = {}
 var _batches: Array[MultiMeshInstance3D] = []
@@ -19,6 +20,7 @@ const FLOWER_ROSE := 3
 const FLOWER_BUTTER := 2
 const BARK_PAINT := preload("res://forest_bark.webp")
 const STONE_PAINT := preload("res://stream_stone.webp")
+const Boughs = preload("res://scripts/env/leaf_boughs.gd")
 const SPRIG_ATLAS := preload("res://canopy_sprigs.png")
 
 func _ready() -> void:
@@ -55,20 +57,34 @@ void vertex() {
 	float fade_end=INSTANCE_CUSTOM.g*1024.0;
 	if(fade_end>1.0){
 		float range=distance(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
-		distance_alpha=1.0-smoothstep(INSTANCE_CUSTOM.r*1024.0,fade_end,range);
-		if(INSTANCE_CUSTOM.b>0.01){distance_alpha*=smoothstep(INSTANCE_CUSTOM.b*1024.0,INSTANCE_CUSTOM.b*1024.0+13.0,range);}
+		float fade_start=INSTANCE_CUSTOM.r*1024.;
+		float switch_over=INSTANCE_CUSTOM.b*1024.;
+		// Keep both LODs complementary, even when the wind opens a gap.
+		float stagger=fract(dot(MODEL_MATRIX[3].xz,vec2(.113,.207)))*9.;
+		if(switch_over>1.) {
+			distance_alpha=-smoothstep(switch_over+stagger,switch_over+stagger+4.,range)
+				*(1.-smoothstep(fade_start,fade_end,range));
+		} else {
+			if(INSTANCE_CUSTOM.a<.5) {
+				fade_start+=stagger;
+				fade_end=fade_start+4.;
+			}
+			distance_alpha=1.-smoothstep(fade_start,fade_end,range);
+		}
 	}
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	@SWAY@
 	@CROWN_NORMAL@
 	bounce_tint=hemisphere_fill(face_world,wp,genso_daylight,vec3(1.));
+	if(abs(distance_alpha)<.001) VERTEX=vec3(0.);
 }
 void fragment() {
-	// Dither out only foliage crossing the lens. The physics tree stays intact.
-	float coverage=distance_alpha@LENS@;
+	// Dither out only foliage crossing the lens. The physics trunk stays solid.
+	float coverage=abs(distance_alpha)@LENS@;
 	if(coverage<.997){
-		vec2 pix=mod(floor(FRAGCOORD.xy),vec2(4.0));
-		float stipple=fract(dot(pix,vec2(.754877666,.569840296)));
+		vec2 pix=floor(FRAGCOORD.xy);
+		float stipple=fract(52.982*fract(dot(pix,vec2(.06711056,.00583715))));
+		if(distance_alpha<0.) stipple=1.-stipple;
 		if(coverage<=stipple){discard;}
 	}
 	vec3 pigment=COLOR.rgb;
@@ -78,31 +94,20 @@ void fragment() {
 	ROUGHNESS=.91;
 }
 """
-	var lens := "*smoothstep(.85,2.55,-VERTEX.z)" if key in ["canopy","sprig","willow","plant"] else ""
+	var lens := "*leaf_visibility(wp,CAMERA_POSITION_WORLD)" if key in ["sprig","willow","plant"] else ""
 	code = code.replace("@LENS@", lens)
 	var movement := ""
 	var brush := ""
 	match key:
-		"canopy":
-			movement = """
-	float phase=dot(MODEL_MATRIX[3].xz,vec2(.041,.083));
-	float lift=smoothstep(.28,.87,VERTEX.y);
-	float gust=sin(TIME*.69+phase);
-	VERTEX.x+=(gust*.0058+sin(TIME*1.61+phase+VERTEX.y*9.1)*.0014)*lift;
-	VERTEX.z+=cos(TIME*.53+phase+VERTEX.x*8.1)*.0041*lift;"""
-			brush = """
-	vec2 uv=vec2(wp.x+.54*wp.y,wp.z+.73*wp.y);
-	// One filtered cluster wash and one leaf impression replace eight hashes
-	// and a regular procedural grid. Both dissolve naturally through mipmaps.
-	vec3 patches=texture(strokes,uv*.056).rgb;
-	vec3 sprays=texture(strokes,uv*vec2(.31,.53)+patches.bg*.038).rgb;
-	float under=smoothstep(.29,.70,patches.g*.55+sprays.r*.28+patches.b*.17);
-	float tips=smoothstep(.40,.89,local_pos.y);
-	float flecks=smoothstep(.57,.82,sprays.g)*smoothstep(.37,.65,patches.b);
-	pigment*=mix(vec3(.61,.72,.81),vec3(1.22,1.18,1.01),under);
-	pigment*=mix(vec3(.86,.93,.98),vec3(1.09,1.06,.94),tips);
-	pigment+=vec3(.115,.106,.043)*flecks*(.45+.55*tips);"""
 		"wood":
+			movement="""
+		float reach=smoothstep(.16,.42,length(VERTEX.xz));
+		float tip=smoothstep(.33,.95,VERTEX.y);
+		float flex=max(reach,.57*tip);
+		if(flex>.001 && distance(wp,CAMERA_POSITION_WORLD)<105.) {
+			vec3 sway=bough_motion(wp,MODEL_MATRIX[3].xyz,VERTEX.y,0.,TIME,1.);
+			VERTEX+=to_branch_space(MODEL_MATRIX,sway)*flex*.81;
+		}"""
 			brush = """
 	vec3 n=normalize(face_world);
 	// The two near-vertical projections use different grain directions.
@@ -117,7 +122,8 @@ void fragment() {
 	float ridge=smoothstep(.36,.55,grain);
 	pigment=bark*mix(vec3(.59,.67,.69),vec3(1.11,1.07,1.02),pigment*1.38);
 	pigment*=1.0-seam*.27;
-	pigment+=ridge*vec3(.103,.074,.044);
+	pigment+=ridge*vec3(.095,.072,.050);
+	pigment=mix(pigment,vec3(.19,.17,.148),.13);
 	float pockets=texture(strokes,wp.xz*.092+wp.y*.036).g+.34*texture(strokes,wp.xz*.45+wp.y*.12).b;
 	float foot=(1.0-smoothstep(.036,.23,local_pos.y))*.39;
 	float moss=smoothstep(.94-foot,1.14-foot,pockets+max(n.y,0.0)*.20);
@@ -144,9 +150,16 @@ void fragment() {
 	pigment*=mix(vec3(.62,.75,.84),vec3(1.),smoothstep(.06,.73,wp.y));"""
 		"plant":
 			movement = """
-	float bend=sin(TIME*1.54+wp.x*.39+wp.z*.74);
-	VERTEX.x+=bend*.038*UV.y*UV.y;
-	VERTEX.z+=.016*cos(TIME*1.1+wp.z)*UV.y;"""
+	vec3 wind=summer_breeze(wp,TIME);
+	vec4 wake=broom_wind(wp);
+	float stem=smoothstep(.0,.25,local_pos.y);
+	float sway=stem*(.6+.4*UV.y);
+	vec2 flex=wind.xy*(.086+.13*stem)+wake.xz*.78;
+	vec3 bend=to_branch_space(MODEL_MATRIX,vec3(flex.x,0.,flex.y))*sway;
+	VERTEX+=bend;
+	VERTEX.y*=1.-.62*sway*wake.w;
+	NORMAL=normalize(NORMAL-.74*bend);
+	face_world=normalize(MODEL_NORMAL_MATRIX*NORMAL);"""
 			brush = """
 		float shore=(1.-smoothstep(640.,1200.,abs(wp.z+90.)))
 		          *(1.-smoothstep(440.,1170.,abs(wp.x)))
@@ -163,19 +176,24 @@ void fragment() {
 		code=code.replace("varying vec3 wp;","global uniform float genso_night;\nvarying vec3 wp;")
 		brush="""float rim=smoothstep(.141,.185,local_pos.y);
 		EMISSION=genso_night*rim*mix(pigment,vec3(.32,.65,.98),.18)*(.48+.22*(1.0-smoothstep(.0,.043,abs(local_pos.y-.18))));"""
+	if key in ["sprig","willow","plant","wood"]:
+		code=code.replace("varying vec3 wp;", '#include "res://shaders/woodland_wind.gdshaderinc"\nvarying vec3 wp;')
 	if key in ["sprig", "willow"]:
-		movement="""float height=smoothstep(.24,.81,VERTEX.y);
-		float breeze=sin(TIME*.69+dot(MODEL_MATRIX[3].xz,vec2(.041,.083)));
-		VERTEX.x+=(breeze*.0058+sin(TIME*1.86+wp.y*.73+wp.x*.27)*.0019)*height;
-		VERTEX.z+=cos(TIME*.53+dot(MODEL_MATRIX[3].xz,vec2(.041,.083))+VERTEX.x*8.1)*.0041*height;"""
+		movement="""float tip=@TIP@;
+		vec3 base=MODEL_MATRIX[3].xyz;
+		float far_band=step(62.,distance(base,CAMERA_POSITION_WORLD));
+		vec3 sway=bough_motion(wp,base,local_pos.y,tip,TIME,far_band);
+		VERTEX+=to_branch_space(MODEL_MATRIX,sway);
+		NORMAL=normalize(NORMAL+vec3(sway.x*.18,sway.y*.7,sway.z*.18));
+		wp+=sway;""".replace("@TIP@", "UV.y*1.85" if key=="willow" else "UV2.y")
 		code=code.replace("varying vec3 wp;","uniform sampler2D atlas : source_color,filter_linear_mipmap,repeat_disable;\nvarying vec3 wp;")
 		brush="""vec4 spray=texture(atlas,UV);
-		if(spray.a<.40){discard;}
-		vec3 foliage_ink=mix(vec3(.51,.62,.66),vec3(1.23,1.15,1.01),spray.rgb);
+		if(spray.a<.33){discard;}
+		vec3 foliage_ink=mix(vec3(.45,.61,.68),vec3(1.38,1.35,1.23),spray.rgb);
 		float warm=smoothstep(.025,.235,pigment.r-pigment.g);
 		pigment*=mix(foliage_ink,vec3(dot(foliage_ink,vec3(.24,.63,.13))),warm);"""
-	if key in ["canopy","sprig","willow","plant","wood","stone"]:
-		var foliage := key in ["canopy","sprig","willow","plant"]
+	if key in ["sprig","willow","plant","wood","stone"]:
+		var foliage := key in ["sprig","willow","plant"]
 		if foliage:
 			code+="""#include "res://shaders/foliage_lighting.gdshaderinc"
 void light(){
@@ -191,15 +209,15 @@ void light(){
 	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*band/3.14159;
 }"""
 	var crown_transfer := ""
-	if key in ["canopy","sprig","willow"]:
+	if key in ["sprig","willow"]:
 		crown_transfer = """vec3 dome=normalize(vec3(VERTEX.x, (VERTEX.y-.53)*1.28+.033, VERTEX.z)+vec3(.0001));
-		NORMAL=normalize(NORMAL*.59+dome*.41+vec3(0.,.12,0.));
+		NORMAL=normalize(NORMAL*.68+dome*.32+vec3(0.,.17,0.));
 		face_world=normalize(MODEL_NORMAL_MATRIX*NORMAL);"""
 	code=code.replace("@CROWN_NORMAL@",crown_transfer)
 	shader.code = code.replace("@SWAY@",movement).replace("@BRUSH@",brush)
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
-	if key in ["canopy","wood","stone"]:
+	if key in ["wood","stone"]:
 		mat.set_shader_parameter("strokes",preload("res://atlas_brush.png"))
 	if key=="wood" or key=="stone":
 		mat.set_shader_parameter("paint",BARK_PAINT if key=="wood" else STONE_PAINT)
@@ -254,7 +272,7 @@ func _tube(st:SurfaceTool,a:Vector3,b:Vector3,ra:float,rb:float,ca:Color,cb:Colo
 			_flat(st,b,b+m*rb,b+n*rb,axis,cb)
 
 func _ellipse(st:SurfaceTool,center:Vector3,r:Vector3,low:Color,high:Color,
-		sides:int=10,rows:int=6,noise:float=0.0,seed_val:float=0.0,crown_shelves:bool=false) -> void:
+		sides:int=10,rows:int=6,noise:float=0.0,seed_val:float=0.0) -> void:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -264,17 +282,10 @@ func _ellipse(st:SurfaceTool,center:Vector3,r:Vector3,low:Color,high:Color,
 			var a := TAU*float(i)/sides+.11*sin(t*2.0)
 			var direction := Vector3(sin(t)*cos(a),cos(t),sin(t)*sin(a))
 			var wave := sin(direction.dot(Vector3(8.9,5.1,5.6))+seed_val)*.55+cos(direction.dot(Vector3(-6.8,9.4,3.5))-seed_val)*.32+sin(3*a+seed_val)*sin(t)*.13
-			var shelf := 0.0
-			if crown_shelves:
-				var lobe := cos(a*3.0+seed_val+.46*cos(t*2.0))
-				var lip := cos(a*5.0-seed_val*.71)*.29
-				shelf=sin(t)*(.10*lobe+.05*lip)+.031*sin(t*4.5+seed_val)
-			points.append(center+direction*r*(1.0+noise*wave+shelf))
+			points.append(center+direction*r*(1.0+noise*wave))
 			var normal := (direction / r).normalized()
-			if crown_shelves:
-				normal = (direction * Vector3(.79,.61,.79) + Vector3.UP*.31).normalized()
 			normals.append(normal)
-			var sun := clampf(.43+.44*direction.y+.09*direction.z-.06*direction.x+wave*noise*.75+shelf*.88,0,1)
+			var sun := clampf(.43+.44*direction.y+.09*direction.z-.06*direction.x+wave*noise*.75,0,1)
 			colors.append(low.lerp(high,sun))
 	for j in rows:
 		for i in sides:
@@ -300,28 +311,6 @@ func _leaf(st:SurfaceTool,base:Vector3,direction:Vector3,width:float,normal:Vect
 	_tri(st,base,ridge,right,n,n,n,stem_color,top_color,top_color.darkened(.08),Vector2.ZERO,Vector2(.5,.48),Vector2(1,.48))
 	_tri(st,left,tip,ridge,n,n,n,top_color,tip_color,top_color,Vector2(0,.48),Vector2(.5,1),Vector2(.5,.48))
 	_tri(st,ridge,tip,right,n,n,n,top_color,tip_color,top_color.darkened(.08),Vector2(.5,.48),Vector2(.5,1),Vector2(1,.48))
-
-func _sprig(st:SurfaceTool,center:Vector3,r:float,face:Vector3,roll:float,col:Color,tile:int) -> void:
-	var n:=face.normalized()
-	var sideways:=n.cross(Vector3.UP)
-	if sideways.length_squared()<.001:
-		sideways=Vector3.RIGHT
-	sideways=sideways.normalized().rotated(n,roll)
-	var up:=sideways.cross(n).normalized()
-	var right:=sideways*r*.50
-	var top:=up*r*.50
-	var a:=center-right-top
-	var b:=center+right-top
-	var c:=center+right+top
-	var d:=center-right+top
-	var origin:=Vector2(tile%2,tile>>1)*.5
-	var ua:=origin+Vector2(.006,.494)
-	var ub:=origin+Vector2(.494,.494)
-	var uc:=origin+Vector2(.494,.006)
-	var ud:=origin+Vector2(.006,.006)
-	var shadow:=col.darkened(.07)
-	_tri(st,a,b,c,n,n,n,shadow,shadow,col,ua,ub,uc)
-	_tri(st,a,c,d,n,n,n,shadow,col,col,ua,uc,ud)
 
 func _random_dir(angle:float) -> Vector3:
 	return Vector3(cos(angle),0,sin(angle))
@@ -374,9 +363,9 @@ func _buttress(st:SurfaceTool, direction:Vector3, lean:Vector3, reach:float,
 func _tree_mesh(kind:int,variant:int,coarse:bool=false) -> ArrayMesh:
 	_design_rng.seed=31217+kind*317+variant*1009
 	var bark := _surface("wood")
-	var crown := _surface("canopy")
+	var crown := _surface("sprig")
 	var willow := kind == TREE_WILLOW
-	var foliage := _surface("willow" if willow else "sprig")
+	var foliage := _surface("willow") if willow else null
 	var far_tree := coarse or kind==3
 	var ancient := kind==1
 	var fruit := kind==2
@@ -420,6 +409,8 @@ func _tree_mesh(kind:int,variant:int,coarse:bool=false) -> ArrayMesh:
 	var foot:=Vector3.UP*.088+lean*.25
 	var wrist:=Vector3.UP*.172+lean*.49+lean.rotated(Vector3.UP,PI*.44)*.18
 	var neck:=heart.lerp(summit,.57)-lean*.18
+	if not coarse:
+		trunks["tree_%d_%d"%[kind,variant]] = [[base,foot,wrist,split,heart,neck,summit],diameter]
 	var trunk_sides:=9 if far_tree else (12 if compact else 16)
 	_stem(bark,[base,foot,wrist,split,heart,neck,summit],[diameter*1.48,diameter*.96,diameter*.80,diameter*.70,diameter*.49,diameter*.31,diameter*.12],trunk_sides,dark_bark,lit_bark)
 	if not far_tree:
@@ -445,9 +436,15 @@ func _tree_mesh(kind:int,variant:int,coarse:bool=false) -> ArrayMesh:
 		if i==count:
 			rr*=1.09
 		var tint := leafy.lerp(highlight,_design_rng.randf_range(.0,.28)+.11*f)
-		var crown_sides:=9 if far_tree else (10 if compact else 13)
-		var crown_rows:=4 if far_tree else (5 if compact else 6)
-		_ellipse(crown,end,rr*(1.04 if far_tree else .93),shadow_color,tint,crown_sides,crown_rows,.22,3.1*i+spin,true)
+		var leaves := 7 if far_tree else (15 if compact else 21)
+		var family := 1 if maple else (2 if willow else -1)
+		Boughs.cluster(crown,end,rr,shadow_color,tint,3.1*i+spin,leaves,family)
+		if not far_tree:
+			# The last two tapered forks tie the open sprays into the branch.
+			for k in 2:
+				var outward := _random_dir(spin+i*2.4+float(k)*2.56)
+				var twig := end+rr*(outward*.74+Vector3.UP*(.27+.31*k))
+				_tube(bark,end.lerp(joint,.14),twig,diameter*.078,diameter*.012,lit_bark,dark_bark,3)
 		if willow:
 			var strands := 4 if far_tree else (8 if compact else 13)
 			for j in strands:
@@ -458,16 +455,6 @@ func _tree_mesh(kind:int,variant:int,coarse:bool=false) -> ArrayMesh:
 				var bend := _design_rng.randf_range(.038,.09)
 				var fall := _design_rng.randf_range(.13,.39) * (1.0-.27*f)
 				_willow_strand(foliage,root,trailing,bend,fall,.021 if far_tree else .028,tint,phi)
-		var sprays:=0 if willow else (4 if far_tree else (13 if compact else 24))
-		for j in sprays:
-			var theta:=j*2.39996+spin+i*.71
-			var y:=1.-2.*(j+.5)/sprays
-			var radial:=Vector3(cos(theta)*sqrt(1.-y*y),y,sin(theta)*sqrt(1.-y*y))
-			var size:=rr.x*_design_rng.randf_range(.77,1.42)
-			var hub:=end+rr*radial*(.93 if far_tree else 1.01)
-			var norm:=(radial*Vector3(1.,.69,1.)+Vector3.UP*.22).normalized()
-			var leaf_tint:=shadow_color.lerp(tint,clampf(.52+y*.36+_design_rng.randf_range(-.08,.11),0,1))
-			_sprig(foliage,hub,size,norm,theta+_design_rng.randf_range(-.92,.72),leaf_tint,(1 if maple else (j+i)%4))
 		if blossom:
 			# Upright ruffled flower panicles sit outside the lower leaf sprays.
 			var clusters:=3 if far_tree else 6
@@ -476,7 +463,7 @@ func _tree_mesh(kind:int,variant:int,coarse:bool=false) -> ArrayMesh:
 				var radial:=Vector3(cos(a), .38+.51*sin(a*2.26), sin(a))
 				var nub:=end+rr*radial*.85
 				var petal:=tint.lerp(highlight,.18+.25*radial.y)
-				_ellipse(crown,nub,rr*Vector3(.40,.61,.38),shadow_color,petal,6,3,.21,a)
+				Boughs.cluster(crown,nub,rr*Vector3(.38,.58,.36),tint,petal,a,4,0)
 		var side := Vector3(-direction.z,0,direction.x) * (1.0 if i%2==0 else -1.0)
 		if i<count and ((not far_tree and (not compact or i%2==0)) or (far_tree and i==1)):
 			var fork := joint.lerp(end,.36)
@@ -484,33 +471,14 @@ func _tree_mesh(kind:int,variant:int,coarse:bool=false) -> ArrayMesh:
 			_tube(bark,fork,young_tip,diameter*.165,diameter*.032,lit_bark,dark_bark,5)
 			var small_rr:=rr*Vector3(.67,.63,.71)
 			var small_tint:=tint.lerp(leafy,.55)
-			_ellipse(crown,young_tip,small_rr,shadow_color,small_tint,6 if far_tree else 8,3 if far_tree else 4,.22,2.42*i,true)
-			if not far_tree and not willow:
-				var accents:=6 if compact else 14
-				for k in accents:
-					var theta:=k*2.39996+i*.94
-					var y:=1.-2.*(k+.5)/accents
-					var radial:=Vector3(cos(theta)*sqrt(1.-y*y),y,sin(theta)*sqrt(1.-y*y))
-					var tone:=shadow_color.lerp(small_tint,.51+y*.31)
-					_sprig(foliage,young_tip+small_rr*radial,small_rr.x*1.36,radial,theta+.61,tone,(k+i+2)%4)
-		if not far_tree and not compact and not willow:
-			# A few distinct pendant leaves bridge the cutouts and dense crown
-			# volumes. This keeps the edge broken under the noon sun.
-			for j in 9:
-				var theta := j*2.39996+spin+i*.43
-				var y := _design_rng.randf_range(-.80,.78)
-				var rim := Vector3(cos(theta)*sqrt(1.0-y*y),y,sin(theta)*sqrt(1.0-y*y))
-				var edge := end+rr*rim
-				var sprig := (rim*Vector3(.67,.17,.67)-Vector3.UP*.48+side*.29).normalized()
-				var blade_normal := (Vector3.UP*.66+rim*.56).normalized()
-				var c := shadow_color.lerp(tint,.54+y*.25)
-				_leaf(crown,edge,sprig*_design_rng.randf_range(.034,.061),.012,blade_normal,c,c.lightened(.090))
+			Boughs.cluster(crown,young_tip,small_rr,shadow_color,small_tint,2.42*i,4 if far_tree else (7 if compact else 10),family)
 	bark.index()
 	var result := bark.commit()
 	crown.index()
 	crown.commit(result)
-	foliage.index()
-	foliage.commit(result)
+	if willow:
+		foliage.index()
+		foliage.commit(result)
 	return result
 
 func _willow_strand(st: SurfaceTool, root: Vector3, axis: Vector3, bend: float,
@@ -806,6 +774,7 @@ func _batch_cell(key:String,transforms:Array,cell:Vector2i) -> void:
 	batch.use_custom_data=true
 	batch.use_colors=true
 	batch.mesh=_library[key]
+	var paired := key.begins_with("tree_") and not key.begins_with("tree_3")
 	batch.instance_count=transforms.size()
 	var aabb:AABB
 	var model_bounds:=batch.mesh.get_aabb()
@@ -815,10 +784,10 @@ func _batch_cell(key:String,transforms:Array,cell:Vector2i) -> void:
 		batch.set_instance_transform(i,xf)
 		batch.set_instance_color(i,Color.WHITE)
 		var appears:float=(37.0 if compact else 69.0) if key.begins_with("distant_") else 0.0
-		batch.set_instance_custom_data(i,Color(reach.x/1024.,reach.y/1024.,appears/1024.0,1))
+		batch.set_instance_custom_data(i,Color(reach.x/1024.,reach.y/1024.,appears/1024.0,0. if paired else 1.))
 		var bounds:=xf*model_bounds
 		aabb=bounds if i==0 else aabb.merge(bounds)
-	batch.custom_aabb=aabb.grow(.65)
+	batch.custom_aabb=aabb.grow(1.65 if key.begins_with("tree_") else .85)
 	var geo:=MultiMeshInstance3D.new()
 	geo.position=cell_origin
 	geo.multimesh=batch

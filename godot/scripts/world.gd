@@ -1219,7 +1219,7 @@ func _process(dt:float) -> void:
 	var kick := 6.5 * pilot.boost_weight if powered_flight and not tour_running else 0.
 	cam.fov = lerpf(cam.fov,69.+kick+combat.fov_kick,1.-exp(-dt*4.6))
 	var contact := FlightAtmosphere.update(geo, pilot.global_position, pilot.velocity,
-		powered_flight, pilot.launch_origin, pilot.launch_impact, pilot.launch_age)
+		powered_flight, pilot.launch_origin, pilot.launch_impact, pilot.launch_age, dt)
 	flight_spray.update_spray(dt, pilot.global_position, pilot.velocity, contact)
 	var tip:=pilot.broom_visual.to_global(Vector3(0,0,1.25))
 	gold_trail.update_trail(dt, tip, powered_flight,

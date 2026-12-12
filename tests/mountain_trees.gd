@@ -1,6 +1,10 @@
 extends SceneTree
 const Forest = preload("res://scripts/env/regional_forest.gd")
 const Volumes = preload("res://scripts/env/tree_volumes.gd")
+class TestGrove extends Node3D:
+	var land := Node3D.new()
+	var nature := preload("res://scripts/env/nature.gd").new()
+
 var failures := 0
 
 func check(value: bool, label: String) -> void:
@@ -37,9 +41,14 @@ func run() -> void:
 			var b := foot+Vector3.RIGHT*2.8
 			var contact := forest.tree_contact(a,b,.36)
 			check(contact.w>0. and contact.w<.5,"trunk blocks a walking body for species %d"%p.species)
-			var crown := model*forest.templates[p.species].crowns[0]
-			var fast := forest.tree_contact(crown+Vector3.FORWARD*19.,crown+Vector3.BACK*19.,.4)
-			check(fast.w<=1.,"fast flight hits the visible crown for species %d"%p.species)
+			var crown := model*Vector3(.16,.78,0.)
+			var reach := model.basis.z*.16
+			var fast := forest.tree_contact(crown-reach,crown+reach,.39)
+			check(fast.w>1.,"fly through leaves away from the trunk for species %d"%p.species)
+			w.pilot.mounted=true
+			w.pilot.position=crown+reach
+			w.limit_rider_motion(crown-reach)
+			check(w.pilot.position.distance_to(crown+reach)<.001,"mounted flight crosses the upper canopy")
 			var body_start := a-Vector3.UP*.18
 			w.pilot.mounted=true
 			w.pilot.position=b-Vector3.UP*.18
@@ -56,6 +65,19 @@ func run() -> void:
 			tested[p.species]=true
 			if tested.all(func(ok: bool):return ok): break
 		if tested.all(func(ok: bool):return ok): break
+	var trace := preload("res://scripts/combat/combat_trace.gd").new()
+	var mock := TestGrove.new()
+	for kind in 7:
+		mock.nature.add_tree(Vector3(kind*24.,0.,0.),10.,kind)
+	trace.configure(mock)
+	for kind in 7:
+		var base:=Vector3(kind*24.,0.,0.)
+		var side:=base+Vector3(2.3,6.,0.)
+		check(trace.rider_contact(side-Vector3.BACK*4.,side+Vector3.BACK*4.,.39).w>1.,"open foliage for local species %d"%kind)
+		check(trace.rider_contact(base+Vector3(-5.,.7,0.),base+Vector3(5.,.7,0.),.39).w<=1.,"solid trunk for local species %d"%kind)
+	mock.nature.free()
+	mock.land.free()
+	mock.free()
 	check(matched==2,"both tested mountain tree transforms match the live render buffer")
 	check(Volumes.ellipsoid(Vector3(.9,0,0),Vector3.RIGHT,Vector3.ZERO,Vector3.ONE).w>1.,"can move out of an overlapping volume")
 	w.queue_free()
