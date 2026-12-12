@@ -41,6 +41,11 @@ var dusk_drops := 0
 var dusk_pos := Vector3.ZERO
 var moon_unlocked := false
 var ice_unlocked := false
+## Activated teleport magic circles and last teleported/activated respawn shrine.
+var activated_circles: Dictionary = {}
+var last_circle := ""
+## Equipped combat skills & spellcards (can be toggled at any activated magic circle).
+var equipped_skills: Dictionary = {"laser": true, "spark": true, "ice": true, "moon": true}
 ## Journal statistics for the wild ecology: blue points, defeats per species, shrine offerings.
 var wild := {}
 ## Item indices Marisa has ever held, for the journal's field notes.
@@ -95,6 +100,27 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 	if tasks is Dictionary:
 		for goal in GOALS:
 			completed[goal] = tasks.get(goal, false) == true
+	activated_circles.clear()
+	var circles_raw: Variant = data.get("activated_circles", {})
+	if circles_raw is Dictionary:
+		for cid: String in circles_raw:
+			if circles_raw[cid] == true:
+				activated_circles[cid] = true
+	last_circle = str(data.get("last_circle", ""))
+	var eq_raw: Variant = data.get("equipped_skills", {})
+	for sk: String in ["laser", "spark", "ice", "moon"]:
+		equipped_skills[sk] = (eq_raw.get(sk, true) == true) if eq_raw is Dictionary else true
+
+func activate_circle(id: String) -> void:
+	activated_circles[id] = true
+	last_circle = id
+
+func set_skill_equipped(skill_id: String, equipped: bool) -> void:
+	if skill_id in ["laser", "spark", "ice", "moon"]:
+		equipped_skills[skill_id] = equipped
+
+func is_skill_equipped(skill_id: String) -> bool:
+	return equipped_skills.get(skill_id, true) == true
 
 func begin_rest(id: String) -> void:
 	rest_seconds[id] = DAY_SECONDS
@@ -160,4 +186,4 @@ func take_one(item: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate()}
+	return {"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate()}

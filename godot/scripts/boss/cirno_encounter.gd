@@ -190,18 +190,12 @@ func strike() -> void:
 	var alive: bool = combat.take_hit(field, false)
 	if not alive:
 		reset_fight()
-		combat.hp = combat.MAX_HP
 		combat.cancel()
 		combat.pool.clear()
 		field.friendly.count = 0
 		field.friendly.publish_bounds()
-		var seat: Vector3 = stage.geo.point(stage.geo.lake_spawn)
-		seat.y = stage._camera_floor(seat)+(stage.MODEL_CLEARANCE if stage.pilot.mounted else 0.)
-		stage.pilot.snap(seat,home)
-		stage._update_pilot_camera()
+		stage.respawn_at_last_circle("生命耗尽")
 		last_player = core()
-		combat._notify()
-		announce("生命耗尽，已在湖岸恢复 · 再靠近琪露诺可重新挑战")
 	publish()
 
 func graze() -> void:
@@ -296,13 +290,15 @@ func publish() -> void:
 	if not stage.api:return
 	var label: String = SPELLS[phase] if phase%2==0 else "非符 · %d" % ((phase+1)/2)
 	var cur_life: int = combat.hp if combat else 3
-	var next := [active,hp,MAX_HP,phase,cur_life,grazes,label if notice>0. and active else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
+	var ice_on: bool = stage.pack.ice_unlocked and stage.pack.is_skill_equipped("ice")
+	var moon_on: bool = stage.pack.moon_unlocked and stage.pack.is_skill_equipped("moon")
+	var next := [active,hp,MAX_HP,phase,cur_life,grazes,label if notice>0. and active else "",ice_on,ceili(ice_cd*10.)*.1]
 	if dark.active:
 		var spell: String = dark.hud_caption()
 		var display_hp: int = dark.hud_hp()
 		var display_max: int = dark.hud_max_hp()
-		next=[true,display_hp,display_max,dark.phase,cur_life,dark.grazes,spell,stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
-	next.append_array(["露米娅" if dark.active else "琪露诺",stage.pack.moon_unlocked,ceili(dark.moon_cd*10.)*.1])
+		next=[true,display_hp,display_max,dark.phase,cur_life,dark.grazes,spell,ice_on,ceili(ice_cd*10.)*.1]
+	next.append_array(["露米娅" if dark.active else "琪露诺",moon_on,ceili(dark.moon_cd*10.)*.1])
 	if next==hud:return
 	hud = next
 	stage.api.bossState(next[0],next[1],next[2],next[3],next[4],next[5],next[6],next[7],next[8],next[9],next[10],next[11])

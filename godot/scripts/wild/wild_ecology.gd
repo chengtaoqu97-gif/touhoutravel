@@ -547,14 +547,12 @@ func strike() -> void:
 	combat.pool.burst(at, true, true)
 	var alive: bool = combat.take_hit(field, false)
 	if not alive:
-		combat.hp = MAX_LIFE
 		combat.add_power(-50.0)
-		combat._notify()
 		calm = 8.0
 		for g in groups:
 			g.engaged = false
 		field.clear_enemy()
-		announce("生命耗尽 · 失去 50 P，妖怪们一哄而散")
+		stage.respawn_at_last_circle("生命耗尽（失去 50 P）")
 	else:
 		announce("被弹 · 生命 %d/%d（脱战不自动恢复，可用食物/药剂/按 H 治愈）" % [combat.hp, MAX_LIFE])
 

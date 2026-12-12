@@ -215,15 +215,8 @@ func strike() -> void:
 	var alive: bool = combat.take_hit(field, false)
 	if not alive:
 		reset()
-		combat.hp=combat.MAX_HP
 		combat.cancel()
-		var safe: Vector3=world.geo.point(world.geo.forest_entry)
-		if world.pilot.mounted:safe.y+=world.MODEL_CLEARANCE
-		world.pilot.snap(safe,home)
-		world._update_pilot_camera()
-		combat._notify()
-		combat.encounter.publish()
-		message("生命耗尽，已在森林入口恢复")
+		world.respawn_at_last_circle("生命耗尽")
 
 func damage(amount: int) -> void:
 	if not active or prep>0. or phase==6:return

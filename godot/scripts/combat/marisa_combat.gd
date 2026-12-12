@@ -275,7 +275,7 @@ func command(action: String) -> void:
 		stage._set_tour(false)
 	match action:
 		"moon":
-			if stage.pack.moon_unlocked and rumia.moon_cd<=EPS and mode=="idle":
+			if stage.pack.moon_unlocked and stage.pack.is_skill_equipped("moon") and rumia.moon_cd<=EPS and mode=="idle":
 				_refresh_muzzle(0.)
 				if not encounter.field.moonshot(muzzle.origin,direction):return
 				rumia.moon_cd=4.
@@ -285,7 +285,7 @@ func command(action: String) -> void:
 				_sound("ice")
 				encounter.publish()
 		"ice":
-			if stage.pack.ice_unlocked and encounter.ice_cd <= EPS and mode=="idle":
+			if stage.pack.ice_unlocked and stage.pack.is_skill_equipped("ice") and encounter.ice_cd <= EPS and mode=="idle":
 				_refresh_muzzle(0.)
 				encounter.field.volley(muzzle.origin,direction,muzzle.basis.y)
 				encounter.ice_cd = 3.5
@@ -299,11 +299,15 @@ func command(action: String) -> void:
 				pending_shot = true
 			held = true
 		"laser":
+			if not stage.pack.is_skill_equipped("laser"):
+				return
 			if mode == "laser":
 				_end_spell()
 			elif mode == "idle" and laser_cd <= EPS:
 				_start("laser")
 		"spark":
+			if not stage.pack.is_skill_equipped("spark"):
+				return
 			if power + EPS >= SPELL_COST and spark_cd <= EPS and mode in ["idle","laser"]:
 				if mode == "laser":
 					_end_spell()

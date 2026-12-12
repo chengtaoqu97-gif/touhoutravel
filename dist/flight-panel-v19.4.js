@@ -95,7 +95,52 @@ const FlightPanel = (() => {
     '<small class="'+(available(id)>=count?'':'shortage')+'">'+names[id]+' · 已有 '+available(id)+' / 需要 '+count+'</small>').join('')+'</div>'+
    menuButton(verb,'craft',item,!enough)+'</article>';
  }
+ function circlePanel(cid) {
+  activeStation = 'circle:' + cid;
+  const circles = Array.isArray(state.circles) ? state.circles : [];
+  const cur = circles.find(c => c.id === cid) || {id: cid, name: '魔法阵'};
+  const eq = state.equipped_skills || {laser: true, spark: true, ice: true, moon: true};
+  const skillDefs = [
+    ['laser', '激光魔法', '右键 / E · 持续贯通光束', true],
+    ['spark', '恋符「极限火花」', 'Q · 消耗 100 P 的强力符卡', true],
+    ['ice', '冰锥攻击', 'F · 扇形五连冰锥', !!state.ice_unlocked],
+    ['moon', '宵暗月光弹', 'G · 追踪月光弹', !!state.moon_unlocked]
+  ];
+  const restBlock = '<div class="book-grid" style="margin-bottom:12px">' +
+    '<article class="book-card"><span class="book-icon" style="--tint:#7ef0b5">' + icon('sun') + '</span>' +
+    '<div><b>① 休息</b><small>恢复全部生命值 (3/3)</small><p>在温暖的魔法阵中稍作休整，瞬间回复所有生命。</p></div>' +
+    '<button class="primary" id="circleRestBtn">立即休息</button></article>' +
+    '<article class="book-card"><span class="book-icon" style="--tint:#d7b4ff">' + icon('vial') + '</span>' +
+    '<div><b>④ 炼药</b><small>调制药剂与领悟魔法</small><p>借用魔法阵魔力炼制回血药、增益药或首领结晶魔法。</p></div>' +
+    '<button class="small-btn" id="circleAlchemyBtn">打开炼药</button></article></div>';
+  const equipBlock = '<h3>② 整备 · 技能与符卡</h3><div class="book-grid" style="margin-bottom:12px">' +
+    skillDefs.map(([id, name, desc, unlocked]) => {
+      const on = eq[id] !== false;
+      return '<article class="book-card"><span class="book-icon" style="--tint:' + (unlocked && on ? '#ffd97a' : '#7b878c') + '">' + icon(id === 'spark' ? 'sun' : 'vial') + '</span>' +
+        '<div><b>' + name + '</b><small>' + (unlocked ? (on ? '已装备' : '已卸下') : '尚未领悟') + '</small><p>' + desc + '</p></div>' +
+        (unlocked ? '<button class="small-btn" data-toggle-skill="' + id + '">' + (on ? '卸下' : '装备') + '</button>' : '<button class="small-btn" disabled>未解锁</button>') +
+        '</article>';
+    }).join('') + '</div>';
+  const tpBlock = '<h3>③ 传送 · 四地魔法阵（死亡将在最后传送的魔法阵复活）</h3><div class="book-grid">' +
+    circles.map(c => {
+      const isHere = c.id === cid;
+      const isRespawn = c.id === state.last_circle;
+      return '<article class="book-card"><span class="book-icon" style="--tint:' + (c.active ? '#ffd966' : '#5ad6ff') + '">' + icon('compass') + '</span>' +
+        '<div><b>' + c.name + '</b><small>' + (c.active ? (isHere ? '当前所在' : '已激活') + (isRespawn ? ' · 复活点' : '') : '未激活（需靠近探索激活）') + '</small>' +
+        '<p>坐标 X ' + c.x + ' · Z ' + c.z + '</p></div>' +
+        '<button class="small-btn" data-teleport="' + c.id + '"' + (!c.active || isHere ? ' disabled' : '') + '>' + (isHere ? '当前位置' : (c.active ? '传送' : '未激活')) + '</button></article>';
+    }).join('') + '</div>';
+  modal('flightcircle', 'MAGIC CIRCLE', '✦ ' + cur.name, restBlock + equipBlock + tpBlock);
+  $('#circleRestBtn').onclick = () => gameBound?.('circle_rest', 0);
+  $('#circleAlchemyBtn').onclick = () => station('alchemy');
+  document.querySelectorAll('[data-toggle-skill]').forEach(b => b.onclick = () => gameBound?.('toggle_skill', b.dataset.toggleSkill));
+  document.querySelectorAll('[data-teleport]').forEach(b => b.onclick = () => { close(); gameBound?.('teleport', b.dataset.teleport); });
+ }
  function station(which) {
+  if (typeof which === 'string' && which.startsWith('circle:')) {
+   circlePanel(which.slice(7));
+   return;
+  }
   if(!recipeList[which])return;
   activeStation=which;
   const hotpot=which==='hotpot';
@@ -152,10 +197,12 @@ const FlightPanel = (() => {
  }
  function progress(json){
   try { state=JSON.parse(json); save('flight-save-v5',state) } catch { return }
+  window.CombatHUD?.setEquipped?.(state.equipped_skills);
   updateHud();
   if(opened==='settings') refreshBossSetting();
   else if(opened==='backpack') backpack();
   else if(opened==='flightcraft') station(activeStation);
+  else if(opened==='flightcircle' && activeStation.startsWith('circle:')) circlePanel(activeStation.slice(7));
   else if(opened==='flightjournal') journal();
  }
  function camera(isFirst){

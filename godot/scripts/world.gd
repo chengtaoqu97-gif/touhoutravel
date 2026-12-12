@@ -19,6 +19,7 @@ const Water = preload("res://scripts/env/atlas_water.gd")
 const FlightAtmosphere = preload("res://scripts/env/flight_atmosphere.gd")
 const FlightGrass = preload("res://scripts/env/flight_grass.gd")
 const FlightSpray = preload("res://scripts/env/flight_spray.gd")
+const TeleportShrines = preload("res://scripts/env/teleport_shrines.gd")
 const SummerMusic = preload("res://audio/summer_music.gd")
 const RIDGE_GATES := [
 	Vector3(-5370,1620,-4095), Vector3(-5370,1980,-4504), Vector3(-5370,1660,-4920),
@@ -81,6 +82,7 @@ var pilot := Pilot.new()
 var face := Face.new()
 var gold_trail := GoldTrail.new()
 var flight_spray := FlightSpray.new()
+var shrines := TeleportShrines.new()
 var music := SummerMusic.new()
 var web_boss_music := false
 var audio_enabled := true
@@ -104,6 +106,7 @@ func _ready() -> void:
 	add_child(combat)
 	add_child(gold_trail)
 	add_child(flight_spray)
+	add_child(shrines)
 	add_child(music)
 	var avatar := RiderScene.instantiate() as Node3D
 	var mount := _instantiate_rider("res://rider/local_assets/marisa_broom.glb")
@@ -153,6 +156,7 @@ func _start_android() -> void:
 	_shrine()
 	_flight_destinations()
 	_trail_flora()
+	shrines.setup(self)
 	android_stage.emit("正在准备魔理莎与战斗")
 	await get_tree().process_frame
 	_finish_land(old_slots)
@@ -183,10 +187,25 @@ func _sync_music() -> void:
 	music.set_enabled(audio_enabled and not suspended and not paused and not web_boss_music)
 
 func _command(args: Array) -> void:
-	if combat.current_boss().active and (args[0] in ["overview","tour"] or (args[0]=="load" and not suspended)):
+	if combat.current_boss().active and (args[0] in ["overview","tour","teleport"] or (args[0]=="load" and not suspended)):
 		if api:api.message("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中")
 		return
 	match str(args[0]):
+		"circle_rest":
+			var healed := combat.heal_player(combat.MAX_HP)
+			combat.pool.burst(pilot.rider_visual.waist_position(), false, true)
+			combat.pool.flare(pilot.rider_visual.waist_position(), combat.pool.Flare.CANCEL, 4.5, 0.55)
+			combat._sound("pickup")
+			if api:
+				api.message("在魔法阵休息完毕 · 生命已恢复至 %d/%d" % [combat.hp, combat.MAX_HP] if healed > 0 else "状态极佳，生命已满（3/3）")
+		"toggle_skill":
+			var sk := str(args[1])
+			pack.set_skill_equipped(sk, not pack.is_skill_equipped(sk))
+			combat._notify()
+			combat.encounter.publish()
+			_sync_journal()
+		"teleport":
+			_teleport_to_circle(str(args[1]))
 		"revive":
 			var id := str(args[1])
 			if id in ["cirno","rumia"] and pack.rest_seconds.erase(id):
@@ -317,6 +336,7 @@ func _assemble_world() -> void:
 	_shrine()
 	_flight_destinations()
 	_trail_flora()
+	shrines.setup(self)
 	_finish_land(old_slots)
 
 func _prepare_land() -> Array[Dictionary]:
@@ -734,7 +754,48 @@ func _sync_journal() -> void:
 			if place.action in ["hotpot","alchemy","visit"]:
 				destinations[place.action]=[place.pos.x,place.pos.y,place.pos.z]
 		data["destinations"]=destinations
+		data["circles"]=shrines.metadata_list()
 		api.progress(JSON.stringify(data))
+
+func _teleport_to_circle(id: String) -> void:
+	if not shrines.is_activated(id):
+		if api: api.message("该魔法阵尚未激活，需先前往靠近激活")
+		return
+	var c := shrines.get_circle(id)
+	if c.is_empty(): return
+	_set_tour(false)
+	overview = false
+	var dest: Vector3 = c.pos + Vector3(0.0, 0.15, 2.2)
+	dest.y = _camera_floor(dest) + (MODEL_CLEARANCE if pilot.mounted else 0.0)
+	pilot.snap(dest, c.pos)
+	_update_pilot_camera()
+	pack.last_circle = id
+	combat.pool.burst(dest + Vector3.UP * 1.1, false, true)
+	combat.pool.flare(dest + Vector3.UP * 1.1, combat.pool.Flare.BREAK, 5.2, 0.7)
+	combat._sound("break")
+	_update_region()
+	_update_position()
+	_sync_journal()
+	if api: api.message("✦ 已传送至「%s」（已设为当前复活点）" % str(c.name))
+
+func respawn_at_last_circle(reason: String = "") -> void:
+	var target := shrines.respawn_position()
+	var dest: Vector3 = target.pos
+	dest.y = _camera_floor(dest) + (MODEL_CLEARANCE if pilot.mounted else 0.0)
+	var look: Vector3 = target.get("look", dest + Vector3.FORWARD)
+	pilot.snap(dest, look)
+	_update_pilot_camera()
+	combat.hp = combat.MAX_HP
+	combat.freeze_left = 0.0
+	combat._notify()
+	combat.encounter.publish()
+	combat.pool.burst(dest + Vector3.UP * 1.0, false, true)
+	combat.pool.flare(dest + Vector3.UP * 1.0, combat.pool.Flare.CANCEL, 4.6, 0.65)
+	_update_region()
+	_update_position()
+	if api:
+		var prefix := (reason + " · ") if not reason.is_empty() else ""
+		api.message(prefix + "已在「%s」复活（生命 3/3）" % str(target.name))
 
 func _craft(item: int) -> void:
 	if suspended or cinematic>0:return
@@ -743,6 +804,8 @@ func _craft(item: int) -> void:
 		if place.action in ["hotpot","alchemy"] and pilot.position.distance_squared_to(place.pos)<4.5*4.5:
 			station=place.action
 			break
+	if station.is_empty() and shrines.near_activated(pilot.position):
+		station = "alchemy"
 	if pack.craft(item,station):
 		_sync_journal()
 		if item in [Inventory.ICE_RECIPE,Inventory.MOON_RECIPE]:
@@ -952,6 +1015,11 @@ func _nearby() -> void:
 	if combat.rumia.can_talk():
 		var fairy_score:=_interaction_score(combat.rumia.actor.global_position,6.)
 		if fairy_score<best:selected={"action":"rumia_talk","text":"和露米娅说话"}
+	var near_circle := shrines.nearest_interactable(pilot.position)
+	if not near_circle.is_empty():
+		var cid := str(near_circle.id)
+		var label := ("进入 · " + str(near_circle.name)) if shrines.is_activated(cid) else ("激活 · " + str(near_circle.name))
+		selected = {"action": "circle", "id": cid, "text": label}
 	if selected.get("action","")=="offer" and pack.amounts[Inventory.COIN]>0:
 		_set_hint("摇响铃绳，投入亮晶晶的文钱")
 		return
@@ -970,6 +1038,13 @@ func _interact() -> void:
 	_nearby()
 	if selected.is_empty():return
 	match selected.action:
+		"circle":
+			_set_tour(false)
+			var cid := str(selected.get("id", ""))
+			if shrines.is_activated(cid):
+				if api: api.station("circle:" + cid)
+			else:
+				shrines.begin_activation(cid)
 		"rumia_talk":combat.rumia.talk()
 		"pick":
 			var d:=items[int(selected.index)]
@@ -1086,6 +1161,7 @@ func _process(dt:float) -> void:
 	else:
 		_move_player(dt)
 	combat.advance(dt)
+	shrines.step(dt, pilot.position)
 	_lighting(dt)
 	var planar_speed:=Vector2(pilot.velocity.x,pilot.velocity.z).length()
 	face.tick(dt, planar_speed, pilot.bank, clampf(pilot.lift_pitch / .16, -1., 1.),
@@ -1293,7 +1369,9 @@ func _update_position() -> void:
 		var remaining:=maxf(0.0,buff_until-elapsed)
 		api.telemetry(pilot.position.y,pilot.velocity.length(),remaining,buff,combat.wild.status())
 		if api.has_method("radar") or OS.has_feature("web"):
-			api.radar(JSON.stringify(combat.radar_points(pilot.position)))
+			var pts: Array = combat.radar_points(pilot.position)
+			pts.append_array(shrines.radar_entries(pilot.position))
+			api.radar(JSON.stringify(pts))
 
 func _set_tour(enable:bool) -> void:
 	if enable==tour_running:return

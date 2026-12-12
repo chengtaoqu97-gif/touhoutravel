@@ -135,7 +135,7 @@ class MiniMap extends Control:
 		draw_arc(c, r * 0.88, 0.0, TAU, 48, Color("#e8d39a55"), 1.2, true)
 		draw_line(Vector2(c.x, 4.0), Vector2(c.x, h - 4.0), Color("#ffffff1a"), 1.0)
 		draw_line(Vector2(4.0, c.y), Vector2(w - 4.0, c.y), Color("#ffffff1a"), 1.0)
-		# Enemy red dots
+		# Enemy red dots and teleport magic circles (kind 3=unactivated cyan, 4=activated gold)
 		var pulse := 0.5 + 0.5 * sin(pulse_t)
 		for e in enemies:
 			if not (e is Array) or e.size() < 3: continue
@@ -146,7 +146,13 @@ class MiniMap extends Control:
 				rel = rel.normalized() * max_d
 			var pos := c + rel
 			var kind := int(e[2])
-			if kind == 2:
+			if kind == 3 or kind == 4:
+				var cr := 6.0 if kind == 4 else 4.8
+				var col := Color("#ffd966") if kind == 4 else Color("#5ad6ff")
+				draw_circle(pos, cr + 2.2, Color(col.r, col.g, col.b, 0.25 + 0.18 * pulse))
+				draw_arc(pos, cr, 0.0, TAU, 16, col, 1.5, true)
+				draw_circle(pos, 2.2, Color.WHITE)
+			elif kind == 2:
 				var br := 5.5 + pulse * 1.8
 				draw_circle(pos, br + 2.5, Color(1.0, 0.2, 0.28, 0.32 + 0.25 * pulse))
 				var diamond := PackedVector2Array([pos + Vector2(0, -br), pos + Vector2(br, 0), pos + Vector2(0, br), pos + Vector2(-br, 0)])
@@ -961,7 +967,11 @@ func radar(serialized: String) -> void:
 	var parsed: Variant = JSON.parse_string(serialized)
 	if parsed is Array and is_instance_valid(minimap):
 		minimap.enemies = parsed
-		enemy_count = parsed.size()
+		var foes := 0
+		for e in parsed:
+			if e is Array and e.size() >= 3 and int(e[2]) <= 2:
+				foes += 1
+		enemy_count = foes
 		if minimap.visible: minimap.queue_redraw()
 		if is_instance_valid(minimap_coord):
 			var foe_note := "  ·  敌影 %d" % enemy_count if enemy_count > 0 else "  ·  周边平静"
@@ -976,7 +986,11 @@ func message(value: String) -> void:
 	toast.text = value
 	toast_box.show()
 	toast_timer.start(2.9)
-func station(id: String) -> void: _show_bag(id)
+func station(id: String) -> void:
+	if id.begins_with("circle:"):
+		_show_circle(id.trim_prefix("circle:"))
+	else:
+		_show_bag(id)
 func visit(_meal: bool,_tonic: bool) -> void: message("拜访了博丽灵梦")
 func sfx(_name: String) -> void: pass
 func touring(active: bool) -> void:
@@ -1033,10 +1047,14 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 			freeze_button.text = "❄ 已被冰冻 (%.1fs) · 狂点加速挣脱！" % freeze_left
 	if dirty:
 		_refresh_stats()
-	laser_button.disabled = not enabled or (mode!="laser" and laser_wait>0.01)
+	var laser_eq: bool = world.pack.is_skill_equipped("laser") if world != null else true
+	var spark_eq: bool = world.pack.is_skill_equipped("spark") if world != null else true
+	laser_button.visible = laser_eq
+	laser_button.disabled = not enabled or not laser_eq or (mode!="laser" and laser_wait>0.01)
 	_highlight(laser_button, mode == "laser")
 	_seal(laser_button,left/5. if mode=="laser" else laser_wait/7.)
-	spark_button.disabled = not enabled or power < 100.0 or spark_wait>0.01
+	spark_button.visible = spark_eq
+	spark_button.disabled = not enabled or not spark_eq or power < 100.0 or spark_wait>0.01
 	_seal(spark_button,spark_wait/4.,power>=199.5 and spark_wait<=0.01)
 
 func _seal(button: Button, remaining: float, charged := false) -> void:
@@ -1310,6 +1328,49 @@ func _show_bag(station_id: String) -> void:
 	if station_id=="alchemy" and not world.pack.moon_unlocked and items.size()>Inventory.DUSK and int(items[Inventory.DUSK])>0:
 		_button(bag_rows,"用宵暗结晶炼制月光弹",_craft.bind(Inventory.MOON_RECIPE,station_id),false)
 	_button(bag_rows,"关闭",bag.hide,false)
+
+func _show_circle(cid: String) -> void:
+	_reset_panel()
+	var circles: Array = save_data.get("circles", [])
+	var title := "魔法阵"
+	for c in circles:
+		if c is Dictionary and str(c.get("id", "")) == cid:
+			title = str(c.get("name", title))
+	bag_rows.add_child(_panel_label("✦ " + title, 28, true))
+	var respawn_id := str(save_data.get("last_circle", ""))
+	bag_rows.add_child(_panel_label("① 休息：恢复全部生命 · ② 整备：技能与符卡 · ③ 传送 · ④ 炼药", 14))
+	_button(bag_rows, "① 休息 · 恢复所有生命 (%d/3)" % current_hp, func(): world._command(["circle_rest", 0]); _show_circle(cid), false)
+	bag_rows.add_child(_panel_label("② 整备 · 装备 / 卸下技能与符卡", 19, true))
+	var skill_grid := GridContainer.new()
+	skill_grid.columns = 2
+	skill_grid.add_theme_constant_override("h_separation", 8)
+	skill_grid.add_theme_constant_override("v_separation", 6)
+	bag_rows.add_child(skill_grid)
+	var skills := [["laser", "激光魔法", true], ["spark", "恋符「极限火花」", true], ["ice", "冰锥攻击", world.pack.ice_unlocked], ["moon", "宵暗月光弹", world.pack.moon_unlocked]]
+	for sk in skills:
+		var sid: String = str(sk[0])
+		var sname: String = str(sk[1])
+		var unlocked: bool = bool(sk[2])
+		if not unlocked:
+			var locked_btn := _button(skill_grid, sname + "（未领悟）", Callable(), false)
+			locked_btn.disabled = true
+			locked_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			var eq: bool = world.pack.is_skill_equipped(sid)
+			var btn := _button(skill_grid, ("✓ " if eq else "× ") + sname + (" [卸下]" if eq else " [装备]"), func(): world._command(["toggle_skill", sid]); _show_circle(cid), false)
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bag_rows.add_child(_panel_label("③ 传送 · 前往已激活魔法阵（传送后自动设为复活点）", 19, true))
+	for c in circles:
+		if not (c is Dictionary): continue
+		var tid := str(c.get("id", ""))
+		var tname := str(c.get("name", tid))
+		var tactive := bool(c.get("active", false))
+		var suffix := " · 当前" if tid == cid else (" · 复活点" if tid == respawn_id else "")
+		var tbtn := _button(bag_rows, ("✦ " if tactive else "◇ ") + tname + (suffix if tactive else "（未激活）"), func(): bag.hide(); world._command(["teleport", tid]), false)
+		tbtn.disabled = (not tactive) or (tid == cid)
+	bag_rows.add_child(_panel_label("④ 炼药 · 调制药剂与魔法", 19, true))
+	_button(bag_rows, "打开炼药台配方", func(): _show_bag("alchemy"), false)
+	_button(bag_rows, "关闭", bag.hide, false)
 
 func _use(id: int) -> void:
 	world._command(["use",id])
