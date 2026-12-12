@@ -1,6 +1,10 @@
 # AI_CONTEXT
 
-版本 **v0.20.1**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+版本 **v0.20.2**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## v0.20.2 · 修复露米娅终极阶段 1 米视角渐变黑暗（含 v0.20.1 Android 触屏修复）
+- **露米娅终极阶段黑暗重构**：移除会遮挡魔理莎本体的 3D 黑球（`darkness_sphere`），改为 2D 屏幕空间径向渐变遮罩（`godot/shaders/boss/darkness_screen.gdshader`，`CanvasLayer` 层级 `2` 位于 HUD 下方、3D 世界上方）。实时将魔理莎坐标投影至屏幕中心点，并按当前镜头距离与 FOV 精确换算真实 1 米屏幕半径：离魔理莎 0～0.42 米完全清晰，0.42～1.05 米丝滑渐变为深暗，1 米外玩家视野完全漆黑。
+- **包含 v0.20.1 修复**：彻底解决 Android 序幕漫画与 Boss Galgame 对话触屏点击无响应问题。
 
 ## v0.20.1 · 紧急修复 Android 序幕剧情与 Boss 对话触屏无响应
 - **根因**：`android_hud.gd` 设置了 `Input.emulate_mouse_from_touch = false` 并自管 `InputEventScreenTouch`，导致独立 `CanvasLayer`（`prologue_manga.gd` 与 `galgame_dialogue.gd`）上的原生 `Button.pressed` 无法被触屏触发。

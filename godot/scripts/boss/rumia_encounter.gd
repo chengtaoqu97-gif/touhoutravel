@@ -23,7 +23,8 @@ var actor := Pose.new()
 var field := preload("res://scripts/boss/ice_field.gd").new()
 var patterns := Patterns.new()
 var dome := MeshInstance3D.new()
-var darkness_sphere := MeshInstance3D.new()
+var darkness_layer := CanvasLayer.new()
+var darkness_rect := ColorRect.new()
 var darkness_mat := ShaderMaterial.new()
 var pounce_line := MeshInstance3D.new()
 var pounce_mat := StandardMaterial3D.new()
@@ -92,19 +93,15 @@ func _ready() -> void:
 	gem.emission_energy_multiplier=1.35
 	crystal.material_override=gem
 	crystal.hide()
-	# Phase 6 1-meter visibility darkness sphere centered on Marisa
-	var dark_mesh := SphereMesh.new()
-	dark_mesh.radius = 1.18
-	dark_mesh.height = 2.36
-	dark_mesh.radial_segments = 24
-	dark_mesh.rings = 14
-	darkness_sphere.mesh = dark_mesh
-	darkness_mat.shader = preload("res://shaders/boss/darkness_veil.gdshader")
-	darkness_mat.render_priority = 6
-	darkness_sphere.material_override = darkness_mat
-	darkness_sphere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	darkness_sphere.hide()
-	add_child(darkness_sphere)
+	# Phase 6: player-view screen-space radial gradient darkness centered on Marisa (1-meter visibility)
+	darkness_layer.layer = 2
+	darkness_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	darkness_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	darkness_mat.shader = preload("res://shaders/boss/darkness_screen.gdshader")
+	darkness_rect.material = darkness_mat
+	darkness_rect.hide()
+	darkness_layer.add_child(darkness_rect)
+	add_child(darkness_layer)
 	# Phase 2+ pounce crimson warning rail
 	var rail := CylinderMesh.new()
 	rail.top_radius = 1.0
@@ -155,7 +152,7 @@ func reset() -> void:
 	pounce_state=0
 	pounce_timer=0.0
 	pounce_hit=false
-	darkness_sphere.hide()
+	darkness_rect.hide()
 	pounce_line.hide()
 	if world != null:
 		actor.visible = not world.pack.rest_seconds.has("rumia")
@@ -267,7 +264,7 @@ func damage(amount: int) -> void:
 func _finish_victory() -> void:
 	active=false
 	darkness_level=0.0
-	darkness_sphere.hide()
+	darkness_rect.hide()
 	pounce_line.hide()
 	actor.show()
 	combat.spell_break(actor.position,field,true)
@@ -338,15 +335,34 @@ func step(dt: float) -> void:
 	if active or dome.visible:
 		dome.visible=level>.001
 		dome.material_override.set_shader_parameter("strength",level)
-	# Phase 6: 1-meter visibility darkness sphere centered on Marisa
+	# Phase 6: radial gradient darkness in player view centered on Marisa (1-meter visible radius)
 	var dark_target := 1.0 if (active and phase == 6) else 0.0
 	darkness_level = move_toward(darkness_level, dark_target, dt * 1.45)
-	darkness_sphere.visible = darkness_level > 0.005
-	if darkness_sphere.visible:
-		darkness_sphere.global_position = player
+	darkness_rect.visible = darkness_level > 0.005
+	if darkness_rect.visible:
+		var vp := get_viewport()
+		var vp_size := vp.get_visible_rect().size if vp else Vector2(1280.0, 720.0)
+		var aspect: float = maxf(0.4, vp_size.x / maxf(1.0, vp_size.y))
+		var center_uv := Vector2(0.5, 0.5)
+		var radius_uv_y := 0.16
+		if world != null and is_instance_valid(world.cam):
+			if world.pilot != null and world.pilot.first_person:
+				center_uv = Vector2(0.5, 0.5)
+				radius_uv_y = 0.24
+			else:
+				var screen_pt: Vector2 = world.cam.unproject_position(player)
+				center_uv = Vector2(
+					clampf(screen_pt.x / maxf(1.0, vp_size.x), 0.1, 0.9),
+					clampf(screen_pt.y / maxf(1.0, vp_size.y), 0.1, 0.9)
+				)
+				var cam_dist: float = maxf(1.0, world.cam.global_position.distance_to(player))
+				var half_h_m: float = cam_dist * tan(deg_to_rad(world.cam.fov * 0.5))
+				radius_uv_y = clampf(1.0 / maxf(0.1, 2.0 * half_h_m), 0.09, 0.34)
+		darkness_mat.set_shader_parameter("center_uv", center_uv)
+		darkness_mat.set_shader_parameter("radius_uv_y", radius_uv_y)
+		darkness_mat.set_shader_parameter("aspect", aspect)
 		darkness_mat.set_shader_parameter("darkness", darkness_level)
 		darkness_mat.set_shader_parameter("clock_time", age)
-		darkness_mat.set_shader_parameter("player_pos", player)
 	var in_transit := routine.progress>.0001 and routine.progress<.9999
 	var distance_sq := player.distance_squared_to(actor.position)
 	callout.visible=actor.visible and not active and not in_transit and distance_sq<105.*105. and distance_sq>4.5*4.5
