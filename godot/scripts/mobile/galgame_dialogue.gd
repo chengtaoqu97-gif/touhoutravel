@@ -324,21 +324,44 @@ func open_dialogue(payload_json: String) -> void:
 	_left_card.visible = not _left_char.is_empty()
 	_right_card.visible = not _right_char.is_empty()
 	if not _left_char.is_empty():
-		_load_portrait(_left_img, _left_char, "normal")
+		_load_portrait(_left_card, _left_img, _left_char, "normal")
 	if not _right_char.is_empty():
-		_load_portrait(_right_img, _right_char, "normal")
+		_load_portrait(_right_card, _right_img, _right_char, "normal")
 	_active = true
 	_dlg_root.show()
 	_dlg_root.modulate.a = 0.0
 	create_tween().tween_property(_dlg_root, "modulate:a", 1.0, 0.22)
 	_show_line(0)
 
-func _load_portrait(rect: TextureRect, char_id: String, expr: String) -> void:
-	var path := "res://ui/portraits/%s/%s.jpg" % [char_id, expr]
-	if not ResourceLoader.exists(path):
-		path = "res://ui/portraits/%s/normal.jpg" % char_id
-	if ResourceLoader.exists(path):
-		rect.texture = load(path)
+func _load_portrait(card: PanelContainer, rect: TextureRect, char_id: String, expr: String) -> void:
+	var png_path := "res://ui/portraits/%s/%s.png" % [char_id, expr]
+	var jpg_path := "res://ui/portraits/%s/%s.jpg" % [char_id, expr]
+	var is_cutout := false
+	if ResourceLoader.exists(png_path):
+		rect.texture = load(png_path)
+		is_cutout = true
+	elif ResourceLoader.exists(jpg_path):
+		rect.texture = load(jpg_path)
+	else:
+		var fb_png := "res://ui/portraits/%s/normal.png" % char_id
+		var fb_jpg := "res://ui/portraits/%s/normal.jpg" % char_id
+		if ResourceLoader.exists(fb_png):
+			rect.texture = load(fb_png)
+			is_cutout = true
+		elif ResourceLoader.exists(fb_jpg):
+			rect.texture = load(fb_jpg)
+	if is_cutout:
+		card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	else:
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#111726")
+		st.border_color = Color("#f5d78c99")
+		st.set_border_width_all(3)
+		st.set_corner_radius_all(12)
+		st.set_content_margin_all(4)
+		card.add_theme_stylebox_override("panel", st)
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 
 func _show_line(index: int) -> void:
 	_idx = index
@@ -357,9 +380,9 @@ func _show_line(index: int) -> void:
 	_hint_label.text = "轻触开始 / 结束对话 ▶" if index == _lines.size() - 1 else "轻触继续 ▼"
 
 	if side == "left":
-		_load_portrait(_left_img, cid, expr)
+		_load_portrait(_left_card, _left_img, cid, expr)
 	else:
-		_load_portrait(_right_img, cid, expr)
+		_load_portrait(_right_card, _right_img, cid, expr)
 
 	# Highlight active speaker, dim & gray out silent character
 	var active_mod := Color(1.0, 1.0, 1.0, 1.0)

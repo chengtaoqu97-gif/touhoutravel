@@ -76,6 +76,28 @@
   opacity: 0.9;
   border-color: rgba(155, 168, 198, 0.35);
 }
+/* True transparent cutout Banana 3 standing sprites (Cirno & Rumia) */
+.gg-slot.is-cutout {
+  width: clamp(200px, 34vw, 410px);
+  max-height: 70vh;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.gg-slot.is-cutout img {
+  object-fit: contain;
+  object-position: center bottom;
+}
+.gg-slot.is-cutout.is-speaking {
+  box-shadow: none;
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 18px rgba(255, 240, 190, 0.28));
+}
+.gg-slot.is-cutout.is-silent {
+  box-shadow: none;
+  filter: grayscale(82%) brightness(0.44) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+}
 
 .gg-box {
   position: relative;
