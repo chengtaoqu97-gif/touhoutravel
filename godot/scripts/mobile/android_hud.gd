@@ -175,6 +175,10 @@ var stats: Label
 var hp_label: Label
 var hp_meter: HpMeter
 var heal_button: Button
+var autofire_button: Button
+var lock_label: Label
+var freeze_overlay: ColorRect
+var freeze_button: Button
 var power_label: Label
 var pmeter: PMeter
 var minimap_box: PanelContainer
@@ -411,6 +415,8 @@ func _build() -> void:
 	heal_button = _button(hp_row, "治愈-50P", func(): world._command(["combat","heal"]), false)
 	heal_button.custom_minimum_size = Vector2(76, 24)
 	heal_button.visible = current_hp < current_max_hp
+	autofire_button = _button(hp_row, "自射:开", func(): world._command(["combat","autofire"]), false)
+	autofire_button.custom_minimum_size = Vector2(66, 24)
 	var prow := HBoxContainer.new()
 	prow.add_theme_constant_override("separation", 6)
 	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -609,6 +615,23 @@ func _build() -> void:
 	reticle.text = "＋"
 	reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pin(reticle,Vector2(0.5,0.5),Vector2(-10,-10))
+	lock_label = Label.new()
+	_style_label(lock_label, 15, false, Color("#ffe282"))
+	lock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lock_label.custom_minimum_size = Vector2(220, 24)
+	lock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pin(lock_label, Vector2(0.5, 0.5), Vector2(-110, 16))
+	lock_label.hide()
+	freeze_overlay = ColorRect.new()
+	freeze_overlay.color = Color(0.45, 0.85, 1.0, 0.24)
+	freeze_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(freeze_overlay)
+	freeze_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	freeze_overlay.hide()
+	freeze_button = _button(root, "❄ 已被冰冻！狂点此处加速挣脱", func(): world._command(["combat","struggle"]), false)
+	freeze_button.custom_minimum_size = Vector2(320, 62)
+	_pin(freeze_button, Vector2(0.5, 0.62), Vector2(-160, 0))
+	freeze_button.hide()
 	flash = ColorRect.new()
 	flash.color = Color(1.0,0.45,0.55,0.0) if ui_theme != "note" else Color(0.7,0.23,0.18,0.0)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -977,7 +1000,7 @@ func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String 
 	current_speed = roundi(speed*3.6)
 	wild_status = extra
 	_refresh_stats()
-func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3) -> void:
+func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3,auto_fire: bool = true,locked_name: String = "",freeze_left: float = 0.0) -> void:
 	var dirty := false
 	if absf(pmeter.power - power) > 0.2:
 		pmeter.power = power
@@ -994,6 +1017,18 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 	if is_instance_valid(heal_button):
 		heal_button.visible = hp < max_hp
 		heal_button.disabled = power < 50.0
+	if is_instance_valid(autofire_button):
+		autofire_button.text = "自射:开" if auto_fire else "自射:关"
+	if is_instance_valid(lock_label):
+		lock_label.visible = enabled and not locked_name.is_empty()
+		if lock_label.visible:
+			lock_label.text = "◎ 锁定 · " + locked_name
+	if is_instance_valid(freeze_overlay) and is_instance_valid(freeze_button):
+		var frozen := enabled and freeze_left > 0.02
+		freeze_overlay.visible = frozen
+		freeze_button.visible = frozen
+		if frozen:
+			freeze_button.text = "❄ 已被冰冻 (%.1fs) · 狂点加速挣脱！" % freeze_left
 	if dirty:
 		_refresh_stats()
 	laser_button.disabled = not enabled or (mode!="laser" and laser_wait>0.01)

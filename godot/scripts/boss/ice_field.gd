@@ -1,8 +1,8 @@
 extends Node3D
 ## Positions stay in world space. Batch removal swaps the complete per-shot record.
 const Batch = preload("res://scripts/combat/combat_pool.gd").Batch
-const HIT_RADIUS := .24
-const GRAZE_RADIUS := 2.15
+const HIT_RADIUS := .22
+const GRAZE_RADIUS := 2.05
 const NEAR_RADIUS := 3.6
 const ICE := preload("res://boss/ice.gdshader")
 enum Kind { LANCE, FLAKE, ORB, FROZEN, HAIL, PLAYER, RED, BLUE, GREEN, GOLD, PURPLE, PEARL, INDIGO, GUIDED, MOON }
@@ -75,7 +75,6 @@ func thaw_orbs() -> void:
 			enemy.velocities[i] = Vector3(planar*cos(angle),y,planar*sin(angle))*13.2
 
 func step_enemy(dt: float, last: Vector3, player: Vector3, encounter: Node) -> void:
-	var torso_offset := Vector3(0.0, 0.34, 0.0)
 	for i in range(enemy.count-1,-1,-1):
 		var start := enemy.positions[i]
 		var velocity := enemy.velocities[i].rotated(Vector3.UP,enemy.ground[i]*dt)
@@ -85,18 +84,14 @@ func step_enemy(dt: float, last: Vector3, player: Vector3, encounter: Node) -> v
 		elif kind==Kind.GUIDED and enemy.ages[i]<1.8:
 			velocity=velocity.normalized().slerp(start.direction_to(player),1.-exp(-1.15*dt))*velocity.length()
 		var end := start if boundary_frozen else start+velocity*dt
+		# Strict solid-body swept sphere collision against the exact visible hitbox core at `player`.
 		var from := start-last
 		var delta := end-player-from
 		var t := clampf(-from.dot(delta)/maxf(.000001,delta.length_squared()),0.,1.)
-		var waist_d2 := (from+delta*t).length_squared()
-		# Also check upper torso center so 3D bullets hitting Marisa's chest register cleanly.
-		var from_up := start-(last+torso_offset)
-		var delta_up := end-(player+torso_offset)-from_up
-		var t_up := clampf(-from_up.dot(delta_up)/maxf(.000001,delta_up.length_squared()),0.,1.)
-		var distance := minf(waist_d2, (from_up+delta_up*t_up).length_squared())
+		var distance := (from+delta*t).length_squared()
 		var bullet_r := radius_of(kind)
-		var hit_r := HIT_RADIUS + bullet_r * .80
-		var graze_r := GRAZE_RADIUS + bullet_r * .65
+		var hit_r := HIT_RADIUS + bullet_r * .65
+		var graze_r := GRAZE_RADIUS + bullet_r * .60
 		var near_r := NEAR_RADIUS + bullet_r
 		nearby_fire = nearby_fire or distance <= near_r * near_r
 		if distance <= hit_r * hit_r:

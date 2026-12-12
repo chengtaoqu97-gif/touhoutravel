@@ -35,6 +35,10 @@ var open_shape: int
 var wide_shape: int
 var blink_shape: int
 var wing_root: Node3D
+var magic_circle: MeshInstance3D
+var magic_mat: ShaderMaterial
+var orbit_shards: Array[MeshInstance3D] = []
+var aura_level := 0.0
 
 class Arm:
 	var side: float
@@ -112,11 +116,12 @@ func _ready() -> void:
 	wing_root = _socket(&"上半身3")
 	var head_socket := _socket(&"頭")
 	reset_motion()
-	wing_material.albedo_color = Color(.35,.72,.92,.70)
+	wing_material.albedo_color = Color(.48,.86,1.0,.82)
 	wing_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	wing_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	wing_material.emission_enabled = true
-	wing_material.emission = Color(.11,.29,.44)
+	wing_material.emission = Color(.32,.78,1.0)
+	wing_material.emission_energy_multiplier = 1.65
 	var mesh := crystal()
 	for i in 6:
 		var shard := MeshInstance3D.new()
@@ -125,6 +130,34 @@ func _ready() -> void:
 		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wing_root.add_child(shard)
 		wings.append(shard)
+	# Gorgeous rotating hexagram ice magic circle + orbiting crystal prisms
+	magic_circle = MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(5.2, 5.2)
+	magic_circle.mesh = quad
+	magic_mat = ShaderMaterial.new()
+	magic_mat.shader = preload("res://shaders/boss/boss_magic_circle.gdshader")
+	magic_mat.set_shader_parameter("primary_color", Color(0.32, 0.85, 1.0))
+	magic_mat.set_shader_parameter("accent_color", Color(0.92, 0.98, 1.0))
+	magic_mat.set_shader_parameter("petals", 6.0)
+	magic_circle.material_override = magic_mat
+	magic_circle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	magic_circle.position = Vector3(0.0, 0.1, -0.65)
+	add_child(magic_circle)
+	var orb_mat := StandardMaterial3D.new()
+	orb_mat.albedo_color = Color("#b8f1ff")
+	orb_mat.emission_enabled = true
+	orb_mat.emission = Color(0.38, 0.88, 1.0)
+	orb_mat.emission_energy_multiplier = 2.1
+	orb_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in 6:
+		var prism := MeshInstance3D.new()
+		prism.mesh = mesh
+		prism.material_override = orb_mat
+		prism.scale = Vector3.ONE * 0.34
+		prism.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(prism)
+		orbit_shards.append(prism)
 	var bow_mat := StandardMaterial3D.new()
 	bow_mat.albedo_color = Color("#326fa8")
 	bow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -251,6 +284,20 @@ func animate(dt: float, velocity: Vector3, acceleration: Vector3, player: Vector
 	gaze = gaze.lerp(Vector2(clampf(-atan2(to_player.y,maxf(1.,Vector2(to_player.x,to_player.z).length())),-.45,.42),clampf(angle_difference(yaw,look),-.75,.75)),1.-exp(-dt*5.5))
 
 	var is_spell := phase>0 and phase%2==0
+	aura_level = lerpf(aura_level, 0.25 if phase == 0 else (1.35 if is_spell else 0.85), 1.0 - exp(-dt * 4.5))
+	if magic_circle:
+		magic_circle.visible = aura_level > 0.05
+		magic_mat.set_shader_parameter("clock_time", clock * (1.45 if is_spell else 0.85))
+		magic_mat.set_shader_parameter("intensity", aura_level)
+		magic_circle.scale = Vector3.ONE * (0.85 + 0.28 * aura_level + 0.10 * sin(clock * 3.4))
+	for i in orbit_shards.size():
+		var prism := orbit_shards[i]
+		prism.visible = phase > 0
+		if prism.visible:
+			var ang := clock * (2.4 if is_spell else 1.45) + TAU * float(i) / float(orbit_shards.size())
+			var rad := 1.75 if is_spell else 1.35
+			prism.position = Vector3(cos(ang) * rad, 0.15 + 0.35 * sin(ang * 2.0 + clock), sin(ang) * rad * 0.6 - 0.35)
+			prism.rotation = Vector3(clock * 1.4 + i, ang, sin(clock * 2.0 + i) * 0.4)
 	var previous := Vector2.ZERO
 	var incoming := Vector2.ZERO
 	var next_side := 1. if pattern.beat%2==0 else -1.

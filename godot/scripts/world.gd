@@ -1017,10 +1017,15 @@ func _interact() -> void:
 
 func _input(e:InputEvent) -> void:
 	if paused or suspended:return
+	if combat.is_frozen():
+		if (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed):
+			combat.struggle_freeze()
+			return
 	if not api: combat.native_input(e)
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE,KEY_Q,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:_set_tour(false)
 		match e.keycode:
+			KEY_T:combat.command("autofire")
 			KEY_E:_interact()
 			KEY_R:_toggle_mount()
 			KEY_SPACE:_ask_jump()
@@ -1118,6 +1123,11 @@ func _process(dt:float) -> void:
 		_nearby()
 
 func _move_player(dt:float) -> void:
+	if combat.is_frozen():
+		pilot.velocity = pilot.velocity.lerp(Vector3.ZERO, 1.0 - exp(-dt * 14.0))
+		jump_requested = false
+		_update_pilot_camera()
+		return
 	var axes:=touch_move
 	var up:=touch_rise
 	if not mobile:

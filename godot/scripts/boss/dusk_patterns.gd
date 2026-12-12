@@ -69,37 +69,38 @@ func advance(dt: float, phase: int, at: Vector3, player: Vector3, boss: Node) ->
 	gesture=1.
 	match phase:
 		1:
-			next=.64
-			fan(at,facing,9,.105,14.5,6+beat%3,0.,0.)
-			fan(at,facing,5,.14,13.5,6+(beat+1)%3,0.,.10 if beat%2 else -.10)
-			if beat%2==0:ring(at,Vector3.UP,26,beat*.19,12.2,6+beat%3,facing.y*.45)
+			next=.56
+			fan(at,facing,11,.095,15.2,6+beat%3,0.,0.)
+			fan(at,facing,7,.13,14.0,6+(beat+1)%3,0.,.10 if beat%2 else -.10)
+			if beat%2==0:ring(at,Vector3.UP,30,beat*.19,12.6,6+beat%3,facing.y*.45)
 		2:
-			next=.82
-			ring(at,facing,22,beat*.21,13.0,11,1.65)
-			fan(at,facing,3,.09,15.8,11)
+			next=.70
+			ring(at,facing,28,beat*.21,13.6,11,1.65)
+			fan(at,facing,5,.085,16.5,11)
 		3:
-			next=.62
-			fan(at,facing.rotated(Vector3.UP,.08 if beat%2 else -.08),11,.13,14.5,8)
-			fan(at,facing,7,.15,13.6,8,0.,.13)
-			fan(at,facing,7,.15,13.6,9,0.,-.13)
-			if beat%2==0:ring(at,Vector3.UP,28,beat*.15,11.8,9,facing.y*.4)
-		4:
 			next=.54
+			fan(at,facing.rotated(Vector3.UP,.08 if beat%2 else -.08),13,.115,15.2,8)
+			fan(at,facing,9,.14,14.2,8,0.,.13)
+			fan(at,facing,9,.14,14.2,9,0.,-.13)
+			if beat%2==0:ring(at,Vector3.UP,32,beat*.15,12.2,9,facing.y*.4)
+		4:
+			next=.46
 			var side:=1. if beat%2 else -1.
-			for i in 11:
-				var arc:=i/10.
-				var shot:=facing.rotated(Vector3.UP,side*(.07+arc*.95))
+			for i in 13:
+				var arc:=i/12.
+				var shot:=facing.rotated(Vector3.UP,side*(.06+arc*.98))
 				shot.y+=.30*sin(arc*PI)
-				field.emit(at,shot,13.5+arc*3.2,7 if beat%2 else 12,-side*.16)
-				field.emit(at,shot+Vector3.UP*.18,12.5+arc*2.2,12,side*.10)
-			field.emit(at,facing.rotated(Vector3.UP,.09),15.2,13)
-			field.emit(at,facing.rotated(Vector3.UP,-.09),15.2,13)
+				field.emit(at,shot,14.0+arc*3.4,7 if beat%2 else 12,-side*.16)
+				field.emit(at,shot+Vector3.UP*.18,13.0+arc*2.4,12,side*.10)
+			field.emit(at,facing.rotated(Vector3.UP,.10),15.8,13)
+			field.emit(at,facing.rotated(Vector3.UP,-.10),15.8,13)
+			if beat%2==0: fan(at,facing,5,.09,16.0,10)
 		5:
-			next=.48
-			ring(at,Vector3.UP.rotated(Vector3.RIGHT,.30),20,beat*.35,12.8,10,facing.y*.35)
-			ring(at,Vector3.UP.rotated(Vector3.RIGHT,-.30),18,-beat*.31,12.0,6,facing.y*.35)
-			if beat%2:fan(at+Vector3.UP*.65,facing,7,.08,16.4,10)
-			else:fan(at-Vector3.UP*.65,facing,6,.09,15.6,7)
+			next=.42
+			ring(at,Vector3.UP.rotated(Vector3.RIGHT,.30),24,beat*.35,13.2,10,facing.y*.35)
+			ring(at,Vector3.UP.rotated(Vector3.RIGHT,-.30),22,-beat*.31,12.4,6,facing.y*.35)
+			if beat%2:fan(at+Vector3.UP*.65,facing,9,.075,17.0,10)
+			else:fan(at-Vector3.UP*.65,facing,8,.085,16.2,7)
 
 func moon_rays(dt: float, at: Vector3, facing: Vector3, player: Vector3, boss: Node) -> void:
 	var t:=fmod(elapsed,4.4)
@@ -132,34 +133,33 @@ func moon_rays(dt: float, at: Vector3, facing: Vector3, player: Vector3, boss: N
 			boss.graze()
 
 func boundary(at: Vector3, facing: Vector3) -> void:
-	if sequence<3 and elapsed>=sequence*.36+.08:
+	if sequence<3 and elapsed>=sequence*.34+.08:
 		for tier in 3:
 			var normal:=Vector3.UP.rotated(Vector3.RIGHT,(tier-1.)*.44)
-			ring(at,normal,26+2*tier,sequence*.13+tier*.09,11.6+sequence*1.1,6+sequence)
+			ring(at,normal,30+2*tier,sequence*.13+tier*.09,11.8+sequence*1.1,6+sequence)
 		sequence+=1
 		gesture=1.
-	elif sequence==3 and elapsed>=1.95:
+	elif sequence==3 and elapsed>=1.85:
 		var pool:=field.enemy
-		# Direction and parity travel with the bullet even if the pool swaps slots.
 		for i in pool.count:
 			pool.ground[i]=1. if i%2 else -1.
 			pool.velocities[i]=pool.velocities[i].normalized()*.001
 		field.boundary_frozen=true
 		sequence=4
-	elif sequence==4 and elapsed>=2.68:
+	elif sequence==4 and elapsed>=2.55:
 		var pool:=field.enemy
 		for i in pool.count:
-			pool.velocities[i]=pool.velocities[i].normalized().rotated(Vector3.UP,pool.ground[i]*1.22)*14.2
+			pool.velocities[i]=pool.velocities[i].normalized().rotated(Vector3.UP,pool.ground[i]*1.22)*14.6
 			pool.ground[i]=0.
 		field.boundary_frozen=false
 		sequence=5
 		gesture=1.
-	elif sequence>=5 and sequence<=9 and elapsed>=2.85+(sequence-5)*.38:
+	elif sequence>=5 and sequence<=10 and elapsed>=2.70+(sequence-5)*.36:
 		var first:=field.enemy.count
-		fan(at,facing,7,.075,16.5,7)
+		fan(at,facing,9,.08,16.8,7)
 		for i in range(first,field.enemy.count):field.enemy.lifetimes[i]=5.5
 		sequence+=1
 		gesture=1.
-	if elapsed>=6.5:
+	if elapsed>=6.0:
 		elapsed=0.
 		sequence=0

@@ -1,12 +1,12 @@
 extends Node3D
 ## Geometry faces local -Z. The face of the green jewel is the actual firing point.
 const LACQUER := preload("res://shaders/combat/spell_lacquer.gdshader")
+const CORE := preload("res://shaders/combat/spell_core.gdshader")
 const COLUMN := preload("res://shaders/combat/spell_column.gdshader")
 const SEAL := preload("res://shaders/combat/spell_seal.gdshader")
 const APERTURE := preload("res://shaders/combat/spell_aperture.gdshader")
 const MOTES := preload("res://shaders/combat/spell_motes.gdshader")
 const RIPPLES := preload("res://shaders/combat/spell_ripples.gdshader")
-const ANDROID_COLUMN := preload("res://shaders/combat/spell_column_android.gdshader")
 const OCTANT := TAU / 8.0
 
 var _device := MeshInstance3D.new()
@@ -39,46 +39,49 @@ func _ready() -> void:
 	add_child(_device)
 	add_child(_direction)
 	_direction.add_child(_column)
-	var tube := _make_tube(24,36)
-	for material: ShaderMaterial in [_core, _sheath]:
-		material.shader = COLUMN
-		material.set_shader_parameter("shell", 1.0 if material == _sheath else 0.0)
-		var layer := MeshInstance3D.new()
-		layer.mesh = tube
-		layer.material_override = material
-		layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_column.add_child(layer)
-	# The shader expands the unit tube from its nozzle. Override its bounds per cast.
-	if _android_profile:
-		_android_column = MeshInstance3D.new()
-		_setup_effect(_android_column, _android_beam, ANDROID_COLUMN)
-		_android_column.mesh = _make_tube(16,16)
-		_android_column.hide()
-		_direction.add_child(_android_column)
+	var tube := _make_tube(24,32)
+	_core.shader = CORE
+	_core.render_priority = 2
+	var core_layer := MeshInstance3D.new()
+	core_layer.mesh = tube
+	core_layer.material_override = _core
+	core_layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_column.add_child(core_layer)
+	_sheath.shader = COLUMN
+	_sheath.render_priority = 3
+	_sheath.set_shader_parameter("shell", 1.0)
+	var sheath_layer := MeshInstance3D.new()
+	sheath_layer.mesh = tube
+	sheath_layer.material_override = _sheath
+	sheath_layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_column.add_child(sheath_layer)
 	_setup_effect(_seal, _inscription, SEAL)
+	_inscription.render_priority = 4
 	var quad := QuadMesh.new()
 	quad.size = Vector2(2,2)
 	_seal.mesh = quad
 	_direction.add_child(_seal)
 	_setup_effect(_aperture, _halo, APERTURE)
+	_halo.render_priority = 5
 	_aperture.mesh = quad
-	_aperture.custom_aabb = AABB(Vector3.ONE * -1.2,Vector3.ONE * 2.4)
+	_aperture.custom_aabb = AABB(Vector3.ONE * -1.8,Vector3.ONE * 3.6)
 	_direction.add_child(_aperture)
+	_waves = MultiMeshInstance3D.new()
+	_setup_effect(_waves, _crests, RIPPLES)
+	_crests.render_priority = 4
+	_waves.multimesh = _instances(_crest_mesh(), 7)
+	_waves.custom_aabb = AABB(Vector3(-4.5,-4.5,-48.0),Vector3(9.0,9.0,48.5))
+	_direction.add_child(_waves)
 	if not _android_profile:
 		_dust = MultiMeshInstance3D.new()
 		_setup_effect(_dust, _sparks, MOTES)
 		_dust.multimesh = _instances(_octahedron(), 32)
 		_dust.custom_aabb = AABB(Vector3(-2.4,-2.4,-2.0),Vector3(4.8,4.8,2.3))
 		_direction.add_child(_dust)
-		_waves = MultiMeshInstance3D.new()
-		_setup_effect(_waves, _crests, RIPPLES)
-		_waves.multimesh = _instances(_crest_mesh(),7)
-		_waves.custom_aabb = AABB(Vector3(-3.5,-3.5,-42.0),Vector3(7.0,7.0,42.3))
-		_direction.add_child(_waves)
 		_light = OmniLight3D.new()
 		_light.light_color = Color("#ffe5bc")
-		_light.omni_range = 10.5
-		_light.omni_attenuation = 1.55
+		_light.omni_range = 14.0
+		_light.omni_attenuation = 1.45
 		_light.shadow_enabled = false
 		_light.visible = false
 		add_child(_light)
@@ -120,11 +123,11 @@ func update_visuals(muzzle_frame: Transform3D, end: Vector3, mode: String, elaps
 	# at the jewel so recoil cannot detach the projectile from its muzzle.
 	_device.rotation.z = pulse*(0.048*sin(_clock*67.0))
 	_device.scale.z = 1.0 + 0.15*pulse
-	_column.visible = (laser or (spark and not _android_profile)) and distance > 0.015
+	_column.visible = (laser or spark) and distance > 0.015
 	if _column.visible:
-		var width := 1.94 if spark else 0.16
-		var bounds := AABB(Vector3(-width*1.1,-width*1.1,-distance-0.01),
-			Vector3(width*2.2,width*2.2,distance+0.03))
+		var width := 2.35 if spark else 0.19
+		var bounds := AABB(Vector3(-width*1.4,-width*1.4,-distance-0.1),
+			Vector3(width*2.8,width*2.8,distance+0.2))
 		for child in _column.get_children():
 			(child as MeshInstance3D).custom_aabb = bounds
 		for material: ShaderMaterial in [_core, _sheath]:
@@ -133,39 +136,32 @@ func update_visuals(muzzle_frame: Transform3D, end: Vector3, mode: String, elaps
 			material.set_shader_parameter("spell",1.0 if spark else 0.0)
 			material.set_shader_parameter("clock_time",_clock)
 			material.set_shader_parameter("energy",energy)
-	if _android_profile:
-		_android_column.visible = spark and energy > 0.001 and distance > 0.015
-		if _android_column.visible:
-			_android_column.custom_aabb = AABB(Vector3(-2.1,-2.1,-distance),Vector3(4.2,4.2,distance+0.03))
-			_android_beam.set_shader_parameter("beam_length",distance)
-			_android_beam.set_shader_parameter("clock_time",elapsed)
-			_android_beam.set_shader_parameter("energy",energy)
-	else:
-		_waves.visible = spark and energy > 0.001
-		if _waves.visible:
-			_crests.set_shader_parameter("clock_time",elapsed)
-			_crests.set_shader_parameter("reach",distance)
-			_crests.set_shader_parameter("energy",energy)
+	_waves.visible = spark and energy > 0.001
+	if _waves.visible:
+		_crests.set_shader_parameter("clock_time",elapsed)
+		_crests.set_shader_parameter("reach",distance)
+		_crests.set_shader_parameter("energy",energy)
+	if not _android_profile:
 		_dust.visible = charged
 		if charged:
 			_sparks.set_shader_parameter("clock_time",elapsed)
-			_sparks.set_shader_parameter("energy",0.3+0.7*buildup)
+			_sparks.set_shader_parameter("energy",0.35+0.65*buildup)
 		_light.visible = spark and energy > 0.001
 		if _light.visible:
-			_light.position = _direction_hint * minf(distance,5.8)
-			_light.light_energy = energy*(3.4+0.33*sin(elapsed*17.0))
-	_seal.visible = charged or (spark and elapsed < 0.38)
+			_light.position = _direction_hint * minf(distance,6.5)
+			_light.light_energy = energy*(4.2+0.45*sin(elapsed*17.0))
+	_seal.visible = charged or (spark and energy > 0.01)
 	if _seal.visible:
-		var diameter_scale := lerpf(0.07,0.84,smoothstep(0.0,0.48,elapsed)) if charged else 0.84 + elapsed*0.65
+		var diameter_scale := lerpf(0.10,1.25,smoothstep(0.0,0.48,elapsed)) if charged else 1.35 + 0.14*sin(elapsed*11.0)
 		_seal.scale = Vector3.ONE * diameter_scale
-		_seal.position.z = -0.075-0.20*diameter_scale
+		_seal.position.z = -0.10-0.22*diameter_scale
 		_inscription.set_shader_parameter("clock_time",_clock)
-		_inscription.set_shader_parameter("energy",1.0 if charged else 1.0-smoothstep(0.0,0.38,elapsed))
+		_inscription.set_shader_parameter("energy",1.0 if charged else energy)
 	_aperture.visible = flash > 0.008
 	if _aperture.visible:
 		_halo.set_shader_parameter("clock_time",_clock)
 		_halo.set_shader_parameter("energy",flash)
-		_halo.set_shader_parameter("radius",(0.25+0.63*float(spark)+0.42*buildup)*(1.0+0.04*sin(_clock*20.0)))
+		_halo.set_shader_parameter("radius",(0.30+0.88*float(spark)+0.48*buildup)*(1.0+0.05*sin(_clock*20.0)))
 
 func _instances(mesh: Mesh, count: int) -> MultiMesh:
 	var group := MultiMesh.new()

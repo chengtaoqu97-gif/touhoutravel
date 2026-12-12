@@ -23,22 +23,57 @@ var casting_side := 0.
 var talk := 0.
 var lakeside := 0.
 var focus := 0.
+var magic_circle: MeshInstance3D
+var magic_mat: ShaderMaterial
+var dark_orbs: Array[MeshInstance3D] = []
+var battle_glow := 0.0
 
 func _ready() -> void:
 	add_child(body)
 	set_figure(MODEL.instantiate() as Node3D)
 	var dust := CPUParticles3D.new()
-	dust.amount=11
+	dust.amount=22
 	dust.lifetime=1.9
 	dust.emission_shape=CPUParticles3D.EMISSION_SHAPE_SPHERE
-	dust.emission_sphere_radius=.8
-	dust.gravity=Vector3(0,.23,0)
-	dust.scale_amount_min=.12
-	dust.scale_amount_max=.29
+	dust.emission_sphere_radius=1.15
+	dust.gravity=Vector3(0,.28,0)
+	dust.scale_amount_min=.14
+	dust.scale_amount_max=.34
 	var quad := QuadMesh.new()
 	quad.material=preload("res://boss/rumia/aura.tres")
 	dust.mesh=quad
 	add_child(dust)
+	# Gorgeous rotating crimson-violet twilight magic circle + orbiting shadow orbs
+	magic_circle = MeshInstance3D.new()
+	var circle_quad := QuadMesh.new()
+	circle_quad.size = Vector2(5.6, 5.6)
+	magic_circle.mesh = circle_quad
+	magic_mat = ShaderMaterial.new()
+	magic_mat.shader = preload("res://shaders/boss/boss_magic_circle.gdshader")
+	magic_mat.set_shader_parameter("primary_color", Color(0.76, 0.22, 0.96))
+	magic_mat.set_shader_parameter("accent_color", Color(1.0, 0.34, 0.46))
+	magic_mat.set_shader_parameter("petals", 8.0)
+	magic_circle.material_override = magic_mat
+	magic_circle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	magic_circle.position = Vector3(0.0, 0.15, -0.7)
+	add_child(magic_circle)
+	var orb_mesh := SphereMesh.new()
+	orb_mesh.radius = 0.22
+	orb_mesh.height = 0.44
+	orb_mesh.radial_segments = 10
+	orb_mesh.rings = 6
+	var orb_mat := StandardMaterial3D.new()
+	orb_mat.albedo_color = Color("#1d092b")
+	orb_mat.emission_enabled = true
+	orb_mat.emission = Color(0.88, 0.20, 0.56)
+	orb_mat.emission_energy_multiplier = 2.0
+	for i in 4:
+		var orb := MeshInstance3D.new()
+		orb.mesh = orb_mesh
+		orb.material_override = orb_mat
+		orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(orb)
+		dark_orbs.append(orb)
 
 func set_figure(model: Node3D) -> void:
 	if figure:
@@ -97,6 +132,22 @@ func animate(dt: float, speed: Vector3, accel: Vector3, look_at_point: Vector3,
 		charge: float, release: float, attack_side: float, at_lake: bool, speaking: bool) -> void:
 	age+=dt
 	lakeside=lerpf(lakeside,float(at_lake),1.-exp(-dt*5.))
+	battle_glow=lerpf(battle_glow, 0.0 if at_lake else (1.25 if (charge > 0.1 or release > 0.1) else 0.72), 1.0 - exp(-dt * 4.5))
+	if magic_circle:
+		magic_circle.visible = battle_glow > 0.04
+		if magic_circle.visible:
+			magic_mat.set_shader_parameter("clock_time", age * (1.5 if charge > 0.1 else 0.9))
+			magic_mat.set_shader_parameter("intensity", battle_glow)
+			var s := 0.85 + 0.25 * battle_glow + 0.14 * sin(age * 3.8)
+			magic_circle.scale = Vector3.ONE * s
+	for i in dark_orbs.size():
+		var orb := dark_orbs[i]
+		orb.visible = battle_glow > 0.05
+		if orb.visible:
+			var a := age * 2.1 + TAU * float(i) / float(dark_orbs.size())
+			var rad := 1.45 + 0.35 * cast
+			orb.position = Vector3(cos(a) * rad, 0.2 + 0.35 * sin(a * 2.0), sin(a) * rad * 0.65 - 0.3)
+			orb.scale = Vector3.ONE * (0.75 + 0.35 * battle_glow)
 	talk=lerpf(talk,float(speaking),1.-exp(-dt*9.))
 	cast=lerpf(cast,charge,1.-exp(-dt*9.))
 	thrust=lerpf(thrust,release,1.-exp(-dt*16.))

@@ -15,6 +15,12 @@ var patterns := Patterns.new()
 var barrier := Barrier.new()
 var reward := MeshInstance3D.new()
 var wave := MeshInstance3D.new()
+var freeze_beam := MeshInstance3D.new()
+var freeze_beam_mat := StandardMaterial3D.new()
+var freeze_ray_cd := 4.5
+var freeze_ray_age := -1.0
+var freeze_ray_dir := Vector3.FORWARD
+var freeze_ray_hit := false
 var home := Vector3.ZERO
 var center := Vector3.ZERO
 var last_player := Vector3.ZERO
@@ -62,6 +68,21 @@ func _ready() -> void:
 	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wave.hide()
 	reward.hide()
+	var beam_cyl := CylinderMesh.new()
+	beam_cyl.top_radius = 1.0
+	beam_cyl.bottom_radius = 1.0
+	beam_cyl.height = 1.0
+	beam_cyl.radial_segments = 16
+	freeze_beam.mesh = beam_cyl
+	freeze_beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	freeze_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	freeze_beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	freeze_beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	freeze_beam_mat.albedo_color = Color(0.55, 0.92, 1.0, 0.85)
+	freeze_beam.material_override = freeze_beam_mat
+	freeze_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	freeze_beam.hide()
+	add_child(freeze_beam)
 
 func configure(world: Node, caster: Node) -> void:
 	stage = world
@@ -102,6 +123,10 @@ func reset_fight() -> void:
 	center = home
 	wave_age = 2.
 	wave.hide()
+	freeze_ray_cd = 4.5
+	freeze_ray_age = -1.0
+	freeze_ray_hit = false
+	freeze_beam.hide()
 	patterns.reset()
 	actor.animate(1./60.,Vector3.ZERO,Vector3.ZERO,core(),0,0.,patterns)
 
@@ -129,6 +154,9 @@ func damage(amount: int) -> void:
 	if hp>threshold:return
 	combat.spell_break(actor.position,field,phase==6)
 	patterns.reset()
+	freeze_ray_age = -1.0
+	freeze_ray_cd = 4.2
+	freeze_beam.hide()
 	if phase==6:
 		active = false
 		actor.hide()
@@ -242,6 +270,7 @@ func step(dt: float) -> void:
 				if patterns.flash>.99:
 					wave_age = 0.
 					wave.position = actor.position
+				_step_freeze_ray(dt, player)
 			field.step_enemy(dt,last_player,player,self)
 			if not active:
 				last_player = core()
@@ -269,9 +298,63 @@ func publish() -> void:
 	var cur_life: int = combat.hp if combat else 3
 	var next := [active,hp,MAX_HP,phase,cur_life,grazes,label if notice>0. and active else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
 	if dark.active:
-		var spell: String=dark.SPELLS[dark.phase] if dark.phase%2==0 else "非符 · %d"%((dark.phase+1)/2)
-		next=[true,dark.hp,dark.MAX_HP,dark.phase,cur_life,dark.grazes,spell if dark.notice>0. else "",stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
+		var spell: String = dark.hud_caption()
+		var display_hp: int = dark.hud_hp()
+		var display_max: int = dark.hud_max_hp()
+		next=[true,display_hp,display_max,dark.phase,cur_life,dark.grazes,spell,stage.pack.ice_unlocked,ceili(ice_cd*10.)*.1]
 	next.append_array(["露米娅" if dark.active else "琪露诺",stage.pack.moon_unlocked,ceili(dark.moon_cd*10.)*.1])
 	if next==hud:return
 	hud = next
 	stage.api.bossState(next[0],next[1],next[2],next[3],next[4],next[5],next[6],next[7],next[8],next[9],next[10],next[11])
+
+## Phase 3+ Freeze Ray: warns for 0.85s then fires an icy beam that freezes Marisa for 3s (no HP damage).
+func _step_freeze_ray(dt: float, player: Vector3) -> void:
+	if phase < 3:
+		freeze_beam.hide()
+		return
+	if freeze_ray_age < 0.0:
+		freeze_beam.hide()
+		freeze_ray_cd -= dt
+		if freeze_ray_cd <= 0.0:
+			freeze_ray_age = 0.0
+			freeze_ray_hit = false
+			freeze_ray_dir = actor.position.direction_to(player)
+			announce("❄ 琪露诺正在凝聚「冰冻射线」！")
+			combat._sound("ice")
+		return
+	freeze_ray_age += dt
+	var origin := actor.position + Vector3(0.0, 0.15, 0.0)
+	var warn_dur := 0.85
+	var fire_dur := 0.95
+	if freeze_ray_age < warn_dur:
+		# Track player during telegraph, locking direction in the final 0.20s
+		if freeze_ray_age < warn_dur - 0.20:
+			freeze_ray_dir = freeze_ray_dir.slerp(origin.direction_to(player), 1.0 - exp(-dt * 8.5)).normalized()
+		var w := 0.08 + 0.04 * sin(freeze_ray_age * 28.0)
+		var cross := freeze_ray_dir.cross(Vector3.RIGHT if absf(freeze_ray_dir.y) > 0.92 else Vector3.UP).normalized()
+		freeze_beam.transform = Transform3D(Basis(cross * w, freeze_ray_dir * 72.0, cross.cross(freeze_ray_dir) * w), origin + freeze_ray_dir * 36.0)
+		freeze_beam_mat.albedo_color = Color(0.75, 0.96, 1.0, 0.45)
+		freeze_beam.show()
+	elif freeze_ray_age < warn_dur + fire_dur:
+		# Slightly sweeps toward player; hits freeze Marisa for 3s without losing HP
+		freeze_ray_dir = freeze_ray_dir.slerp(origin.direction_to(player), 1.0 - exp(-dt * 1.15)).normalized()
+		var fire_t := (freeze_ray_age - warn_dur) / fire_dur
+		var width := 0.58 * sin(clampf(fire_t, 0.0, 1.0) * PI)
+		width = maxf(0.18, width)
+		var cross := freeze_ray_dir.cross(Vector3.RIGHT if absf(freeze_ray_dir.y) > 0.92 else Vector3.UP).normalized()
+		freeze_beam.transform = Transform3D(Basis(cross * width, freeze_ray_dir * 76.0, cross.cross(freeze_ray_dir) * width), origin + freeze_ray_dir * 38.0)
+		freeze_beam_mat.albedo_color = Color(0.45, 0.92, 1.0, 0.92)
+		freeze_beam.show()
+		if not freeze_ray_hit:
+			var proj := clampf((player - origin).dot(freeze_ray_dir), 0.0, 76.0)
+			var nearest := origin + freeze_ray_dir * proj
+			var dist := nearest.distance_to(player)
+			if dist <= Field.NEAR_RADIUS:
+				field.nearby_fire = true
+			if dist <= width * 0.85 + Field.HIT_RADIUS:
+				freeze_ray_hit = true
+				combat.apply_freeze(3.0)
+	else:
+		freeze_beam.hide()
+		freeze_ray_age = -1.0
+		freeze_ray_cd = 8.2 if phase < 5 else 6.8

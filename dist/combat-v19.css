@@ -211,3 +211,107 @@
 .boss-track-player > div { display:grid; gap:3px; padding:7px; font-size:12px; }
 .boss-track-player a,.boss-track-player small { color:inherit; margin:0; }
 .boss-track-player[hidden] { display:none; }
+
+/* Auto-Fire toggle, Lock-on Reticle Badge, & Freeze Struggle Overlay (v0.19.2) */
+.combat-auto-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  margin-top:6px;
+  padding-top:5px;
+  border-top:1px solid rgba(255, 224, 170, 0.14);
+}
+.combat-auto-btn {
+  appearance:none;
+  border:1px solid rgba(227, 193, 115, 0.52);
+  background:rgba(255, 240, 200, 0.10);
+  color:#f8e6bd;
+  border-radius:6px;
+  padding:2px 8px;
+  font-size:10.5px;
+  font-weight:700;
+  cursor:pointer;
+  transition:background .16s ease, border-color .16s ease, transform .12s ease;
+}
+.combat-auto-btn.is-on {
+  border-color:rgba(130, 236, 178, 0.78);
+  background:linear-gradient(135deg, rgba(32, 108, 76, 0.85), rgba(22, 68, 56, 0.90));
+  color:#dcffea;
+}
+.combat-auto-btn:active { transform:scale(.94); }
+.combat-lock-status {
+  font-size:10.5px;
+  color:#ffe38c;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.combat-lock-tag {
+  position:absolute;
+  top:calc(50% + 18px);
+  left:50%;
+  transform:translateX(-50%);
+  padding:2px 9px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.05em;
+  color:#fff3ba;
+  background:rgba(17, 25, 36, 0.76);
+  border:1px solid rgba(255, 218, 122, 0.72);
+  text-shadow:0 1px 3px #090d16;
+  pointer-events:none;
+  box-shadow:0 0 12px rgba(255, 215, 110, 0.28);
+}
+#game.has-lock #aim {
+  filter:drop-shadow(0 0 4px #ffd86b);
+  transform:translate(-50%,-50%) scale(1.22);
+}
+.combat-freeze-veil {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:radial-gradient(circle at center, rgba(140, 224, 255, 0.05) 36%, rgba(86, 198, 255, 0.36) 82%, rgba(168, 238, 255, 0.56) 100%);
+  box-shadow:inset 0 0 60px rgba(130, 225, 255, 0.65);
+  animation:freeze-pulse .7s ease-in-out infinite alternate;
+}
+@keyframes freeze-pulse {
+  from { opacity:.78; }
+  to { opacity:1; }
+}
+.combat-freeze-prompt {
+  position:absolute;
+  top:62%;
+  left:50%;
+  transform:translateX(-50%);
+  pointer-events:auto;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:6px;
+  padding:11px 20px;
+  border-radius:12px;
+  border:1px solid rgba(178, 238, 255, 0.90);
+  background:linear-gradient(145deg, rgba(16, 48, 72, 0.90), rgba(10, 28, 48, 0.92));
+  color:#e8fbff;
+  box-shadow:0 8px 26px rgba(10, 42, 68, 0.65), 0 0 18px rgba(120, 220, 255, 0.45);
+  cursor:pointer;
+}
+.combat-freeze-prompt b { font-size:14px; letter-spacing:.05em; }
+.combat-freeze-prompt small { font-size:11px; color:#bceeff; }
+.combat-freeze-bar {
+  width:180px;
+  height:6px;
+  border-radius:999px;
+  background:rgba(255,255,255,0.18);
+  overflow:hidden;
+}
+.combat-freeze-bar i {
+  display:block;
+  height:100%;
+  width:100%;
+  background:linear-gradient(90deg, #62d4ff, #e6fbff);
+  transform-origin:left;
+  transition:transform .08s linear;
+}

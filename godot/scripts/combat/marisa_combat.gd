@@ -57,6 +57,14 @@ var _flash_meshes: Dictionary = {}
 var _flash_level := 0.0
 var _flash_actor: Node = null
 var _flare_wait := 0.0
+var auto_fire := true
+var locked_target: Node3D = null
+var locked_name := ""
+var locked_velocity := Vector3.ZERO
+var freeze_left := 0.0
+var freeze_grace := 0.0
+var _ice_cage := MeshInstance3D.new()
+var _ice_cage_shake := 0.0
 
 func _ready() -> void:
 	_flash_material.shader = FLASH
@@ -66,6 +74,23 @@ func _ready() -> void:
 	add_child(encounter)
 	add_child(rumia)
 	add_child(wild)
+	var cage_mesh := CylinderMesh.new()
+	cage_mesh.top_radius = 0.72
+	cage_mesh.bottom_radius = 0.88
+	cage_mesh.height = 1.95
+	cage_mesh.radial_segments = 6
+	_ice_cage.mesh = cage_mesh
+	var cage_mat := StandardMaterial3D.new()
+	cage_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cage_mat.albedo_color = Color(0.55, 0.90, 1.0, 0.42)
+	cage_mat.emission_enabled = true
+	cage_mat.emission = Color(0.35, 0.85, 1.0)
+	cage_mat.emission_energy_multiplier = 1.15
+	cage_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_ice_cage.material_override = cage_mat
+	_ice_cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ice_cage.hide()
+	add_child(_ice_cage)
 	_rng.randomize()
 
 func configure(world: Node) -> void:
@@ -76,6 +101,11 @@ func configure(world: Node) -> void:
 	pool.clear()
 	hp = MAX_HP
 	power = MAX_POWER
+	freeze_left = 0.0
+	freeze_grace = 0.0
+	_ice_cage.hide()
+	locked_target = null
+	locked_name = ""
 	spark_cd = 0.0
 	laser_cd = 0.0
 	peaceful = 10.0
@@ -110,10 +140,46 @@ func configure(world: Node) -> void:
 func _notify() -> void:
 	if not stage.api: return
 	var remaining := maxf(0.,5.0-age) if mode=="laser" else 0.
-	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP]
+	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP,auto_fire,locked_name,ceili(freeze_left*10)]
 	if state != _previous_hud:
 		_previous_hud = state
-		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP)
+		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP,auto_fire,locked_name,freeze_left)
+
+func is_frozen() -> bool:
+	return freeze_left > 0.001
+
+func apply_freeze(seconds := 3.0) -> void:
+	if freeze_grace > 0.0 or freeze_left > 0.0:
+		return
+	if wild.buffs.absorb():
+		freeze_grace = 1.2
+		_sound("shatter")
+		if stage.api: stage.api.message("星光护盾抵挡了冰冻射线！")
+		return
+	freeze_left = seconds
+	if mode != "idle":
+		_end_spell()
+	held = false
+	shake(0.16, 4.5)
+	_sound("ice")
+	pool.burst(encounter.core(), true, true)
+	if stage.api:
+		stage.api.message("❄ 被冰冻射线命中！连按按键/点击加速挣脱（3秒）")
+	_notify()
+
+func struggle_freeze() -> void:
+	if freeze_left <= 0.0:
+		return
+	freeze_left = maxf(0.0, freeze_left - 0.38)
+	_ice_cage_shake = 1.0
+	pool.burst(encounter.core(), true, false)
+	_sound("shatter")
+	if freeze_left <= 0.0:
+		freeze_grace = 1.0
+		_ice_cage.hide()
+		pool.burst(encounter.core(), true, true)
+		if stage.api: stage.api.message("破冰挣脱！")
+	_notify()
 
 func add_power(delta: float) -> void:
 	power = clampf(power + delta, 0.0, MAX_POWER)
@@ -244,6 +310,12 @@ func command(action: String) -> void:
 				power = maxf(0.0, power - SPELL_COST)
 				spark_cd = 4.0
 				_start("charge")
+		"autofire":
+			auto_fire = not auto_fire
+			if stage.api:
+				stage.api.message("自动瞄准射击已" + ("开启" if auto_fire else "关闭"))
+		"struggle":
+			struggle_freeze()
 		"heal":
 			if hp < MAX_HP and power + EPS >= HEAL_COST:
 				power = maxf(0.0, power - HEAL_COST)
@@ -281,6 +353,10 @@ func native_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			command("laser")
 	if event is InputEventKey and not event.echo:
+		if is_frozen() and event.pressed:
+			struggle_freeze()
+			return
+		if event.keycode == KEY_T and event.pressed: command("autofire")
 		if event.keycode == KEY_G and event.pressed: command("moon")
 		if event.keycode == KEY_F and event.pressed: command("ice")
 		if event.keycode == KEY_H and event.pressed: command("heal")
@@ -308,34 +384,65 @@ func ice_targets() -> Array[Node3D]:
 	for target in targets:
 		if target.active():live.append(target)
 	var boss := current_boss()
-	if boss.active:live.append(boss.actor)
+	if boss.active and (boss != rumia or rumia.is_targetable()):
+		live.append(boss.actor)
 	live.append_array(wild.live_targets())
 	return live
+
+func _update_lock_target() -> void:
+	var cam: Camera3D = stage.cam
+	var middle := cam.get_viewport().get_visible_rect().size * 0.5
+	var from := cam.project_ray_origin(middle)
+	var look := cam.project_ray_normal(middle).normalized()
+	var best_score := INF
+	var best_node: Node3D = null
+	var best_label := ""
+	var best_vel := Vector3.ZERO
+	var boss := current_boss()
+	var boss_live: bool = boss.active and (boss != rumia or rumia.is_targetable())
+	for target in ice_targets():
+		var pos := target.global_position
+		var rel := pos - from
+		var dist := rel.length()
+		if dist < 0.8 or dist > 108.0: continue
+		var dir := rel / dist
+		var align := look.dot(dir)
+		var is_boss := boss_live and target == boss.actor
+		var min_align := 0.45 if is_boss else 0.72
+		if align < min_align: continue
+		var obstruction := terrain.solid_hit(from, pos)
+		if not obstruction.is_empty() and from.distance_to(obstruction.position) + 1.2 < dist: continue
+		var score := (1.0 - align) * 60.0 + dist * 0.12 - (22.0 if is_boss else 0.0)
+		if score < best_score:
+			best_score = score
+			best_node = target
+			if is_boss:
+				best_label = "露米娅" if boss == rumia else "琪露诺"
+				best_vel = boss.velocity
+			elif target is Target:
+				best_label = "毛玉"
+				best_vel = Vector3.ZERO
+			else:
+				best_label = "野外妖怪"
+				best_vel = Vector3.ZERO
+	locked_target = best_node
+	locked_name = best_label
+	locked_velocity = best_vel
 
 func _aim_point() -> Vector3:
 	var cam: Camera3D = stage.cam
 	var middle := cam.get_viewport().get_visible_rect().size * 0.5
 	var from := cam.project_ray_origin(middle)
 	var look := cam.project_ray_normal(middle).normalized()
+	if locked_target != null and is_instance_valid(locked_target):
+		var target_pos := locked_target.global_position
+		var dist := from.distance_to(target_pos)
+		# Lead moving targets (Bosses) cleanly according to star-shot speed
+		var lead_time := clampf(dist / Pool.SHOT_SPEED, 0.0, 0.55)
+		return target_pos + locked_velocity * lead_time
 	var ahead := from + look * RANGE
 	var surface_hit := terrain.solid_hit(from,ahead)
-	var aim: Vector3 = surface_hit.get("position",ahead)
-	var max_range := from.distance_to(aim)
-	var best := 0.0
-	var assisted := aim
-	for target in ice_targets():
-		var rel := target.global_position - from
-		var along := look.dot(rel)
-		if along < 0.5 or along > max_range+0.3: continue
-		var radius := clampf(0.044*along,0.52,2.6) if stage.mobile else clampf(0.029*along,0.38,1.8)
-		var off := (rel-look*along).length()
-		var weight := 1.0-smoothstep(radius*0.42,radius+0.62,off)
-		if weight <= best: continue
-		var obstruction := terrain.solid_hit(from,target.global_position)
-		if not obstruction.is_empty() and from.distance_to(obstruction.position)+0.5 < rel.length(): continue
-		best = weight
-		assisted = (from+look*along).lerp(target.global_position,weight)
-	return assisted
+	return surface_hit.get("position",ahead)
 
 func _frame_spell(dt: float) -> void:
 	var cam: Camera3D = stage.cam
@@ -384,8 +491,8 @@ func trace_shot(a: Vector3,b: Vector3) -> Dictionary:
 		best = foe.t
 		nearest = null
 	var boss := current_boss()
-	if boss.active:
-		var t := Trace.ellipsoid_fraction(a,end-a,boss.actor.global_position,Vector3.ONE / .95)
+	if boss.active and (boss != rumia or rumia.is_targetable()):
+		var t := Trace.ellipsoid_fraction(a,end-a,boss.actor.global_position,Vector3.ONE / 1.28)
 		if t < best:return {"position":a.lerp(end,t),"water":false,"boss":true}
 	if not foe.is_empty():
 		return {"position":a.lerp(end,best),"water":false,"wild":foe.foe}
@@ -570,12 +677,29 @@ func advance(dt: float) -> void:
 	for target in targets:
 		target.advance(dt)
 	if not _enabled: return
+	freeze_grace = maxf(0.0, freeze_grace - dt)
+	if freeze_left > 0.0:
+		freeze_left = maxf(0.0, freeze_left - dt)
+		_ice_cage_shake = move_toward(_ice_cage_shake, 0.0, dt * 6.0)
+		_ice_cage.visible = freeze_left > 0.0
+		if _ice_cage.visible:
+			var jitter := Vector3(sin(Time.get_ticks_msec() * 0.08), 0.0, cos(Time.get_ticks_msec() * 0.09)) * (0.07 * _ice_cage_shake)
+			_ice_cage.global_position = stage.pilot.global_position + Vector3(0.0, 0.92, 0.0) + jitter
+			_ice_cage.rotation.y += dt * 0.6
+		elif freeze_grace <= 0.0:
+			freeze_grace = 0.85
+			pool.burst(encounter.core(), true, true)
+			_sound("shatter")
+	else:
+		_ice_cage.hide()
+	_update_lock_target()
+	var auto_shooting := auto_fire and locked_target != null and not is_frozen() and (boss.active or wild.engaged_any() or locked_name == "毛玉")
 	pulse = move_toward(pulse,0.0,dt*7.5)
 	# Clear previous camera shake before deriving the next frame's centre ray.
 	stage.cam.h_offset = 0.0
 	stage.cam.v_offset = 0.0
 	_frame_spell(dt)
-	var drawing := mode != "idle" or pending_shot or held
+	var drawing := mode != "idle" or pending_shot or held or auto_shooting
 	if drawing:
 		_refresh_muzzle(dt)
 		beam_end = muzzle.origin + direction * RANGE
@@ -589,13 +713,13 @@ func advance(dt: float) -> void:
 		spark_cd = maxf(0.,spark_cd-segment)
 		laser_cd = maxf(0.,laser_cd-segment)
 		if mode == "idle":
-			if held or pending_shot:
+			if (held or pending_shot or auto_shooting) and not is_frozen():
 				var next_shot := shot_wait
 				while next_shot < segment + EPS:
 					_shoot()
 					next_shot += RATE
 					pending_shot = false
-					if not held: break
+					if not held and not auto_shooting: break
 				shot_wait = maxf(0.0, next_shot-segment)
 			else:
 				shot_wait = maxf(0.0,shot_wait-segment)

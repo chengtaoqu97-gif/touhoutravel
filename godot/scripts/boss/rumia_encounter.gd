@@ -9,11 +9,16 @@ var talk_wait := 0.
 const RADIUS := 38.
 const MAX_HP := 1380
 const SEGMENT := 230
+const SURVIVAL_DURATION := 30.0
 const SPELLS := ["","","月符「Moonlight Ray（月光）」","","夜符「Night Bird（夜雀）」","","暗符「Demarcation（边界线）」"]
 var actor := Pose.new()
 var field := preload("res://scripts/boss/ice_field.gd").new()
 var patterns := Patterns.new()
 var dome := MeshInstance3D.new()
+var darkness_sphere := MeshInstance3D.new()
+var darkness_mat := ShaderMaterial.new()
+var pounce_line := MeshInstance3D.new()
+var pounce_mat := StandardMaterial3D.new()
 var crystal := MeshInstance3D.new()
 var world: Node
 var combat: Node
@@ -35,6 +40,14 @@ var previous := Vector3.ZERO
 var level := 0.
 var warning := 0.
 var moon_cd := 0.
+var survival_left := SURVIVAL_DURATION
+var darkness_level := 0.0
+var pounce_cd := 6.5
+var pounce_state := 0
+var pounce_timer := 0.0
+var pounce_dir := Vector3.FORWARD
+var pounce_hit := false
+var pounce_trail_cd := 0.0
 
 func _ready() -> void:
 	add_child(actor)
@@ -71,6 +84,35 @@ func _ready() -> void:
 	gem.emission_energy_multiplier=1.35
 	crystal.material_override=gem
 	crystal.hide()
+	# Phase 6 1-meter visibility darkness sphere centered on Marisa
+	var dark_mesh := SphereMesh.new()
+	dark_mesh.radius = 1.18
+	dark_mesh.height = 2.36
+	dark_mesh.radial_segments = 24
+	dark_mesh.rings = 14
+	darkness_sphere.mesh = dark_mesh
+	darkness_mat.shader = preload("res://shaders/boss/darkness_veil.gdshader")
+	darkness_mat.render_priority = 6
+	darkness_sphere.material_override = darkness_mat
+	darkness_sphere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	darkness_sphere.hide()
+	add_child(darkness_sphere)
+	# Phase 2+ pounce crimson warning rail
+	var rail := CylinderMesh.new()
+	rail.top_radius = 1.0
+	rail.bottom_radius = 1.0
+	rail.height = 1.0
+	rail.radial_segments = 10
+	pounce_line.mesh = rail
+	pounce_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pounce_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pounce_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pounce_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	pounce_mat.albedo_color = Color(1.0, 0.18, 0.34, 0.65)
+	pounce_line.material_override = pounce_mat
+	pounce_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pounce_line.hide()
+	add_child(pounce_line)
 
 func configure(scene: Node,caster: Node) -> void:
 	world=scene
@@ -99,8 +141,37 @@ func reset() -> void:
 	notice=0.
 	age=0.
 	velocity=Vector3.ZERO
+	survival_left=SURVIVAL_DURATION
+	darkness_level=0.0
+	pounce_cd=6.5
+	pounce_state=0
+	pounce_timer=0.0
+	pounce_hit=false
+	darkness_sphere.hide()
+	pounce_line.hide()
+	if world != null:
+		actor.visible = not world.pack.rest_seconds.has("rumia")
 	actor.position=routine.point(world.geo)
 	patterns.reset()
+
+func hud_caption() -> String:
+	if phase == 6:
+		return "暗符「Demarcation」 · 黑暗中存活 %.1f 秒" % maxf(0.0, survival_left)
+	var spell: String = SPELLS[phase] if phase % 2 == 0 else "非符 · %d" % ((phase + 1) / 2)
+	return spell if notice > 0. else ""
+
+func hud_hp() -> int:
+	if phase == 6:
+		return roundi(maxf(0.0, survival_left) * 10.0)
+	return hp
+
+func hud_max_hp() -> int:
+	if phase == 6:
+		return roundi(SURVIVAL_DURATION * 10.0)
+	return MAX_HP
+
+func is_targetable() -> bool:
+	return active and actor.visible and phase < 6
 
 func revive() -> void:
 	reset()
@@ -155,28 +226,44 @@ func strike() -> void:
 		message("生命耗尽，已在森林入口恢复")
 
 func damage(amount: int) -> void:
-	if not active or prep>0.:return
+	if not active or prep>0. or phase==6:return
 	hp=maxi(MAX_HP-phase*SEGMENT,hp-amount)
 	if hp!=MAX_HP-phase*SEGMENT:return
-	combat.spell_break(actor.position,field,phase==6)
+	combat.spell_break(actor.position,field,false)
 	patterns.reset()
+	pounce_state=0
+	pounce_line.hide()
+	pounce_cd=5.5
 	if phase<6:
 		phase+=1
 		prep=.5 if phase%2==0 else .25
-		notice=2.3
-	else:
-		active=false
-		combat.pool.burst(actor.position,true,true)
-		if world.pack.dusk_drops==0:
-			world.pack.dusk_pos=actor.position
-			crystal.position=actor.position
-		world.pack.dusk_drops+=1
-		crystal.show()
-		actor.hide()
-		world.pack.begin_rest("rumia")
-		world._sync_journal()
-		message("宵暗结界已消散 · 露米娅留下了宵暗结晶")
+		notice=2.6
+		if phase==6:
+			survival_left=SURVIVAL_DURATION
+			actor.hide()
+			callout.hide()
+			message("暗符「Demarcation」发动！四周陷入黑暗，露米娅隐入暗影——存活 30 秒即可获胜！")
 	combat.encounter.publish()
+
+func _finish_victory() -> void:
+	active=false
+	darkness_level=0.0
+	darkness_sphere.hide()
+	pounce_line.hide()
+	actor.show()
+	combat.spell_break(actor.position,field,true)
+	patterns.reset()
+	combat.pool.burst(actor.position,true,true)
+	if world.pack.dusk_drops==0:
+		world.pack.dusk_pos=actor.position
+		crystal.position=actor.position
+	world.pack.dusk_drops+=1
+	crystal.show()
+	actor.hide()
+	world.pack.begin_rest("rumia")
+	world._sync_journal()
+	combat.encounter.publish()
+	message("熬过了 30 秒绝对黑暗！宵暗结界消散 · 露米娅留下了宵暗结晶")
 
 func step(dt: float) -> void:
 	var time := clock_time()
@@ -211,7 +298,7 @@ func step(dt: float) -> void:
 					message("背包已满 · 宵暗结晶将留在林间")
 	var prior:=velocity
 	var pose_charge := 0.
-	if is_night:
+	if is_night and pounce_state == 0:
 		routine.advance_orbit(dt,active and prep>0.)
 		var orbit_pos:=routine.orbit()
 		velocity=((orbit_pos-actor.position)/maxf(dt,.0001)).limit_length(18.)
@@ -225,11 +312,20 @@ func step(dt: float) -> void:
 	if active or dome.visible:
 		dome.visible=level>.001
 		dome.material_override.set_shader_parameter("strength",level)
+	# Phase 6: 1-meter visibility darkness sphere centered on Marisa
+	var dark_target := 1.0 if (active and phase == 6) else 0.0
+	darkness_level = move_toward(darkness_level, dark_target, dt * 1.45)
+	darkness_sphere.visible = darkness_level > 0.005
+	if darkness_sphere.visible:
+		darkness_sphere.global_position = player
+		darkness_mat.set_shader_parameter("darkness", darkness_level)
+		darkness_mat.set_shader_parameter("clock_time", age)
+		darkness_mat.set_shader_parameter("player_pos", player)
 	var in_transit := routine.progress>.0001 and routine.progress<.9999
 	var distance_sq := player.distance_squared_to(actor.position)
 	callout.visible=actor.visible and not active and not in_transit and distance_sq<105.*105. and distance_sq>4.5*4.5
 	if callout.visible:callout.pixel_size=clampf(sqrt(distance_sq)*.00045,.003,.022)
-	if not actor.visible:return
+	if not actor.visible and not (active and phase == 6):return
 	if not active and not in_transit and distance_sq>190.*190.:
 		if not is_night:actor.position=routine.shore if routine.progress<.5 else routine.orbit()
 		return
@@ -262,10 +358,22 @@ func step(dt: float) -> void:
 			var length := .5 if phase%2==0 else .25
 			pose_charge=smoothstep(0.,length*.8,length-prep)
 		else:
-			patterns.advance(dt,phase,actor.position,player,self)
+			if phase == 6:
+				actor.hide()
+				survival_left = maxf(0.0, survival_left - dt)
+				if survival_left <= 0.0:
+					_finish_victory()
+					return
+			else:
+				_step_pounce(dt, player)
+				if not active:return
+				if pounce_state == 1:
+					pose_charge = 1.0
+			if pounce_state == 0:
+				patterns.advance(dt,phase,actor.position,player,self)
 			if phase==2:
 				var ray_clock:=fposmod(patterns.elapsed,4.4)
-				pose_charge=.85*smoothstep(.08,.90,ray_clock)*(1.-smoothstep(3.15,3.65,ray_clock))
+				pose_charge=maxf(pose_charge,.85*smoothstep(.08,.90,ray_clock)*(1.-smoothstep(3.15,3.65,ray_clock)))
 			elif phase==6 and patterns.sequence==4:
 				pose_charge=.86
 		if active:patterns.field.step_enemy(dt,previous,player,self)
@@ -273,10 +381,10 @@ func step(dt: float) -> void:
 	if in_transit:
 		velocity=(goal-actor.position)/maxf(dt,.0001)
 		actor.position=goal
-	elif not is_night:
+	elif not is_night and pounce_state == 0:
 		velocity=velocity.limit_length(22.).lerp((goal-actor.position)*2.5,1.-exp(-dt*4.4))
 		actor.position+=velocity*dt
-	if active or distance_sq<190.*190.:
+	if actor.visible and (active or distance_sq<190.*190.):
 		var gaze:=player
 		if (in_transit or (is_night and not active)) and velocity.length_squared()>1.:gaze=actor.position+velocity
 		elif at_shore and routine.speaking<=0.:gaze=actor.position+Vector3(-4.,-.8,-12.)
@@ -285,3 +393,66 @@ func step(dt: float) -> void:
 		actor.animate(dt,velocity.limit_length(18.),((velocity-prior)/maxf(dt,.0001)).limit_length(30.),
 			gaze,pose_charge,release,hand,at_shore,at_shore and routine.speaking>0.)
 	previous=player
+
+## Phase 2-5 Pounce Attack: telegraphs with crimson rail, then lunges straight at Marisa.
+func _step_pounce(dt: float, player: Vector3) -> void:
+	if phase < 2 or phase >= 6:
+		pounce_state = 0
+		pounce_line.hide()
+		return
+	if pounce_state == 0:
+		pounce_line.hide()
+		pounce_cd -= dt
+		if pounce_cd <= 0.0:
+			pounce_state = 1
+			pounce_timer = 0.0
+			pounce_hit = false
+			pounce_dir = actor.position.direction_to(player)
+			message("⚠ 露米娅蓄力准备扑击冲撞！")
+			combat._sound("charge")
+		return
+	pounce_timer += dt
+	if pounce_state == 1:
+		if pounce_timer < 0.62:
+			pounce_dir = pounce_dir.slerp(actor.position.direction_to(player), 1.0 - exp(-dt * 10.0)).normalized()
+		var rail_len := 34.0
+		var w := 0.14 + 0.07 * sin(pounce_timer * 32.0)
+		var cross := pounce_dir.cross(Vector3.RIGHT if absf(pounce_dir.y) > 0.92 else Vector3.UP).normalized()
+		pounce_line.transform = Transform3D(Basis(cross * w, pounce_dir * rail_len, cross.cross(pounce_dir) * w), actor.position + pounce_dir * (rail_len * 0.5))
+		pounce_mat.albedo_color = Color(1.0, 0.15, 0.30, 0.45 + 0.35 * sin(pounce_timer * 26.0))
+		pounce_line.show()
+		velocity = -pounce_dir * 2.5
+		actor.position += velocity * dt
+		if pounce_timer >= 0.80:
+			pounce_state = 2
+			pounce_timer = 0.0
+			pounce_trail_cd = 0.0
+			pounce_line.hide()
+			combat._sound("spark")
+	elif pounce_state == 2:
+		var speed := 38.0
+		var start := actor.position
+		velocity = pounce_dir * speed
+		actor.position += velocity * dt
+		pounce_trail_cd -= dt
+		if pounce_trail_cd <= 0.0:
+			pounce_trail_cd = 0.09
+			patterns.ring(actor.position, pounce_dir, 6, pounce_timer * 3.0, 10.5, 6, -0.35)
+		if not pounce_hit:
+			var seg := actor.position - start
+			var t := clampf((player - start).dot(seg) / maxf(0.0001, seg.length_squared()), 0.0, 1.0)
+			var closest := start + seg * t
+			if closest.distance_to(player) <= 1.05:
+				pounce_hit = true
+				strike()
+				if not active: return
+		if pounce_timer >= 0.72:
+			pounce_state = 3
+			pounce_timer = 0.0
+	elif pounce_state == 3:
+		var orbit_goal := routine.orbit()
+		velocity = velocity.lerp((orbit_goal - actor.position) * 3.0, 1.0 - exp(-dt * 5.5)).limit_length(24.0)
+		actor.position += velocity * dt
+		if pounce_timer >= 0.62:
+			pounce_state = 0
+			pounce_cd = 8.4 if phase < 4 else 7.2
