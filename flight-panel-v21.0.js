@@ -46,16 +46,10 @@ const FlightPanel = (() => {
   gem:'<path d="m12 2.5 5 7-5 12-5-12Z"/><path d="M7 9.5h10"/>'
  };
  $('#symbols')?.insertAdjacentHTML('beforeend',Object.entries(wildGlyphs).map(([key,path])=>'<symbol id="i-'+key+'" viewBox="0 0 24 24">'+path+'</symbol>').join(''));
- const goals=[
-  ['hotpot','炖一锅蘑菇','在魔法森林采集三朵米色蘑菇，到小屋西侧的松柴火锅制作。'],
-  ['alchemy','炼一瓶药','采集带颜色的蘑菇，到小屋东侧的炼药台配药。'],
-  ['ridge','飞越妖怪之山','飞向北部山脊，从南往北依次穿过三道金色航标。'],
-  ['visit','拜访灵梦','飞到博丽神社，到拜殿东侧的居所缘侧拜访灵梦。']
- ];
- const first=()=>({items:names.map((_,i)=>Math.max(0,Math.floor(Number(legacy?.[i])||0))),capacity:24,goals:{},destinations:{},ridge_leg:0});
+ const first=()=>({items:names.map((_,i)=>Math.max(0,Math.floor(Number(legacy?.[i])||0))),capacity:24,goals:{},destinations:{},ridge_leg:0,quest_state:{tracked:'main_anomaly_cirno',main_done:0,main_total:2,quests:[],active:null}});
  const legacy=get('bag',[]);
  let state=get('flight-save-v5',null)||first();
- let firstPerson=get('camera-v5-first',false), tracked='hotpot', activeStation='', running=false;
+ let firstPerson=get('camera-v5-first',false), questFilter='all', questSelected='', activeStation='', running=false;
  let chaseDistance=Math.min(8,Math.max(1.85,Number(get('chase-distance-v6',4.35))||4.35));
  const slotCount=()=>state.items.reduce((sum,n)=>sum+n,0);
  const available=i=>state.items[i]||0;
@@ -163,15 +157,54 @@ const FlightPanel = (() => {
     '</span><div><b>'+names[i]+'</b><small>'+kinds[i]+'</small><p>'+descriptions[i]+'</p></div></article>').join('')+'</div>':
     '<p class="flight-empty">妖精、毛玉、向日葵妖精和幽灵偶尔会在森林、湖边和神社外围出没。击退它们，记下掉落的东西。</p>');
  }
- function journal(){
-  const done=goals.filter(([key])=>state.goals[key]).length;
-  modal('flightjournal','FLIGHT JOURNAL','飞行手记','<p>已完成 '+done+' / 4。你可以按任意顺序游览。</p>'+
-   '<div class="flight-goals">'+goals.map(([key,label,text])=>
-    '<article class="book-card"><span class="book-icon">'+icon(state.goals[key]?'check':'compass')+'</span>'+
-    '<div><b>'+label+'</b><p>'+text+'</p>'+
-    (key==='ridge'?'<small>航标 '+(state.ridge_leg||0)+' / 3</small>':'')+'</div>'+
-    (inGame&&!state.goals[key]?menuButton(tracked===key?'停止追踪':'追踪','track',key):'')+'</article>').join('')+'</div>'+fieldNotes());
-  bindActions('[data-track]','track',key=>{tracked=tracked===key?'':key;updateHud();close()});
+ function bearingInfo(tgt){
+  if(!Array.isArray(tgt)||tgt.length<3||!observer)return '';
+  const dx=tgt[0]-observer.x, dz=tgt[2]-observer.z;
+  const dist=Math.hypot(dx,dz);
+  const dStr=dist>=1000?(dist/1000).toFixed(1)+' km':Math.round(dist)+' m';
+  const rel=((Math.atan2(dx,-dz)+observer.yaw+Math.PI/8)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+  const arrows=['↑','↗','→','↘','↓','↙','←','↖'];
+  return arrows[Math.min(7,Math.floor(rel/(Math.PI/4)))]+' '+dStr;
+ }
+ function journal(filter=questFilter, selectedId=questSelected){
+  questFilter=filter;
+  questSelected=selectedId;
+  const qs=state.quest_state||{tracked:'main_anomaly_cirno',main_done:0,main_total:2,quests:[],active:null};
+  const all=Array.isArray(qs.quests)?qs.quests:[];
+  const trackedId=qs.tracked||'';
+  if(selectedId){
+   const q=all.find(x=>x.id===selectedId);
+   if(q){
+    const done=q.status==='completed';
+    const badge=done?'✓ 已完成':(q.id===trackedId?'★ 当前追踪中':'进行中');
+    const locDist=bearingInfo(q.target);
+    const stepsHtml=(q.steps||[]).map(st=>'<li class="'+(st.done?'is-done':'')+'">'+(st.done?'✓ ':'▶ ')+st.text+'</li>').join('');
+    modal('flightjournal',q.chapter||'QUEST DETAIL',q.title,'<p><b>状态：</b>'+badge+'</p><p>'+q.description+'</p>'+
+     '<div class="quest-detail-meta"><div><b>目标地点：</b>'+q.location+(locDist?'（'+locDist+'）':'')+'</div>'+
+     '<div><b>触发条件：</b>'+q.time_hint+'</div><div><b>完成奖励：</b>'+q.reward+'</div></div>'+
+     '<h3>任务步骤</h3><ul class="quest-steps">'+stepsHtml+'</ul>'+
+     '<div class="modal-actions">'+
+     (!done?menuButton(q.id===trackedId?'★ 已在追踪中':'★ 设为当前任务指引','trackquest',q.id,q.id===trackedId):'')+
+     '<button class="small-btn" id="questBackBtn">← 返回任务列表</button></div>');
+    $('#questBackBtn').onclick=()=>journal(questFilter,'');
+    bindActions('[data-trackquest]','trackquest',qid=>{gameBound?.('track_quest',qid);journal(questFilter,qid)});
+    return;
+   }
+  }
+  const tabsHtml='<div class="quest-tabs">'+[['all','全部任务'],['main','主线 · 调查异变'],['side','支线委托']].map(([id,label])=>
+   '<button type="button" class="quest-tab'+(filter===id?' is-active':'')+'" data-qtab="'+id+'">'+label+'</button>').join('')+'</div>';
+  const filtered=all.filter(q=>filter==='all'||q.category===filter);
+  const cardsHtml=filtered.length?('<div class="flight-goals">'+filtered.map(q=>{
+   const done=q.status==='completed';
+   const locDist=!done?bearingInfo(q.target):'';
+   const badge=done?'✓ 已完成':(q.id===trackedId?'★ 追踪中':'进行中');
+   return '<article class="book-card"><span class="book-icon">'+icon(done?'check':'compass')+'</span>'+
+    '<div><small>'+q.chapter+' · '+badge+(locDist?' · '+locDist:'')+'</small><b>'+q.title+'</b><p>'+q.summary+'</p></div>'+
+    menuButton('查看详情','qdetail',q.id)+'</article>';
+  }).join('')+'</div>'):'<p class="flight-empty">暂无支线委托 · 后续版本将在幻想乡各地陆续开放更多主线章节与支线任务！</p>';
+  modal('flightjournal','QUEST LOG','幻想乡任务志','<p>主线「调查异变」进度：<b>'+(qs.main_done||0)+' / '+(qs.main_total||2)+'</b> · 点击任意任务查看详情与具体地点指引。</p>'+tabsHtml+cardsHtml+fieldNotes());
+  bindActions('[data-qtab]','qtab',id=>journal(id,''));
+  bindActions('[data-qdetail]','qdetail',id=>journal(filter,id));
  }
  function visit(cooked, brewed) {
   const response=cooked&&brewed?'你从森林带来了火锅和新配的药。放在缘侧吧，等茶泡好我们慢慢聊。':
@@ -233,25 +266,28 @@ const FlightPanel = (() => {
   for(const control of ['#runTouch','#boostTouch'])$(control).setAttribute('aria-pressed','false');
  }
  function target(){
-  if(!tracked||state.goals[tracked])return null;
-  const key=tracked;
-  const coordinates=key==='ridge'?state.ridge_target:state.destinations[key];
-  if(!Array.isArray(coordinates))return null;
-  return {key, label:goals.find(([id])=>id===key)[1], x:coordinates[0], y:coordinates[1], z:coordinates[2]};
+  const q=state.quest_state?.active;
+  if(!q||q.status==='completed'||!Array.isArray(q.target))return null;
+  return {key:q.id, label:q.short_title||q.title, location:q.location||'', summary:q.summary||'', x:q.target[0], y:q.target[1], z:q.target[2]};
  }
  function updateHud(x,z,yaw){
   const destination=target();
   const tracker=$('#flightTracker');
   $('#packCount').textContent=slotCount()+'/'+state.capacity;
   if(typeof x==='number')observer={x,z,yaw};
-  tracker.hidden=!destination||!observer;
-  if(tracker.hidden)return;
-  const dx=destination.x-observer.x, dz=destination.z-observer.z;
-  const range=Math.hypot(dx,dz);
-  const bearing=Math.atan2(dx,-dz)+observer.yaw;
-  tracker.querySelector('svg').style.transform='rotate('+bearing+'rad)';
-  const distance=range>1000?(range/1000).toFixed(1)+' km':Math.round(range)+' m';
-  tracker.querySelector('span').textContent=destination.label+' · '+distance+(destination.key==='ridge'?' · '+Math.round(destination.y)+' m 高':'');
+  if(tracker)tracker.hidden=true;
+  const qs=state.quest_state;
+  const active=qs?.active;
+  if(window.MiniMapHUD?.setQuestCard){
+   if(!active){
+    window.MiniMapHUD.setQuestCard('★ 主线 · 调查异变','点击查看任务详情与指引');
+   }else if(active.status==='completed'){
+    window.MiniMapHUD.setQuestCard('✓ 主线 · 调查异变已查明','琪露诺与露米娅线索已全部完成');
+   }else{
+    const dir=bearingInfo(active.target);
+    window.MiniMapHUD.setQuestCard('★ '+(active.short_title||active.title),(dir?dir+' · ':'')+(active.location||'')+' · '+(active.summary||''));
+   }
+  }
  }
  function telemetry(y,mps,remaining,effect,extra=''){
   $('#flightHeight').textContent=Math.round(y)+' m';

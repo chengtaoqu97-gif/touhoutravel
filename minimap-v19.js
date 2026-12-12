@@ -45,7 +45,11 @@ window.MiniMapHUD = (() => {
           '<button type="button" class="mm-zoom" id="mmZoom" title="切换小地图视野半径">220m</button>' +
         '</div>' +
         '<div class="mm-foot"><span id="mmCoord">X 0 · Z 0</span><small id="mmStatus">周边平静</small></div>' +
-      '</div></div>';
+      '</div></div>' +
+      '<button type="button" class="mm-quest-bar" id="mmQuestBar" title="点击打开任务详情与指引">' +
+        '<span class="mm-quest-head"><b id="mmQuestTitle">★ 主线 · 调查异变</b><small>详情 ▸</small></span>' +
+        '<span class="mm-quest-sub" id="mmQuestSub">正在同步任务目标…</span>' +
+      '</button>';
     game.appendChild(dock);
 
     canvas = dock.querySelector('#mmCanvas');
@@ -70,6 +74,10 @@ window.MiniMapHUD = (() => {
     });
     dock.querySelector('#mmStage').addEventListener('click', () => {
       document.getElementById('gameMap')?.click();
+    });
+    dock.querySelector('#mmQuestBar')?.addEventListener('click', e => {
+      e.stopPropagation();
+      document.getElementById('questPanel')?.click();
     });
 
     window.addEventListener('keydown', e => {
@@ -278,7 +286,31 @@ window.MiniMapHUD = (() => {
       }
       const ex = cx + rx, ey = cy + ry;
       const kind = e[2];
-      if (kind === 3 || kind === 4) {
+      if (kind === 5) {
+        // Tracked quest golden star beacon
+        const qr = 10.5 + pulse * 2.4;
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 218, 74, ' + (0.30 + pulse * 0.25).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(ex, ey, qr + 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const ang = -Math.PI * 0.5 + k * Math.PI * 0.25;
+          const rad = k % 2 === 0 ? qr : qr * 0.42;
+          const px = ex + Math.cos(ang) * rad;
+          const py = ey + Math.sin(ang) * rad;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#ffe055';
+        ctx.fill();
+        ctx.strokeStyle = '#382204';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+      } else if (kind === 3 || kind === 4) {
         // Teleport magic circle (3=unactivated cyan, 4=activated golden hexagram)
         const r = kind === 4 ? 9.5 : 7.5;
         const col = kind === 4 ? '#ffd966' : '#5ad6ff';
@@ -380,5 +412,13 @@ window.MiniMapHUD = (() => {
     ctx.fillRect(0, 0, w, h);
   }
 
-  return { setVisible, setRegion, setPosition, setRadar, toggle };
+  function setQuestCard(title, sub) {
+    ensureUI();
+    const tEl = dock?.querySelector('#mmQuestTitle');
+    const sEl = dock?.querySelector('#mmQuestSub');
+    if (tEl && title) tEl.textContent = title;
+    if (sEl && sub !== undefined) sEl.textContent = sub;
+  }
+
+  return { setVisible, setRegion, setPosition, setRadar, setQuestCard, toggle };
 })();
