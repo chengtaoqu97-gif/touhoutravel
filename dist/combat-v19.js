@@ -238,7 +238,7 @@ window.CombatHUD = (() => {
   })();
 
   function available() {
-    return !!send && enabled && !$('game').hidden && $('loading').hidden && !document.hidden && !$('modal').open;
+    return !!send && enabled && !$('game').classList.contains('rhythm-mode') && !$('game').hidden && $('loading').hidden && !document.hidden && !$('modal').open;
   }
   function aimInput(action) {
     if (available()) send('combat', action);

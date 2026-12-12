@@ -9,7 +9,7 @@ const UITheme = (() => {
   const PROXIES = [
     ['gameMap', 'map', '地图'], ['photoCapture', 'photo', '留影'], ['dayLabel', 'clock', '昼夜'],
     ['cameraControl', 'camera', '视角'], ['distanceControl', 'expand', '镜头远近'], ['gameSettings', 'settings', '设置'],
-    ['gameHelp', 'help', '操作说明']
+    ['gameHelp', 'help', '操作说明'], ['rhythmGame', 'music', '音游']
   ];
   let theme = read();
   let drawer, shade, menuBtn, flash;
@@ -37,7 +37,8 @@ const UITheme = (() => {
     drawer.querySelector('.drawer-head small').textContent = '界面 · ' + NAMES[theme];
     drawer.querySelectorAll('[data-proxy]').forEach(b => {
       const [id, ic, fallback] = PROXIES.find(p => p[0] === b.dataset.proxy);
-      b.querySelector('i').style.setProperty('--emblem', icon(ic));
+      if (id === 'rhythmGame') b.querySelector('i').textContent = '♫';
+      else b.querySelector('i').style.setProperty('--emblem', icon(ic));
       b.querySelector('span').textContent = id === 'dayLabel' || id === 'cameraControl' ? label(id, fallback) : fallback;
     });
   }

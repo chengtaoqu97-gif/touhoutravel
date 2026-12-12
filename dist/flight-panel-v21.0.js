@@ -331,7 +331,7 @@ const FlightPanel = (() => {
   });
   $('#questPanel').onclick=$('#flightTracker').onclick=journal;
   document.addEventListener('keydown',e=>{
-   if(!inGame||!gameBound||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
+   if(!inGame||rhythmActive||!gameBound||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
    if(e.code==='Escape'&&!$('#distancePanel').hidden)showDistance(false);
    if(e.code==='KeyB'&&(!dlg.open||opened==='backpack')){e.preventDefault();dlg.open?close():backpack()}
    if(e.code==='KeyJ'&&(!dlg.open||opened==='flightjournal')){e.preventDefault();dlg.open?close():journal()}

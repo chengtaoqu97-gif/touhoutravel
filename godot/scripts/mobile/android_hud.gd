@@ -745,6 +745,10 @@ func _build() -> void:
 	camera_button = _menu_item(grid,"第一人称" if first_person else "第三人称","camera",func(): world._command(["camera",not world.pilot.first_person]))
 	_menu_item(grid,"巡游","back",func(): world._command(["tour",0]))
 	_menu_item(grid,"设置","settings",_show_settings)
+	var rhythm := _button(menu_rows,"♫    音游   ·   神乐之夜",func():
+		menu_panel.hide()
+		world._command(["rhythm"]),false)
+	rhythm.add_theme_font_override("font",preload("res://scripts/rhythm/Kagura.otf"))
 	var foot := HBoxContainer.new()
 	menu_rows.add_child(foot)
 	var cycle := _button(foot,"换界面风格",func(): save_theme(THEMES[(THEMES.find(ui_theme)+1) % THEMES.size()]),false)
@@ -1095,6 +1099,18 @@ func ready() -> void:
 	root.show()
 	if not PrologueManga.has_seen():
 		_open_prologue()
+
+func rhythmMode(active: bool) -> void:
+	if active:
+		_reset_input()
+		move_finger = -1
+		look_finger = -1
+		for button: Button in touch_buttons.values():
+			if is_instance_valid(button): button.button_up.emit()
+		touch_buttons.clear()
+		bag.hide()
+		menu_panel.hide()
+	root.visible = not active
 
 func _open_prologue() -> void:
 	if not is_instance_valid(prologue): return
