@@ -22,8 +22,10 @@
   let shown = 0;
   let typeTimer = 0;
 
+  const PNG_CHARS = new Set(['cirno', 'rumia']);
   function portraitUrl(charId, expr) {
-    return `assets/portraits/${charId}/${expr || 'normal'}.jpg`;
+    const ext = PNG_CHARS.has(charId) ? 'png' : 'jpg';
+    return `assets/portraits/${charId}/${expr || 'normal'}.${ext}`;
   }
 
   function ensureOverlay() {
@@ -97,6 +99,7 @@
     const rightSlot = overlay.querySelector('#ggRight');
     if (side === 'left') {
       leftSlot.hidden = false;
+      leftSlot.classList.toggle('is-cutout', PNG_CHARS.has(charId));
       leftSlot.querySelector('img').src = portraitUrl(charId, expr);
       leftSlot.classList.add('is-speaking');
       leftSlot.classList.remove('is-silent');
@@ -104,6 +107,7 @@
       rightSlot.classList.add('is-silent');
     } else {
       rightSlot.hidden = false;
+      rightSlot.classList.toggle('is-cutout', PNG_CHARS.has(charId));
       rightSlot.querySelector('img').src = portraitUrl(charId, expr);
       rightSlot.classList.add('is-speaking');
       rightSlot.classList.remove('is-silent');
@@ -177,14 +181,18 @@
     const firstLeft = lines.find(l => l.side !== 'right');
     const firstRight = lines.find(l => l.side === 'right');
     if (firstLeft) {
+      const lc = firstLeft.char || 'marisa';
       leftSlot.hidden = false;
-      leftSlot.querySelector('img').src = portraitUrl(firstLeft.char || 'marisa', 'normal');
+      leftSlot.classList.toggle('is-cutout', PNG_CHARS.has(lc));
+      leftSlot.querySelector('img').src = portraitUrl(lc, 'normal');
     } else {
       leftSlot.hidden = true;
     }
     if (firstRight) {
+      const rc = firstRight.char || 'cirno';
       rightSlot.hidden = false;
-      rightSlot.querySelector('img').src = portraitUrl(firstRight.char || 'cirno', 'normal');
+      rightSlot.classList.toggle('is-cutout', PNG_CHARS.has(rc));
+      rightSlot.querySelector('img').src = portraitUrl(rc, 'normal');
     } else {
       rightSlot.hidden = true;
     }
