@@ -565,5 +565,10 @@ window.CombatHUD = (() => {
     sound = typeof soundOn === 'undefined' ? true : !!soundOn;
     if (!root) makeUI();
   }
-  return {bind, state, bossState, event, reset};
+  function setEquipped(eq) {
+    if (!controls || !eq) return;
+    if (controls.laser) controls.laser.hidden = eq.laser === false;
+    if (controls.spark) controls.spark.hidden = eq.spark === false;
+  }
+  return {bind, state, bossState, event, reset, setEquipped};
 })();

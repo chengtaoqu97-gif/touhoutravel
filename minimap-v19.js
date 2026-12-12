@@ -159,16 +159,18 @@ window.MiniMapHUD = (() => {
       try { list = JSON.parse(data); } catch { list = []; }
     }
     enemies = Array.isArray(list) ? list : [];
-    const count = enemies.length;
+    const hostileList = enemies.filter(e => Array.isArray(e) && e.length >= 3 && e[2] <= 2);
+    const count = hostileList.length;
     if (badgeEl) {
       badgeEl.hidden = count === 0;
       badgeEl.textContent = String(count);
     }
     const statusEl = dock?.querySelector('#mmStatus');
     if (statusEl) {
-      const hasBoss = enemies.some(e => e[2] === 2);
-      statusEl.textContent = hasBoss ? '强敌接近！' : (count > 0 ? '敌影 ' + count + ' 处' : '周边平静');
-      statusEl.style.color = hasBoss ? '#ff8a95' : (count > 0 ? '#ffc7a8' : '#9eb2a8');
+      const hasBoss = hostileList.some(e => e[2] === 2);
+      const hasCircle = enemies.some(e => Array.isArray(e) && (e[2] === 3 || e[2] === 4));
+      statusEl.textContent = hasBoss ? '强敌接近！' : (count > 0 ? '敌影 ' + count + ' 处' : (hasCircle ? '附近有魔法阵' : '周边平静'));
+      statusEl.style.color = hasBoss ? '#ff8a95' : (count > 0 ? '#ffc7a8' : (hasCircle ? '#9ee9ff' : '#9eb2a8'));
     }
     if (visible && !collapsed) {
       draw();
@@ -276,7 +278,26 @@ window.MiniMapHUD = (() => {
       }
       const ex = cx + rx, ey = cy + ry;
       const kind = e[2];
-      if (kind === 2) {
+      if (kind === 3 || kind === 4) {
+        // Teleport magic circle (3=unactivated cyan, 4=activated golden hexagram)
+        const r = kind === 4 ? 9.5 : 7.5;
+        const col = kind === 4 ? '#ffd966' : '#5ad6ff';
+        ctx.save();
+        ctx.fillStyle = kind === 4 ? 'rgba(255, 217, 102, ' + (0.24 + pulse * 0.22).toFixed(2) + ')' : 'rgba(90, 214, 255, 0.22)';
+        ctx.beginPath();
+        ctx.arc(ex, ey, r + 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(ex, ey, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#fff9e6';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (kind === 2) {
         // Boss marker: pulsing crimson diamond
         const r = 9.5 + pulse * 2.5;
         ctx.save();
