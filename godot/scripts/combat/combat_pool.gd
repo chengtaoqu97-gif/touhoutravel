@@ -284,6 +284,9 @@ func _step_motes(dt: float) -> void:
 
 
 func _step_flares(dt: float, player: Vector3) -> void:
+	if _flares.count == 0: return
+	var attraction := 1.0 - exp(-7.0 * dt)
+	var drag := exp(-4.0 * dt)
 	for i in range(_flares.count - 1, -1, -1):
 		var age := _flares.ages[i] + dt
 		_flares.ages[i] = age
@@ -296,9 +299,9 @@ func _step_flares(dt: float, player: Vector3) -> void:
 				if distance < 0.6:
 					_remove_flare(i)
 					continue
-				velocity = velocity.lerp(offset / maxf(distance, 0.001) * (16.0 + distance * 2.2), 1.0 - exp(-7.0 * dt))
+				velocity = velocity.lerp(offset / maxf(distance, 0.001) * (16.0 + distance * 2.2), attraction)
 			else:
-				velocity *= exp(-4.0 * dt)
+				velocity *= drag
 			_flares.velocities[i] = velocity
 			_flares.positions[i] = pos + velocity * dt
 		if age >= _flares.lifetimes[i]:

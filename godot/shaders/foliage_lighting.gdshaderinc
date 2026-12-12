@@ -9,5 +9,6 @@ vec3 woodland_transmission(float facing, float back_view, float rim) {
 	float through = smoothstep(.06, .70, -facing);
 	float edge = smoothstep(.05, .63, rim);
 	float glow = through * edge * smoothstep(-.13, .76, back_view);
-	return vec3(1.00, 1.03, .47) * glow * .44;
+	float silver = smoothstep(.62,.95,rim)*smoothstep(.12,.92,back_view);
+	return vec3(1.00, 1.03, .47) * glow * .48 + vec3(.17,.15,.08)*silver;
 }

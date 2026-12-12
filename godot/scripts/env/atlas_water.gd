@@ -10,6 +10,8 @@ const GRID_STEP := Vector2(12000.0, 10000.0) / 128.0
 const WORLD_NW := Vector2(-8500, -5700)
 const WATER_LAYER := 2
 
+var mirror: Mirror
+
 func configure(camera: Camera3D, _geography: RefCounted, low: bool, center: Vector2,
 		radius: Vector2, level: float, main_lake: bool) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
@@ -26,7 +28,7 @@ func configure(camera: Camera3D, _geography: RefCounted, low: bool, center: Vect
 	if main_lake:
 		for block: Array in WaterIndex.BLOCKS:
 			_add_block(block, level, mat)
-		var mirror := Mirror.new()
+		mirror = Mirror.new()
 		add_child(mirror)
 		mirror.configure(camera, mat, level, low)
 	else:

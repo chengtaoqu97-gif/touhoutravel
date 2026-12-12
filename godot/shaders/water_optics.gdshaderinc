@@ -176,8 +176,8 @@ vec3 water_transmission(float depth, vec3 refracted_ray) {
 
 vec3 water_volume(vec2 p, float depth) {
 	float variation = .5 + .5 * sin(p.x * .032 + p.y * .022 + sin(p.y * .010) * 1.71);
-	vec3 pale = vec3(.31,.43,.418);
-	vec3 deep = vec3(.075,.159,.220);
+	vec3 pale = vec3(.274,.465,.45);
+	vec3 deep = vec3(.060,.158,.232);
 	vec3 volume = mix(pale, deep, smoothstep(.23,8.7,depth));
 	volume *= mix(.93,1.08,variation);
 	volume *= mix(vec3(.43,.52,.72), vec3(1.03,1.,.94), genso_daylight);
@@ -190,6 +190,9 @@ float water_caustic(vec2 bottom, float depth, float footprint) {
 	vec2 uv = bottom*.115 + vec2(.0015,-.002)*TIME;
 	float edge = texture(ripple_data,uv+.005*sin(uv.yx*19.0+TIME*.32)).b;
 	float line = 1.0-smoothstep(.015,.055+min(footprint*.13,.07),edge);
+	float crest = texture(ripple_data,uv.yx*1.38 + TIME*vec2(.004,-.006)).b;
+	float second = 1.-smoothstep(.009,.046+footprint*.08,crest);
+	line = line*.75 + second*.48 + line*second*.84;
 	return line*smoothstep(.035,.42,depth)*(1.0-smoothstep(.85,3.8,depth))
 		*(1.0-smoothstep(.11,.72,footprint));
 }
@@ -206,12 +209,15 @@ vec3 water_glints(vec3 ray, vec2 p, float metres_per_pixel, float open_sky) {
 	float solar = dot(ray, genso_sun_direction);
 	float lunar = dot(ray, genso_moon_direction);
 	vec3 warm = mix(vec3(1.0,.945,.72), vec3(1.0,.585,.265), genso_dusk * .82);
-	float lens = smoothstep(.982,.9997,solar);
+	if (solar < .975 && lunar < .982) return vec3(0.);
+	float lens = smoothstep(.975,.9997,solar);
 	float glitter = smoothstep(.9958,.99981,solar);
 	float broken = smoothstep(.38,.91,.50 + .50 * sin(p.x * 2.05 + p.y * 2.36
 		+ sin(p.y * .79)*.74 + TIME * 1.65));
 	glitter *= broken * (1.0 - smoothstep(.42,3.35,metres_per_pixel));
-	float silver = smoothstep(.992,.99985,lunar);
+	float silver = smoothstep(.982,.99985,lunar)*(.45+.55*broken);
+	float sparkle = smoothstep(.78,.97,broken)*(1.-smoothstep(.06,.5,metres_per_pixel));
+	glitter += sparkle * smoothstep(.983,.999,solar)*.38;
 	vec3 lights = warm * (lens*.19 + glitter*1.8) * genso_sun_visibility
 		+ vec3(.59,.80,1.0) * silver * .57 * genso_moon_visibility * (1.0 - .74*genso_daylight);
 	return lights * mix(.34,1.0,open_sky);

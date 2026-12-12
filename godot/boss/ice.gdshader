@@ -92,19 +92,23 @@ vec3 palette(float kind, float seed){
 void fragment(){
 	float kind = round(ice.r * 15.0);
 	vec3 tint = palette(kind, ice.g);
-	vec3 n = normalize(NORMAL);
-	vec3 view_dir = normalize(VIEW);
+	vec3 n = NORMAL;
+	vec3 view_dir = VIEW;
 	float ndotv = clamp(abs(dot(n, view_dir)), 0.0, 1.0);
 
 	// Directional 3D shading + specular glint gives unmistakable depth & volume in 3D space.
 	vec3 key_dir = normalize(genso_sun_direction + vec3(0.0, 0.45, 0.15));
 	float hemi = clamp(dot(normalize(world_normal), key_dir) * 0.5 + 0.5, 0.0, 1.0);
-	float spec = pow(clamp(dot(normalize(world_normal), normalize(key_dir + vec3(0.0, 0.6, 0.2))), 0.0, 1.0), 16.0);
+	float spec = max(dot(normalize(world_normal), normalize(key_dir + vec3(0.0, 0.6, 0.2))), 0.0);
+	spec *= spec;
+	spec *= spec;
+	spec *= spec;
+	spec *= spec;
 
 	// Bright Touhou white core, rich 3D-shaded body, crisp dark rim for sky legibility, and HDR bloom edge.
 	float core_pow = (kind == 13.0) ? 1.35 : ((kind == 2.0 || kind == 3.0) ? 1.55 : 1.75);
 	float white_core = smoothstep(0.48, 0.88, pow(ndotv, core_pow));
-	float rim_dark = smoothstep(0.42, 0.18, ndotv) * (1.0 - smoothstep(0.18, 0.05, ndotv));
+	float rim_dark = (1.0 - smoothstep(0.18, 0.42, ndotv)) * smoothstep(0.05, 0.18, ndotv);
 	float fresnel_glow = pow(1.0 - ndotv, 2.5);
 
 	vec3 shaded_body = tint * mix(0.68, 1.28, hemi) + vec3(0.28) * spec;
@@ -116,5 +120,5 @@ void fragment(){
 	col += tint * fresnel_glow * 1.15;
 
 	ALBEDO = col;
-	ALPHA = 1.0;
+
 }

@@ -52,11 +52,11 @@ def brush_noise():
 def surface_relief():
     """Bake fine height gradients and contact darkness from the four painted tiles.
 
-    The 128 px of wrapped border around every cell keep bilinear/mipmap
+    The 64 px of wrapped border around every cell keep bilinear/mipmap
     filtering inside the selected material.
     """
-    size = 256
-    border = size // 2
+    size = 384
+    border = 64
     cell = size + 2 * border
     atlas = np.zeros((cell * 2, cell * 2, 3), dtype=np.uint8)
     for i, material in enumerate(("grass", "trail", "sand", "gravel")):
@@ -68,10 +68,12 @@ def surface_relief():
         # A brighter patch is not necessarily a raised patch. The broad
         # colour is removed before differentiating the remaining grain.
         relief = (.61 * (luma - middle) + .39 * (middle - broader))
-        gain = (.85, 1.45, 1.8, 1.48)[i]
+        gain = (1.02, 1.36, 1.22, 1.32)[i]
         gradient_x = (np.roll(relief, 1, axis=1) - np.roll(relief, -1, axis=1)) * gain
         gradient_z = (np.roll(relief, 1, axis=0) - np.roll(relief, -1, axis=0)) * gain
-        contact = np.clip(.50 + relief * 4.5, .10, .92)
+        # Concavities stay cool while convex strokes catch warm grazing light.
+        cavity = middle - broader
+        contact = np.clip(.50 + relief * 3.8 + cavity * 1.6, .10, .92)
         field = np.stack((gradient_x + .5, gradient_z + .5, contact), axis=-1)
         data = np.rint(np.clip(field, 0, 1) * 255).astype(np.uint8)
         y, x = (i // 2) * cell, (i % 2) * cell

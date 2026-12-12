@@ -50,6 +50,10 @@ void vertex() {
 }
 
 void fragment() {
+	if (surface_type > .15 && -VERTEX.z < 2.55) {
+		float stipple = fract(dot(floor(FRAGCOORD.xy),vec2(.754877666,.569840296)));
+		if (smoothstep(.85,2.55,-VERTEX.z) <= stipple) discard;
+	}
 	vec3 pigment = COLOR.rgb;
 	if (surface_type > .15) {
 		float tone = smoothstep(.10,.60,dot(pigment,vec3(.28,.62,.10)));
@@ -78,7 +82,7 @@ void fragment() {
 			pigment = mix(pigment, grain, .65);
 			float lichen = smoothstep(.19, .47, grain.g + grain.b * .57);
 			float moss = (.70 + .25 * sin(dot(local_p, vec3(65., 37., 51.)))) * (1. - smoothstep(-.02, .17, local_p.y));
-			pigment = mix(pigment, vec3(.232,.324,.196), moss * lichen * .36);
+			pigment = mix(pigment, vec3(.232,.324,.196), moss * lichen * .54);
 		} else {
 			// Perspective-filtered leaf groups keep intermediate distances quiet.
 			vec2 p = (world_p.xz + world_p.y * vec2(.38, .6)) * vec2(1.6, 2.6);
@@ -91,6 +95,7 @@ void fragment() {
 	float ridge = smoothstep(1800.,3200.,-world_p.z)*smoothstep(1100.,3200.,-world_p.x);
 	if (surface_type>.15) {
 		float tips = smoothstep(.38,.96,local_p.y);
+		pigment *= mix(vec3(.82,.91,.99),vec3(1.11,1.07,.93),tips);
 		vec3 alpine = pigment*mix(vec3(.82,.93,1.03),vec3(1.12,1.08,.88),tips);
 		pigment = mix(pigment,alpine,ridge);
 	}

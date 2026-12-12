@@ -89,6 +89,9 @@ void fragment() {
 	float blade = smoothstep(.08, .91, UV.y);
 	vec3 sage = root_pigment * mix(vec3(1.04,1.07,.98),vec3(1.20,1.15,.98),seed);
 	vec3 pigment = mix(root_pigment,sage,blade);
+	float margin = smoothstep(.24,.50,abs(UV.x-.5));
+	pigment *= mix(vec3(.91,.96,1.0),vec3(1.07,1.04,.91),blade);
+	pigment += vec3(.06,.055,.021)*margin*blade;
 	// UV2.x assigns the cream ray petals or the small ochre centre. Flower
 	// heads share the tuft shader, wind, fog and opaque rendering path.
 	vec3 petal = mix(vec3(.792,.742,.581),vec3(.875,.858,.743),seed);

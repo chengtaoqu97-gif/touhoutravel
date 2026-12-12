@@ -10,6 +10,10 @@ var boundary_frozen := false
 var nearby_fire := false
 var enemy: Batch
 var friendly: Batch
+var distant: MultiMesh
+# Lake reflections use their own camera. Never draw a second copy of the
+# camera-culled combat field into that half-resolution viewport.
+const PROJECTILE_LAYER := 1 << 9
 var rng := RandomNumberGenerator.new()
 var _cancel_at := Vector3.ZERO
 var _cancel_radius := -1.0
@@ -33,7 +37,27 @@ func _ready() -> void:
 	enemy = Batch.new(self,"EnemyIce",0,1024,ICE,sphere)
 	friendly = Batch.new(self,"PlayerIce",0,48,ICE,sphere)
 
+	# Keep the original silhouette near the camera. A second, lighter
+	# instance stream shares the shader and has no simulation of its own.
+	var far_shape := sphere.duplicate() as SphereMesh
+	far_shape.radial_segments = 8
+	far_shape.rings = 4
+	far_shape.material = enemy.mesh.mesh.material
+	distant = MultiMesh.new()
+	distant.transform_format = MultiMesh.TRANSFORM_3D
+	distant.use_custom_data = true
+	distant.mesh = far_shape
+	distant.instance_count = enemy.mesh.instance_count
+	distant.visible_instance_count = 0
+	var renderer := MultiMeshInstance3D.new()
+	renderer.multimesh = distant
+	renderer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(renderer)
+	for stream in [renderer, $EnemyIce, $PlayerIce]:
+		stream.layers = PROJECTILE_LAYER
+
 func clear_enemy() -> void:
+	distant.visible_instance_count = 0
 	nearby_fire = false
 	boundary_frozen = false
 	enemy.count = 0
@@ -75,33 +99,39 @@ func thaw_orbs() -> void:
 			enemy.velocities[i] = Vector3(planar*cos(angle),y,planar*sin(angle))*13.2
 
 func step_enemy(dt: float, last: Vector3, player: Vector3, encounter: Node) -> void:
+	# The broad phase bounds the *entire* relative sweep, including a fast
+	# broom pass. Only close bullets require the exact time of closest approach.
+	var reach := NEAR_RADIUS + .78 + last.distance_to(player) + 28.0 * dt
+	var reach_squared := reach * reach
+	var guidance := 1.0 - exp(-1.15 * dt)
 	for i in range(enemy.count-1,-1,-1):
 		var start := enemy.positions[i]
-		var velocity := enemy.velocities[i].rotated(Vector3.UP,enemy.ground[i]*dt)
+		var velocity := enemy.velocities[i]
 		var kind := int(enemy.kinds[i])
-		if boundary_frozen:
-			velocity=enemy.velocities[i]
-		elif kind==Kind.GUIDED and enemy.ages[i]<1.8:
-			velocity=velocity.normalized().slerp(start.direction_to(player),1.-exp(-1.15*dt))*velocity.length()
-		var end := start if boundary_frozen else start+velocity*dt
-		# Strict solid-body swept sphere collision against the exact visible hitbox core at `player`.
-		var from := start-last
-		var delta := end-player-from
-		var t := clampf(-from.dot(delta)/maxf(.000001,delta.length_squared()),0.,1.)
-		var distance := (from+delta*t).length_squared()
-		var bullet_r := radius_of(kind)
-		var hit_r := HIT_RADIUS + bullet_r * .65
-		var graze_r := GRAZE_RADIUS + bullet_r * .60
-		var near_r := NEAR_RADIUS + bullet_r
-		nearby_fire = nearby_fire or distance <= near_r * near_r
-		if distance <= hit_r * hit_r:
-			enemy.remove(i)
-			encounter.strike()
-			if not encounter.active: break
-			continue
-		if distance <= graze_r * graze_r and enemy.seeds[i] < 1.:
-			enemy.seeds[i] += 1.
-			encounter.graze()
+		if not boundary_frozen:
+			if enemy.ground[i] != 0.0:
+				velocity = velocity.rotated(Vector3.UP, enemy.ground[i] * dt)
+			if kind == Kind.GUIDED and enemy.ages[i] < 1.8:
+				velocity = velocity.normalized().slerp(start.direction_to(player), guidance) * velocity.length()
+		var end := start if boundary_frozen else start + velocity * dt
+		var from := start - last
+		if from.length_squared() <= reach_squared:
+			var delta := end - player - from
+			var t := clampf(-from.dot(delta) / maxf(.000001, delta.length_squared()), 0., 1.)
+			var distance := (from + delta * t).length_squared()
+			var bullet_r := radius_of(kind)
+			var hit_r := HIT_RADIUS + bullet_r * .65
+			var graze_r := GRAZE_RADIUS + bullet_r * .60
+			var near_r := NEAR_RADIUS + bullet_r
+			nearby_fire = nearby_fire or distance <= near_r * near_r
+			if distance <= hit_r * hit_r:
+				enemy.remove(i)
+				encounter.strike()
+				if not encounter.active: break
+				continue
+			if distance <= graze_r * graze_r and enemy.seeds[i] < 1.:
+				enemy.seeds[i] += 1.
+				encounter.graze()
 		enemy.positions[i] = end
 		enemy.velocities[i] = velocity
 		enemy.ages[i] += dt
@@ -149,14 +179,53 @@ func step_friendly(dt: float, combat: Node) -> void:
 	draw_batch(friendly)
 
 func draw_batch(batch: Batch) -> void:
+	var split := batch == enemy
+	var camera := get_viewport().get_camera_3d()
+	var cull := split and batch.count >= 32 and camera != null and camera.projection == Camera3D.PROJECTION_PERSPECTIVE
+	var view := Transform3D.IDENTITY
+	var slope := Vector2.ZERO
+	var padding := Vector2.ZERO
+	var lod_depth := INF
+	if cull:
+		view = camera.get_camera_transform().affine_inverse()
+		var projection := camera.get_camera_projection()
+		slope = Vector2(1.0 / projection.x.x, 1.0 / projection.y.y)
+		# Account for projected radius, recoil and the FOV kick applied after simulation.
+		padding = Vector2(sqrt(1.0 + slope.x * slope.x), sqrt(1.0 + slope.y * slope.y)) * 1.6
+		slope *= 1.18
+		lod_depth = get_viewport().get_visible_rect().size.y * projection.y.y / 60.0
+	var near_count := 0
+	var far_count := 0
+	var bounds := AABB()
 	for i in batch.count:
+		var pos := batch.positions[i]
+		var far_lod := false
+		if cull:
+			var eye := view * pos
+			var depth := -eye.z
+			if depth < -1.6 or absf(eye.x) > depth * slope.x + padding.x or absf(eye.y) > depth * slope.y + padding.y:
+				continue
+			far_lod = depth > lod_depth
 		var kind := int(batch.kinds[i])
 		var basis := Basis.IDENTITY
-		# Isotropic sphere bullets skip expensive Basis.looking_at orientation math.
-		if kind == Kind.LANCE or kind == Kind.FLAKE or kind == Kind.HAIL or kind == Kind.PLAYER or kind == Kind.MOON:
+		if kind <= Kind.FLAKE or kind == Kind.HAIL or kind == Kind.PLAYER or kind == Kind.MOON:
 			var dir := batch.velocities[i].normalized()
 			if not dir.is_zero_approx():
 				basis = Basis.looking_at(dir, Vector3.RIGHT if absf(dir.y) > .98 else Vector3.UP)
-		batch.mesh.set_instance_transform(i,Transform3D(basis,batch.positions[i]))
-		batch.mesh.set_instance_custom_data(i,Color(kind/15.,fposmod(batch.seeds[i],1.),0.,1.))
-	batch.publish_bounds()
+		if near_count + far_count == 0:
+			bounds.position = pos
+		else:
+			bounds = bounds.expand(pos)
+		var stream := distant if far_lod else batch.mesh
+		var index := far_count if far_lod else near_count
+		stream.set_instance_transform(index, Transform3D(basis, pos))
+		stream.set_instance_custom_data(index, Color(kind / 15., fposmod(batch.seeds[i], 1.), 0., 1.))
+		if far_lod:
+			far_count += 1
+		else:
+			near_count += 1
+	if near_count > 0: batch.mesh.custom_aabb = bounds.grow(1.5)
+	batch.mesh.visible_instance_count = near_count
+	if split:
+		if far_count > 0: distant.custom_aabb = bounds.grow(1.5)
+		distant.visible_instance_count = far_count

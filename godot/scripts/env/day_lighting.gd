@@ -20,6 +20,7 @@ const DAWN_HAZE := Color("#d4c8ce")
 const DUSK_HAZE := Color("#b9969e")
 
 var film := ShaderMaterial.new()
+var frame := ColorRect.new()
 var cycle := Clock.new()
 var sun := DirectionalLight3D.new()
 var moon := DirectionalLight3D.new()
@@ -29,7 +30,6 @@ var sky_material := ShaderMaterial.new()
 
 var dusk_arena := 0.
 var _perf_tier := 0
-var _mobile_profile := false
 
 func _ready() -> void:
 	name="SummerLighting"
@@ -53,9 +53,9 @@ func _ready() -> void:
 	atmosphere.adjustment_contrast = 1.08
 	atmosphere.adjustment_color_correction = preload("res://shaders/paint_curve.tres")
 	atmosphere.glow_enabled = true
-	atmosphere.glow_bloom = 0.14
+	atmosphere.glow_bloom = 0.045
 	atmosphere.glow_intensity = 0.56
-	atmosphere.glow_hdr_threshold = 1.02
+	atmosphere.glow_hdr_threshold = 1.14
 	atmosphere.glow_hdr_scale = 0.85
 	atmosphere.glow_hdr_luminance_cap = 4.2
 	atmosphere.fog_mode = Environment.FOG_MODE_EXPONENTIAL
@@ -73,13 +73,12 @@ func _ready() -> void:
 	# Only the main viewport gets this final display-space pass.
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
-	var frame := ColorRect.new()
 	canvas.add_child(frame)
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	film.shader = preload("res://shaders/film_finish.gdshader")
 	frame.material = film
-	set_profile(false)
+	set_perf_tier(0)
 
 func _attach_light(light:DirectionalLight3D, label:String) -> void:
 	light.name=label
@@ -90,13 +89,10 @@ func _attach_light(light:DirectionalLight3D, label:String) -> void:
 	light.light_angular_distance=.52 if light==sun else .70
 	add_child(light)
 
-func set_profile(mobile_profile:bool) -> void:
-	_mobile_profile = mobile_profile
-	set_perf_tier(1 if mobile_profile else 0)
-
 ## Performance tier: 0 = High desktop, 1 = Balanced mobile/Web, 2 = Ultra-smooth low-end governor.
 func set_perf_tier(tier: int) -> void:
 	_perf_tier = clampi(tier, 0, 2)
+	frame.visible = _perf_tier < 2
 	film.set_shader_parameter("edge_filter", _perf_tier == 1)
 	atmosphere.glow_enabled = _perf_tier < 2
 	rim.visible = _perf_tier < 2
@@ -145,7 +141,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	RenderingServer.global_shader_parameter_set("genso_night",night)
 	RenderingServer.global_shader_parameter_set("genso_sun_visibility",solar_vis)
 	RenderingServer.global_shader_parameter_set("genso_moon_visibility",moon_vis)
-	var sun_energy:=1.42*smoothstep(-.093,.154,solar.y)*lerpf(.54,1.,daylight)
+	var sun_energy:=1.28*smoothstep(-.093,.154,solar.y)*lerpf(.54,1.,daylight)
 	var moon_energy:=.76*night*smoothstep(-.09,.31,lunar.y)
 	var sun_color:=SOLAR_LOW.lerp(SOLAR_DAY,smoothstep(.07,.47,solar.y)).lerp(SOLAR_EVENING,dusk*.72)
 	var sun_shadows:=.98*smoothstep(.010,.30,sun_energy)
@@ -169,7 +165,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	atmosphere.fog_density = lerpf(valley_haze, .00138, canopy) * (1. + .24*dawn + .16*dusk)
 	atmosphere.fog_height_density = .0024 + .0018*dawn + .0012*dusk
 	atmosphere.fog_sun_scatter = .18 + .20*daylight + .26*(dawn+dusk)
-	atmosphere.tonemap_exposure=1.05-.11*dusk_arena
+	atmosphere.tonemap_exposure=lerpf(1.05,.945,daylight)-.11*dusk_arena
 	return cycle.phase
 
 func _set_light(light:DirectionalLight3D, direction:Vector3, tint:Color, energy:float, shadows:float, blur:float) -> void:

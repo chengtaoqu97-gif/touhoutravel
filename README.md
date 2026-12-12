@@ -5,8 +5,8 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 ## 立即游玩与下载
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
-- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。[下载 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.21.0/TouhouTravel-v0.21.0.apk)
-- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.0)
+- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩。v0.21.1 并行版使用独立包名与存档，可与 v0.21.0 共存。[下载并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.21.1/TouhouTravel-v0.21.1-Parallel.apk) · [旧版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.21.0/TouhouTravel-v0.21.0.apk)
+- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.1)
 - **寻找露米娅**　白天到雾之湖南岸，在观蛙告示牌东侧的水边与她交谈。午夜从魔法森林起点面向小径抬头，她会在半径 5.5 米内绕圈飞行，向她靠近即可挑战。湖边可直接与她交谈。[新版实机截图](docs/rumia-moto.webp)
 
 
@@ -14,7 +14,7 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 用 Godot **4.6.3** 导入 `godot/project.godot`，按 F5 进入场景。源码内置配布版魔理莎和扫帚。
 
-安装同版本 Godot 的单线程 Web 导出模板，在工程根目录先运行 `python3 build_web.py`。导出后运行 `python3 -m http.server 8080 --directory dist`，在支持 WebGL 2 的浏览器打开 `http://localhost:8080`。网页开局可选电脑或手机。电脑默认 1440p，手机默认 1080p。资源缓存需使用 HTTPS 或 localhost。
+安装同版本 Godot 的单线程 Web 导出模板，在工程根目录先运行 `python3 build_web.py`。导出后运行 `python3 -m http.server 8080 --directory dist`，在支持 WebGL 2 的浏览器打开 `http://localhost:8080`。网页开局可选电脑或手机。自动画布按屏幕实际像素与宽高比适配，电脑以 1080p、手机以 720p 为预算，可手动选择更高分辨率。资源缓存需使用 HTTPS 或 localhost。
 
 电脑用 WASD 或方向键移动，鼠标拖动转向。步行时按 Shift 跑步、空格跳跃。R 上下扫帚，骑行时用空格和 Q 升降，向前飞时可随视线俯仰，按住 Shift 加速。V 切换第一和第三人称，E 互动，左键射击、右键激光、轻点 Q 释放极限火花。B 打开背包，J 打开飞行手记。第三人称可在视角按钮旁调节镜头距离。手机端可双指同时移动和转向，并用屏幕按钮跑、跳、上下扫帚、升降和全力加速。
 

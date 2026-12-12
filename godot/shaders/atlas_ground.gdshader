@@ -109,10 +109,10 @@ void vertex() {
 }
 
 vec3 micro_relief(vec2 uv, vec2 tile, vec2 footprint_x, vec2 footprint_y) {
-	// Each 256px tile has a 128px repeat gutter in its 512px slot.
+	// Each 384px tile has a 64px repeat gutter in its 512px slot.
 	// Take source derivatives before wrapping to avoid a seam in mip selection.
-	vec2 location = vec2(.125) + tile*.5 + fract(uv)*.25;
-	return textureGrad(surface_relief, location, footprint_x*.25, footprint_y*.25).rgb;
+	vec2 location = vec2(.0625) + tile*.5 + fract(uv)*.375;
+	return textureGrad(surface_relief, location, footprint_x*.375, footprint_y*.375).rgb;
 }
 
 void fragment() {
@@ -162,6 +162,9 @@ void fragment() {
 	vec2 uv = p * .33 + (brush.rg-.5)*.48;
 	vec2 footprint_x = dFdx(uv);
 	vec2 footprint_y = dFdy(uv);
+	// Stable, metre-scale washes break the repeat between the atlas and individual blades.
+	vec3 wash = texture(brush_atlas, p * .031 + regions.rg * .09).rgb;
+	float patch = smoothstep(.28,.71,wash.g*.66 + wash.b*.34);
 	float nearby = 1.-smoothstep(low_cost ? 56. : 103., low_cost ? 130. : 235., eye_dist);
 	if (nearby > .001) {
 		vec3 grass = texture(grass_tile, uv).rgb;
@@ -176,7 +179,9 @@ void fragment() {
 		float grass_value = dot(grass,vec3(.25,.59,.16));
 		vec3 earth = texture(earth_tile,uv*.93+.21).rgb;
 		float earth_value = dot(earth,vec3(.29,.55,.16));
-		grass = grass_base * (.81 + grass_value*.44);
+		grass = grass_base * (.72 + grass_value*.64);
+		grass *= mix(vec3(.86,.94,.99),vec3(1.13,1.06,.92),patch);
+		grass += vec3(.036,.032,.008) * smoothstep(.57,.76,grass_value) * patch;
 		grass += vec3(.053,.044,.016)*dry;
 		grass = mix(grass, vec3(.34,.345,.285)*(.80+earth_value*.42),woodland*.20);
 		if (beach > .002) {
@@ -193,16 +198,17 @@ void fragment() {
 		float range_mask = 1.-smoothstep(8.0,10.1,biome.x);
 		float softness = max(.63, min(6.,eye_dist*.00095));
 		// Brush-shaped margins reveal earthen streaks between moss and grass.
-		float edge_wear = mix(.0, (crowns-.5)*.74, nearby);
+		float edge_wear = ((crowns-.5)*.74 + (wash.g-.5)*1.32 + (wash.b-.5)*.46)*nearby;
 		path = (1.-smoothstep(1.8-softness,1.8+softness,abs(signed_offset)+(brush.g-.5)*.83+edge_wear))*range_mask;
 	}
 	cover *= mix(vec3(.92,.96,.97),vec3(1.064,1.037,.963),smoothstep(.24,.74,regions.b));
-	cover = mix(cover, soil*mix(.94,1.07,regions.r), path);
+	cover = mix(cover, soil*mix(.87,1.13,patch)*mix(.94,1.07,regions.r), path);
 	if (biome.z > .001) {
 		vec3 gravel = texture(gravel_tile,p*.35).rgb;
 		float grains = dot(gravel,vec3(.25,.58,.17));
-		vec3 courtyard = vec3(.635,.598,.540)*(.62+grains*.88);
+		vec3 courtyard = vec3(.550,.527,.479)*(.49+grains*1.08);
 		courtyard = mix(courtyard,vec3(.56,.478,.402)*(.66+.91*grains),brush.r*.35);
+		courtyard *= mix(vec3(.87,.91,.97),vec3(1.06,1.03,.96),patch);
 		cover = mix(cover,courtyard,biome.z*.96);
 	}
 	// Oblique strata cross the high cliffs. Geological variation is tied
@@ -232,7 +238,11 @@ void fragment() {
 		stone = mix(stone,crest,high_rock*.88);
 		vec3 slate = mix(vec3(.257,.291,.324),vec3(.453,.482,.488),mineral);
 		stone = mix(stone,slate*(.94+.1*lamina),bluff);
-		stone *= 1.-smoothstep(.52,.77,strata.b)*(.12+.12*cool_face)*geology_strength;
+		float fissure = smoothstep(.48,.76,strata.b);
+		float quartz = smoothstep(.56,.86,strata.g)*(1.-fissure);
+		stone *= 1.-fissure*(.18+.14*cool_face)*geology_strength;
+		stone += vec3(.089,.091,.085)*quartz*nearby;
+		stone *= mix(vec3(.91,.96,1.04),vec3(1.09,1.04,.92),patch);
 		vec2 face_xz = texture(slope_atlas,(atlas_uv(p)*1024.+.5)/1025.).rg*2.-1.;
 		vec3 face = vec3(face_xz.x,sqrt(max(.0001,1.-dot(face_xz,face_xz))),face_xz.y);
 		NORMAL = normalize(mix(NORMAL,mat3(VIEW_MATRIX)*face,bare*.88));
@@ -280,14 +290,16 @@ void fragment() {
 		vec3 grain = micro_relief(detail_uv,cell,footprint_x*density,footprint_y*density);
 		vec2 gradient = (grain.rg-.5) * relief_strength * grain_distance * mix(1.,.47,wet);
 		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*vec3(gradient.x,0.,gradient.y));
-		cover *= 1. + (grain.b-.5)*.21*grain_distance;
+		float relief = (grain.b-.5)*grain_distance;
+		cover *= 1. + relief*mix(.39,.20,wet);
+		cover += vec3(.038,.029,.014)*max(0.,relief);
 	}
 	vec3 valley_haze = mix(vec3(.192,.288,.354),vec3(.341,.392,.434),regions.r);
 	cover = mix(cover,valley_haze,off_atlas);
 	ALBEDO = max(vec3(.001),cover*(.946+.102*regions.r));
 	ALBEDO *= 1.-rider_contact(wp);
 	EMISSION=bounce_tint*ALBEDO*.7;
-	ROUGHNESS = mix(.98,.43,wet*(1.-off_atlas));
+	ROUGHNESS = mix(.98,.31+.17*wash.b,wet*(1.-off_atlas));
 }
 
 void light() {

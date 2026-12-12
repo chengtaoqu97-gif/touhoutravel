@@ -101,7 +101,9 @@ var buff_until := 0.0
 var cinematic := 0.0
 var displayed_phase := -1
 var _perf_dt_avg := 0.016
-var _perf_clock := 0.0
+var _over_budget := 0.0
+var _headroom := 0.0
+var _lake_surface: Water
 var _perf_tier := 0
 var mats := {}
 var local_meshes := {}
@@ -187,10 +189,6 @@ func _configure(options: Dictionary) -> void:
 			ridge_leg=clampi(int(progress.get("ridge_leg",0)),0,RIDGE_GATES.size()-1)
 	pilot.first_person=bool(options.get("first_person",false))
 	pilot.chase_distance=clampf(float(options.get("chase_distance",4.35)),1.85,8.0)
-	_perf_tier = 1 if low else 0
-	var vp := get_viewport()
-	if vp:
-		vp.scaling_3d_scale = 0.84 if low else 1.0
 	_build(str(options.get("scene","forest")))
 	shrines.sync_visuals()
 	_sync_journal()
@@ -387,8 +385,6 @@ func _prepare_land() -> Array[Dictionary]:
 	fishes.clear()
 	fruit_trees.clear()
 	shrine_lights.clear()
-	lighting.set_profile(low)
-	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
 	terrain_tiles.configure(cam,geo,low)
 	regional=RegionalForest.new()
 	land.add_child(regional)
@@ -407,6 +403,7 @@ func _finish_land(old_slots: Array[Dictionary]) -> void:
 			items[i].node=null
 			items[i].wait=old_slots[i].wait
 	frog_tick=12
+	_apply_tier(1 if low else 0)
 
 func _clear_flight_effects() -> void:
 	gold_trail.clear()
@@ -464,6 +461,7 @@ func _water(center:Vector2,radius:Vector2,level:float,main_lake:bool=false) -> v
 	var water:=Water.new()
 	land.add_child(water)
 	water.configure(cam,geo,low,center,radius,level,main_lake)
+	if main_lake: _lake_surface = water
 
 func _lake() -> void:
 	_water(Vector2.ZERO,LAKE_RADII,0,true)
@@ -1249,24 +1247,39 @@ func _process(dt:float) -> void:
 		hint_tick=.16
 		_nearby()
 
+func _apply_tier(tier: int) -> void:
+	_perf_tier = tier
+	_headroom = 0.0
+	_over_budget = 0.0
+	_perf_dt_avg = .022
+	lighting.set_perf_tier(tier)
+	var viewport := get_viewport()
+	viewport.msaa_3d = Viewport.MSAA_2X if tier == 0 else Viewport.MSAA_DISABLED
+	viewport.scaling_3d_scale = [1.0, .84, .72][tier]
+	if is_instance_valid(_lake_surface):
+		_lake_surface.mirror.set_budget(tier)
+
 func _step_perf_governor(dt: float) -> void:
-	_perf_dt_avg = lerpf(_perf_dt_avg, clampf(dt, 0.008, 0.12), 0.05)
-	_perf_clock += dt
-	if _perf_clock < 2.5:
-		return
-	_perf_clock = 0.0
-	var vp := get_viewport()
-	if vp == null:
-		return
-	# Dynamically lower render tier & 3D scale on weak GPUs (<26 FPS) and recover smoothly (>48 FPS).
-	if _perf_dt_avg > 0.038 and _perf_tier < 2:
-		_perf_tier += 1
-		lighting.set_perf_tier(_perf_tier)
-		vp.scaling_3d_scale = 0.72 if _perf_tier == 2 else 0.84
-	elif _perf_dt_avg < 0.021 and _perf_tier > (1 if low else 0):
-		_perf_tier -= 1
-		lighting.set_perf_tier(_perf_tier)
-		vp.scaling_3d_scale = 0.84 if _perf_tier == 1 else 1.0
+	# Measure sustained pressure, ignoring single stalls on load / focus changes.
+	if dt <= 0.0 or dt > .25: return
+	var frame := minf(dt, .10)
+	_perf_dt_avg = lerpf(_perf_dt_avg, frame, 1.0 - exp(-frame * 5.0))
+	var shots: int = combat.encounter.field.enemy.count + combat.rumia.field.enemy.count + combat.wild.field.enemy.count
+	var dense := shots >= 160
+	var limit := .029 if dense else .037
+	if _perf_dt_avg > limit:
+		_over_budget += frame
+		_headroom = 0.0
+	elif _perf_dt_avg < .021 and not dense:
+		_headroom += frame
+		_over_budget = 0.0
+	else:
+		_over_budget = maxf(0., _over_budget - frame)
+		_headroom = 0.0
+	if _perf_tier < 2 and _over_budget >= (.40 if dense else .95):
+		_apply_tier(_perf_tier + 1)
+	elif _perf_tier > (1 if low else 0) and _headroom >= 4.0:
+		_apply_tier(_perf_tier - 1)
 
 func _move_player(dt:float) -> void:
 	if combat.is_frozen():

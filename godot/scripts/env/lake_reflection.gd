@@ -58,6 +58,15 @@ func configure(camera: Camera3D, material: ShaderMaterial, water_height: float, 
 	set_process(true)
 
 
+func set_budget(tier: int) -> void:
+	compact = tier >= 1
+	var fallback_only := tier == 2
+	mirror_view.mesh_lod_threshold = 4.0 if compact else 2.0
+	if fallback_only:
+		_disable()
+	set_process(not fallback_only)
+
+
 func _process(dt: float) -> void:
 	if not is_instance_valid(source_camera) or not is_instance_valid(mirror_view):
 		return
@@ -107,7 +116,7 @@ func _process(dt: float) -> void:
 	var mirror_fov := rad_to_deg(2.0 * atan(tan(half_angle) * MIRROR_OVERSCAN))
 	var mirror_far := minf(source_camera.far, 1800.0 if compact else 4200.0)
 	mirror_camera.set_perspective(mirror_fov, source_camera.near, mirror_far)
-	mirror_camera.cull_mask = (source_camera.cull_mask | RIDER_LAYER) & ~WATER_LAYER
+	mirror_camera.cull_mask = (source_camera.cull_mask | RIDER_LAYER) & ~(WATER_LAYER | preload("res://scripts/boss/ice_field.gd").PROJECTILE_LAYER)
 	_update_environment()
 	var view := Projection(mirror_camera.global_transform.affine_inverse())
 	surface_material.set_shader_parameter("mirror_projection", mirror_camera.get_camera_projection() * view)

@@ -39,15 +39,14 @@ varying vec3 local_pos;
 varying vec3 bounce_tint;
 varying vec3 face_world;
 varying flat float distance_alpha;
-float hash21(vec2 p) {
-	vec3 s=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
-	s+=dot(s,s.yzx+33.33);
-	return fract((s.x+s.y)*s.z);
-}
-float field(vec2 p) {
-	vec2 i=floor(p), f=fract(p);
-	f=f*f*(3.0-2.0*f);
-	return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);
+uniform sampler2D strokes : filter_linear_mipmap, repeat_enable;
+// Screen-space surface gradient from the pigment already sampled below.
+vec3 brushed_normal(vec3 n, vec3 point, float height) {
+	vec3 dx=dFdx(point), dy=dFdy(point);
+	vec3 u=cross(dy,n), v=cross(n,dx);
+	float det=dot(dx,u);
+	vec3 slope=(dFdx(height)*u+dFdy(height)*v)*sign(det)/max(abs(det),.000001);
+	return normalize(n-slope*inversesqrt(1.+dot(slope,slope)*5.));
 }
 void vertex() {
 	local_pos=VERTEX;
@@ -65,10 +64,12 @@ void vertex() {
 	bounce_tint=hemisphere_fill(face_world,wp,genso_daylight,vec3(1.));
 }
 void fragment() {
-	if(distance_alpha<.997){
+	// Dither out only foliage crossing the lens. The physics tree stays intact.
+	float coverage=distance_alpha@LENS@;
+	if(coverage<.997){
 		vec2 pix=mod(floor(FRAGCOORD.xy),vec2(4.0));
 		float stipple=fract(dot(pix,vec2(.754877666,.569840296)));
-		if(distance_alpha<=stipple){discard;}
+		if(coverage<=stipple){discard;}
 	}
 	vec3 pigment=COLOR.rgb;
 	@BRUSH@
@@ -77,6 +78,8 @@ void fragment() {
 	ROUGHNESS=.91;
 }
 """
+	var lens := "*smoothstep(.85,2.55,-VERTEX.z)" if key in ["canopy","sprig","willow","plant"] else ""
+	code = code.replace("@LENS@", lens)
 	var movement := ""
 	var brush := ""
 	match key:
@@ -89,23 +92,16 @@ void fragment() {
 	VERTEX.z+=cos(TIME*.53+phase+VERTEX.x*8.1)*.0041*lift;"""
 			brush = """
 	vec2 uv=vec2(wp.x+.54*wp.y,wp.z+.73*wp.y);
-	float patches=field(uv*1.22);
-	// Shared values read as whole leaf clusters at middle range. The
-	// smaller bark-like flecks drop out under pixel footprint filtering.
-	float sprays=field(vec2(local_pos.x+local_pos.z*.9,local_pos.y)*32.0);
-	float under=smoothstep(.39,.61,patches*.68+sprays*.32);
-	vec2 cell=uv*vec2(7.0,9.5);
-	cell.x+=floor(cell.y)*.38;
-	vec2 id=floor(cell);
-	vec2 q=fract(cell)-.5;
-	float h=hash21(id);
-	q.x+=q.y*(h-.5)*1.8;
-	float leaf=1.0-smoothstep(.45,.54,length(q*vec2(1.19,2.74)));
-	float detail=1.0-smoothstep(.20,1.8,length(fwidth(cell)));
-	pigment*=mix(vec3(.69,.76,.79),vec3(1.12,1.15,.98),under);
-	vec3 sunlight=mix(vec3(.037,.050,.027),vec3(.064,.033,.037),smoothstep(.10,.22,pigment.r-pigment.g));
-	pigment+=sunlight*leaf*step(.57,h)*detail;
-	pigment*=1.0-leaf*step(h,.18)*.14*detail;"""
+	// One filtered cluster wash and one leaf impression replace eight hashes
+	// and a regular procedural grid. Both dissolve naturally through mipmaps.
+	vec3 patches=texture(strokes,uv*.056).rgb;
+	vec3 sprays=texture(strokes,uv*vec2(.31,.53)+patches.bg*.038).rgb;
+	float under=smoothstep(.29,.70,patches.g*.55+sprays.r*.28+patches.b*.17);
+	float tips=smoothstep(.40,.89,local_pos.y);
+	float flecks=smoothstep(.57,.82,sprays.g)*smoothstep(.37,.65,patches.b);
+	pigment*=mix(vec3(.61,.72,.81),vec3(1.22,1.18,1.01),under);
+	pigment*=mix(vec3(.86,.93,.98),vec3(1.09,1.06,.94),tips);
+	pigment+=vec3(.115,.106,.043)*flecks*(.45+.55*tips);"""
 		"wood":
 			brush = """
 	vec3 n=normalize(face_world);
@@ -122,26 +118,30 @@ void fragment() {
 	pigment=bark*mix(vec3(.59,.67,.69),vec3(1.11,1.07,1.02),pigment*1.38);
 	pigment*=1.0-seam*.27;
 	pigment+=ridge*vec3(.103,.074,.044);
-	float pockets=field(wp.xz*1.48+wp.y*.57)+.34*field(wp.xz*7.7+wp.y*1.90);
+	float pockets=texture(strokes,wp.xz*.092+wp.y*.036).g+.34*texture(strokes,wp.xz*.45+wp.y*.12).b;
 	float foot=(1.0-smoothstep(.036,.23,local_pos.y))*.39;
 	float moss=smoothstep(.94-foot,1.14-foot,pockets+max(n.y,0.0)*.20);
 	vec3 growth=mix(vec3(.17,.245,.165),vec3(.44,.48,.26),ridge*.65+grain*.35);
 	pigment=mix(pigment,growth,moss*.85);
 	float lichen=smoothstep(1.03,1.22,pockets)*(1.0-moss*.70)*ridge;
-	pigment+=lichen*vec3(.085,.11,.07);"""
+	pigment+=lichen*vec3(.085,.11,.07);
+	NORMAL=brushed_normal(NORMAL,VERTEX,grain*.017*(1.-moss*.58));"""
 		"stone":
 			brush = """
 	vec3 n=normalize(face_world);
 	vec3 weights=pow(abs(n),vec3(3.0));
 	weights/=max(.001,weights.x+weights.y+weights.z);
 	vec3 stone=texture(paint,wp.zy*.68).rgb*weights.x+texture(paint,wp.xz*.68).rgb*weights.y+texture(paint,wp.xy*.68).rgb*weights.z;
-	float wash=field(wp.xz*1.68+wp.y*.35);
+	float wash=texture(strokes,wp.xz*.11+wp.y*.023).g;
 	float stipple=texture(paint,wp.xz*2.9+wp.y*.55).g;
 	float shelter=wash*.72+stipple*.52+max(0.0,n.y)*.58;
 	float pad=smoothstep(.80,.94,shelter);
 	vec3 moss=mix(vec3(.135,.255,.176),vec3(.37,.45,.25),smoothstep(.26,.72,stipple*.67+wash*.33));
 	pigment=mix(stone*(.72+.29*pigment),moss,pad*.94);
-	pigment+=vec3(.065,.065,.044)*step(.60,stipple)*step(.81,wash)*pad;"""
+	pigment+=vec3(.065,.065,.044)*step(.60,stipple)*step(.81,wash)*pad;
+	float fleck=dot(stone,vec3(.28,.54,.18));
+	NORMAL=brushed_normal(NORMAL,VERTEX,(fleck+.18*stipple)*.026);
+	pigment*=mix(vec3(.62,.75,.84),vec3(1.),smoothstep(.06,.73,wp.y));"""
 		"plant":
 			movement = """
 	float bend=sin(TIME*1.54+wp.x*.39+wp.z*.74);
@@ -199,6 +199,8 @@ void light(){
 	shader.code = code.replace("@SWAY@",movement).replace("@BRUSH@",brush)
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
+	if key in ["canopy","wood","stone"]:
+		mat.set_shader_parameter("strokes",preload("res://atlas_brush.png"))
 	if key=="wood" or key=="stone":
 		mat.set_shader_parameter("paint",BARK_PAINT if key=="wood" else STONE_PAINT)
 	if key in ["sprig", "willow"]:
