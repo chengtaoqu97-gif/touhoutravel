@@ -1,0 +1,2 @@
+c7110e7be38c12dd6ad10d42aed6c9f7949089aaa2aa3d8ee0e7f7c0a33db10e  TouhouTravel-v0.21.2.1-Parallel.apk
+59d7daa0543de6e9234c3da99acb715675158fc7b1a7acf36fb7e86d1bf826b5  TouhouTravel-v0.21.2.1-Web.zip
