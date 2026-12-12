@@ -29,6 +29,7 @@ var _name_label: Label
 var _expr_label: Label
 var _text_label: Label
 var _hint_label: Label
+var _skip_btn: Button
 
 var _cutin_root: Control
 var _cutin_band: PanelContainer
@@ -81,7 +82,8 @@ func _build_dialogue() -> void:
 	_dlg_root.add_child(tap)
 
 	# Top-right skip button
-	var skip := Button.new()
+	_skip_btn = Button.new()
+	var skip := _skip_btn
 	skip.text = "跳过对话 ⏭"
 	skip.focus_mode = Control.FOCUS_NONE
 	skip.add_theme_font_override("font", BODY_FONT)
@@ -275,6 +277,28 @@ func _build_cutin() -> void:
 	_cutin_timer.one_shot = true
 	_cutin_timer.timeout.connect(_hide_cutin)
 	add_child(_cutin_timer)
+
+func is_open() -> bool:
+	return _active
+
+func _input(event: InputEvent) -> void:
+	if not _active: return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			var pos: Vector2 = event.position
+			if is_instance_valid(_skip_btn) and _skip_btn.get_global_rect().grow(10.0).has_point(pos):
+				_finish()
+			else:
+				_advance()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_RIGHT]:
+			_advance()
+		elif event.keycode == KEY_ESCAPE:
+			_finish()
+		get_viewport().set_input_as_handled()
 
 func open_dialogue(payload_json: String) -> void:
 	var parsed: Variant = JSON.parse_string(payload_json)

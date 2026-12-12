@@ -909,7 +909,11 @@ func _set_rise(value: float) -> void:
 	rise = value
 	_send_axes()
 
+func _overlay_active() -> bool:
+	return (is_instance_valid(prologue) and prologue.is_open()) or (is_instance_valid(galgame) and galgame.is_open())
+
 func _input(event: InputEvent) -> void:
+	if _overlay_active(): return
 	if not is_instance_valid(root) or not root.visible or not event is InputEventScreenTouch: return
 	if event.pressed:
 		for index in range(buttons.size()-1,-1,-1):
@@ -936,6 +940,7 @@ func _input(event: InputEvent) -> void:
 		if event.index == look_finger: look_finger = -1
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _overlay_active(): return
 	if not root.visible or bag.visible or menu_panel.visible or not is_instance_valid(world): return
 	if event is InputEventScreenTouch and event.pressed:
 		if event.position.x < root.size.x * 0.47 and move_finger == -1:

@@ -1,6 +1,10 @@
 # AI_CONTEXT
 
-版本 **v0.20.0**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+版本 **v0.20.1**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## v0.20.1 · 紧急修复 Android 序幕剧情与 Boss 对话触屏无响应
+- **根因**：`android_hud.gd` 设置了 `Input.emulate_mouse_from_touch = false` 并自管 `InputEventScreenTouch`，导致独立 `CanvasLayer`（`prologue_manga.gd` 与 `galgame_dialogue.gd`）上的原生 `Button.pressed` 无法被触屏触发。
+- **修复**：在 `prologue_manga.gd` 与 `galgame_dialogue.gd` 中直接实现 `InputEventScreenTouch` 触屏命中分发（覆盖「跳过」「上一格」「下一格」与点击任意处继续）并阻止事件透传至底层摇杆/按钮；同步在 `android_hud.gd` 的 `_input`/`_unhandled_input` 增加剧情覆盖层激活守卫。
 
 ## v0.20.0 · Boss Galgame 双立绘剧情、露米娅白昼前置与符卡全身 Cut-in（大更新收官里程碑）
 - **Galgame 双立绘对话系统（Web + Android）**：左右双立绘自动高亮发言者、压暗变灰未发言者；魔理莎、琪露诺、露米娅各 7 种表情（`normal`/`talk`/`blush`/`angry`/`sad`/`speechless`/`smile`）+ `serious_full` 共 24 槽位标准立绘目录 `portraits/<char>/<expr>.jpg`，支持后续零代码热替换。

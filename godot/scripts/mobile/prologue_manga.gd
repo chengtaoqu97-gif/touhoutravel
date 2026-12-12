@@ -81,6 +81,7 @@ var _sfx_label: Label
 var _act_label: Label
 var _speaker_label: Label
 var _text_label: Label
+var _skip_btn: Button
 var _prev_btn: Button
 var _next_btn: Button
 var _index := 0
@@ -139,8 +140,8 @@ func _build() -> void:
 	_act_label = _mk_label("序幕 · 分镜 01 / 06", 18, Color("#3a2b1e"))
 	_act_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_act_label)
-	var skip_btn := _mk_btn("跳过剧情 ⏭", _finish)
-	top.add_child(skip_btn)
+	_skip_btn = _mk_btn("跳过剧情 ⏭", _finish)
+	top.add_child(_skip_btn)
 
 	_frame_panel = PanelContainer.new()
 	_frame_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -254,10 +255,38 @@ func _mk_btn(title: String, action: Callable) -> Button:
 	b.pressed.connect(action)
 	return b
 
+func is_open() -> bool:
+	return _active
+
 func open() -> void:
 	_active = true
 	show()
 	_show_panel(0)
+
+func _input(event: InputEvent) -> void:
+	if not _active: return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			var pos: Vector2 = event.position
+			if is_instance_valid(_skip_btn) and _skip_btn.get_global_rect().grow(10.0).has_point(pos):
+				_finish()
+			elif is_instance_valid(_prev_btn) and not _prev_btn.disabled and _prev_btn.get_global_rect().grow(10.0).has_point(pos):
+				_show_panel(_index - 1)
+			elif is_instance_valid(_next_btn) and _next_btn.get_global_rect().grow(10.0).has_point(pos):
+				_advance()
+			else:
+				_advance()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_RIGHT]:
+			_advance()
+		elif event.keycode == KEY_LEFT and _index > 0:
+			_show_panel(_index - 1)
+		elif event.keycode == KEY_ESCAPE:
+			_finish()
+		get_viewport().set_input_as_handled()
 
 func _show_panel(i: int) -> void:
 	_index = i
