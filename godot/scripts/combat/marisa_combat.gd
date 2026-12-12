@@ -407,7 +407,7 @@ func _update_lock_target() -> void:
 		if dist < 0.8 or dist > 108.0: continue
 		var dir := rel / dist
 		var align := look.dot(dir)
-		var is_boss := boss_live and target == boss.actor
+		var is_boss: bool = boss_live and target == boss.actor
 		var min_align := 0.45 if is_boss else 0.72
 		if align < min_align: continue
 		var obstruction := terrain.solid_hit(from, pos)
@@ -693,13 +693,13 @@ func advance(dt: float) -> void:
 	else:
 		_ice_cage.hide()
 	_update_lock_target()
-	var auto_shooting := auto_fire and locked_target != null and not is_frozen() and (boss.active or wild.engaged_any() or locked_name == "毛玉")
+	var auto_shooting: bool = auto_fire and locked_target != null and not is_frozen() and (bool(boss.active) or wild.engaged_any() or locked_name == "毛玉")
 	pulse = move_toward(pulse,0.0,dt*7.5)
 	# Clear previous camera shake before deriving the next frame's centre ray.
 	stage.cam.h_offset = 0.0
 	stage.cam.v_offset = 0.0
 	_frame_spell(dt)
-	var drawing := mode != "idle" or pending_shot or held or auto_shooting
+	var drawing: bool = mode != "idle" or pending_shot or held or auto_shooting
 	if drawing:
 		_refresh_muzzle(dt)
 		beam_end = muzzle.origin + direction * RANGE

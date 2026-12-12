@@ -112,15 +112,17 @@ class MiniMap extends Control:
 		var px_per_m := r / view_radius
 		if atlas:
 			var tex_sz := atlas.get_size()
+			var half_w_m := (w * 0.5) / px_per_m
+			var half_h_m := (h * 0.5) / px_per_m
 			var src_min := Vector2(
-				(player_pos.x - view_radius - bounds.position.x) / bounds.size.x * tex_sz.x,
-				(player_pos.y - view_radius - bounds.position.y) / bounds.size.y * tex_sz.y
+				(player_pos.x - half_w_m - bounds.position.x) / bounds.size.x * tex_sz.x,
+				(player_pos.y - half_h_m - bounds.position.y) / bounds.size.y * tex_sz.y
 			)
 			var src_span := Vector2(
-				(view_radius * 2.0) / bounds.size.x * tex_sz.x,
-				(view_radius * 2.0) / bounds.size.y * tex_sz.y
+				(half_w_m * 2.0) / bounds.size.x * tex_sz.x,
+				(half_h_m * 2.0) / bounds.size.y * tex_sz.y
 			)
-			draw_texture_rect_region(atlas, Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)), Rect2(src_min, src_span), Color(0.88, 0.94, 0.90, 0.88))
+			draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, size), Rect2(src_min, src_span), Color(0.90, 0.96, 0.92, 0.92))
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.11, 0.10, 0.28))
 		# Draw trail polyline
 		if trail.size() >= 2:

@@ -5,7 +5,7 @@ const GROUND_EYES := 1.38
 const CHASE_HEIGHT := 1.03
 const RIDER_LAYER := 8
 const BODY_LAYER := 1
-const SPEEDS := [11.0, 53.0, 184.0]
+const SPEEDS := [11.0, 53.0, 92.0]
 const WALK_SPEED := 1.7
 const RUN_SPEED := 3.65
 const JUMP_SPEED := 4.5
@@ -233,9 +233,9 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	launch_impact = 1.0 - smoothstep(.04,.82,launch_age)
 	var speed: float = float(SPEEDS[speed_mode])
 	if boost:
-		speed = maxf(105.0,speed*1.42)
+		speed = maxf(52.5, speed * 1.42)
 	speed *= haste
-	var rise := lerpf(7.8, 103.0, float(speed_mode) * 0.5) * buoyancy
+	var rise := lerpf(7.8, 51.5, float(speed_mode) * 0.5) * buoyancy
 	axes = axes.limit_length()
 	lift = clampf(lift,-1.0,1.0)
 	var heading := Basis(Vector3.UP, yaw)
