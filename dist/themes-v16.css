@@ -303,3 +303,7 @@
 :root[data-ui=note] .modal-shell .capacity b{color:var(--ui-red)}
 :root[data-ui=wa] .modal-shell .capacity b{color:var(--ui-verm)}
 :root[data-ui=stg] .modal-shell .capacity b{color:#fff}
+
+#hudDrawer [data-proxy="rhythmGame"] i{font:30px/40px serif;text-align:center}
+/* In the rhythm arena, Godot owns both the HUD and multi-touch. */
+#game.rhythm-mode > :not(#canvas){display:none!important}

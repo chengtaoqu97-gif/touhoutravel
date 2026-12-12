@@ -46,6 +46,7 @@ function deviceDialog(){modal('device','EXPLORATION MODE','选择游览设备','
 $('#notes').onclick=notes;$('#navGuide').onclick=guide;$('#navScenes').onclick=close;$('#enter').onclick=deviceDialog;$('.brand').onclick=e=>{e.preventDefault();close();select(0)};
 document.addEventListener('keydown',e=>{if(!dlg.open&&!inGame&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();select(chosen+(e.key==='ArrowRight'?1:-1))}});
 const AMBIENT_GAIN=0.030;
+let rhythmActive=false;
 let audioCtx,ambientGain,soundOn=get('audio-v8',true);
 function refreshSoundButton(){
  const button=$('#sound');
@@ -54,7 +55,7 @@ function refreshSoundButton(){
  button.setAttribute('aria-pressed',String(soundOn));
 }
 function updateAmbient(){
- if(ambientGain)ambientGain.gain.setTargetAtTime(soundOn&&inGame&&!document.hidden?AMBIENT_GAIN:0,audioCtx.currentTime,.3);
+ if(ambientGain)ambientGain.gain.setTargetAtTime(soundOn&&inGame&&!rhythmActive&&!document.hidden?AMBIENT_GAIN:0,audioCtx.currentTime,.3);
 }
 function unlockAudio(){
  if(!soundOn)return;
@@ -81,7 +82,7 @@ function unlockAudio(){
    filter.frequency.value=540;
    source.connect(filter).connect(ambientGain);
    source.start();
-   setInterval(()=>{if(inGame&&soundOn&&!document.hidden&&Math.random()>.58)tone(1400+Math.random()*760,.18,.006,true)},5200);
+   setInterval(()=>{if(inGame&&soundOn&&!rhythmActive&&!document.hidden&&Math.random()>.58)tone(1400+Math.random()*760,.18,.006,true)},5200);
   }
   audioCtx.resume().catch(()=>{});
  }catch{/* Godot music remains independently available. */}
@@ -99,7 +100,7 @@ function tone(freq,dur,volume,bird=false){if(!audioCtx||!soundOn)return;const t=
 $('#sound').onclick=setAudio;
 refreshSoundButton();
 $('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('当前浏览器未开放全屏显示')}};
-const cacheName='gensokyo-summer-v21.1';
+const cacheName='gensokyo-summer-v21.1-kagura';
 async function fetchResource(path){const url=new URL(path,document.baseURI).href;if('caches'in window){try{const c=await caches.open(cacheName),hit=await c.match(url);if(hit)return hit}catch{}}return fetch(url)}
 async function decompressAsset(path,mime,loadError){
  const response=await fetchResource(path);
@@ -157,7 +158,16 @@ function chooseLighting(){
 $('#dayLabel').onclick=chooseLighting;
 $('#photoCapture').onclick=()=>gameBound?.('photo',0);
 function gameOptions(){return {scene:scenes[chosen].id,device,low:quality==='low'||(quality==='auto'&&device==='mobile'),sensitivity,audio:soundOn,...FlightPanel.options()}}
+$('#rhythmGame').onclick=()=>gameBound?.('rhythm',0);
 window.Genso={
+ rhythmMode(active) {
+  rhythmActive=active;
+  resetDrive();
+  CombatHUD.reset();
+  $('#game').classList.toggle('rhythm-mode',active);
+  $('#canvas').focus({preventScroll:true});
+  updateAmbient();
+ },
  position:(x,z,yaw)=>{markPlayer(x,z,yaw);FlightPanel.updateHud(x,z,yaw);window.MiniMapHUD?.setPosition(x,z,yaw)},radar:data=>window.MiniMapHUD?.setRadar(data),dialogue:json=>{if(window.GalgameUI){window.GalgameUI.open(json,id=>gameBound?.('dialogue_done',id))}else{gameBound?.('dialogue_done','')}},spellCutin:(charId,spellName)=>window.GalgameUI?.showCutin(charId,spellName),touring:on=>showTourState(on),options:()=>JSON.stringify(gameOptions()),bind:cb=>{gameBound=cb;CombatHUD.bind(cb)},bossState:(...state)=>CombatHUD.bossState(...state),combatState:(...state)=>CombatHUD.state(...state),combatEvent:(...event)=>CombatHUD.event(...event),ready:()=>{if(!inGame){gameBound?.('suspend',true);return}$('#loading').hidden=true;window.MiniMapHUD?.setVisible(true);$('#canvas').focus()},location:s=>{const i=scenes.findIndex(o=>o.id===s);if(i>=0){chosen=i;$('#gameLocation').textContent=scenes[i].name;window.MiniMapHUD?.setRegion(scenes[i].name)}else{const name=s==='ridge'?'妖怪之山':'河谷原野';$('#gameLocation').textContent=name;window.MiniMapHUD?.setRegion(name)}},hint:t=>{const b=$('#interact');b.hidden=!t;b.textContent=(device==='desktop'?'E · ':'')+t},message:toast,photo:data=>{
  const link=document.createElement('a');link.href='data:image/jpeg;base64,'+data;
  link.download='幻想乡留影-'+Date.now()+'.jpg';link.click();
@@ -206,7 +216,7 @@ $('#leaveGame').onclick=leave;$('#cancelLoad').onclick=leave;$('#interact').oncl
 const resetDrive=FlightInput.bind({
  movePad:$('#movePad'),lookPad:$('#lookPad'),stick:$('#stick'),
  liftButtons:document.querySelectorAll('[data-rise]'),
- active:()=>inGame&&device==='mobile'&&!dlg.open&&$('#loading').hidden&&!(window.GalgameUI&&window.GalgameUI.isActive()),
+ active:()=>inGame&&!rhythmActive&&device==='mobile'&&!dlg.open&&$('#loading').hidden&&!(window.GalgameUI&&window.GalgameUI.isActive()),
  send:(...values)=>gameBound?.('touch',...values)
 });
 window.addEventListener('blur',resetDrive);
@@ -227,6 +237,7 @@ if (androidApp) {
   if (inGame) gameBound?.('pause', paused || document.hidden || dlg.open);
  };
  window.touhouNativeBack = () => {
+  if (rhythmActive) { gameBound?.('rhythm_back',0); return true; }
   if (dlg.open) { close(); return true; }
   if (inGame) { leave(); return true; }
   return false;

@@ -2,6 +2,25 @@
 
 版本 **v0.21.1**。每次迭代同步更新本文件的系统说明、验证结果和限制。
 
+## 未发布 · 神乐之夜
+
+自由探索时按 Y 或点「音游」，经 `world.gd` 的 `rhythm` 指令进入。网页通过 `Genso.rhythmMode` 隐藏探索 HUD，Android 通过同名接口切换。对话、首领战、巡游及过场中禁入。退出恢复探索相机与音乐。最高分存入独立的 `user://kagura.cfg`。
+
+- `godot/scripts/rhythm/chart.gd` 为三段本地 Ogg 编排谱面。每小节预留移动开口，局部随机种子只影响弹幕。更换音频后需核对曲长、BPM 和旋律落点。
+- `mode.gd` 以播放位置加上次混音后经过的时间，再减输出延迟。独立的非循环播放副本不会改变探索曲的循环属性。`duel.gd` 对越过玩家平面的每一波弹幕插值判定，结算需同时满足破阵和生存。
+- `stage.gd` 用第 19 渲染层与独立相机。守铃巫女与星燕由 `paper.gd` 生成。敌弹、星屑和反击共用 1024 个 MultiMesh 实例。界面与触控共用 `hud.gd` 的缩放坐标。
+
+从仓库根目录执行以下回归。最后一条会实时播放一轮《冰湖追逐》，用模拟输入检查整曲判定。
+
+```sh
+godot --headless --path godot --import
+godot --headless --path godot --script ../tests/rhythm_duel.gd
+godot --headless --path godot --script ../tests/rhythm_mode.gd
+godot --headless --path godot --script ../tests/rhythm_mode.gd -- --full-song
+```
+
+Godot 4.7.2 下上述检查通过。三首曲目、四档难度各跑四个种子，30 FPS 模拟均可沿提示无伤通关。另用 OpenGL 兼容模式检查画面，在桌面 `--native-ui` 模拟双指操作。Web 与 Android Native 的 PCK 资源打包通过。尚未在 4.6.3、浏览器成品或 Android 真机验收。与未改动的 `27a4735` 对照，`combat_smoke`、`cirno_battle`、`ground_gaits` 仍失败，`wild_ecology` 仍在第 128 行越界后超时。
+
 ## v0.21.1 · 弹幕性能与近景材质
 
 - 逻辑池仍为 1024 发。IceField 先做相对运动包围检测，再做近距离扫掠。渲染按主相机分流，近弹原网格、远弹简化、视野外只模拟。第 10 渲染层排除湖面重复绘制。用 godot --headless --path godot --script ../tests/dense_barrage.gd 回归。
