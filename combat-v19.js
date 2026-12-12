@@ -24,9 +24,9 @@ window.CombatHUD = (() => {
   };
   const starHeartSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4 14.9 8.3 21.4 9.2 16.7 13.8 17.8 20.3 12 17.2 6.2 20.3 7.3 13.8 2.6 9.2 9.1 8.3Z"/></svg>';
 
-  let send, root, controls, fill, tracksEls, gauge, number, banner, hpStars, hpNum, healBtn;
+  let send, root, controls, fill, tracksEls, gauge, number, banner, hpStars, hpNum, healBtn, autoBtn, lockTag, lockStatus, freezeVeil, freezePrompt, freezeFill, freezeTime;
   let enabled = false, sound = true, mode = 'idle', buttonHold = null, qDown = null;
-  let laserCD = 0, sparkCD = 0, amount = MAX_P, curHp = 3, maxHp = 3, announcementTimer = 0;
+  let laserCD = 0, sparkCD = 0, amount = MAX_P, curHp = 3, maxHp = 3, autoOn = true, frozenLeft = 0, announcementTimer = 0;
   let announcementStart = -Infinity;
   const pressed = new Set();
   const tracks = {
@@ -334,7 +334,7 @@ window.CombatHUD = (() => {
     }
   }
 
-  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true, hp = undefined, hpMax = undefined) {
+  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true, hp = undefined, hpMax = undefined, autoFire = undefined, lockedName = '', freezeLeft = 0) {
     if (!root) return;
     amount = clamp(power, MAX_P);
     laserCD = Math.max(0, Number(laserCooldown) || 0);
@@ -346,6 +346,31 @@ window.CombatHUD = (() => {
     if (!enabled) { reset(); return; }
     if (hp !== undefined) updateHpUI(hp, hpMax ?? 3);
     else if (healBtn) healBtn.disabled = amount < HEAL_COST;
+    if (autoFire !== undefined) {
+      autoOn = !!autoFire;
+      if (autoBtn) {
+        autoBtn.classList.toggle('is-on', autoOn);
+        autoBtn.textContent = autoOn ? '自射:开 (T)' : '自射:关 (T)';
+        autoBtn.setAttribute('aria-pressed', String(autoOn));
+      }
+    }
+    const targetName = String(lockedName || '');
+    if (lockTag) {
+      lockTag.hidden = !targetName;
+      if (targetName) lockTag.textContent = '◎ 锁定 · ' + targetName;
+    }
+    if (lockStatus) lockStatus.textContent = targetName ? '◎ ' + targetName : (autoOn ? '自瞄待命' : '手动瞄准');
+    $('game')?.classList.toggle('has-lock', !!targetName);
+    frozenLeft = Math.max(0, Number(freezeLeft) || 0);
+    const isFrozen = frozenLeft > 0.02;
+    if (freezeVeil) freezeVeil.hidden = !isFrozen;
+    if (freezePrompt) {
+      freezePrompt.hidden = !isFrozen;
+      if (isFrozen) {
+        freezeTime.textContent = '剩余 ' + frozenLeft.toFixed(1) + ' 秒 · 连按任意键或狂点此框加速挣脱';
+        freezeFill.style.transform = 'scaleX(' + clamp(frozenLeft / 3.0) + ')';
+      }
+    }
 
     const reading = String(Math.floor(amount + 1e-5));
     if (number.textContent !== reading) {
@@ -377,12 +402,19 @@ window.CombatHUD = (() => {
       return;
     }
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+    if (frozenLeft > 0.02 && e.type === 'keydown' && !e.repeat) {
+      aimInput('struggle');
+      return;
+    }
     if (e.code === 'KeyQ') {
       if (e.type === 'keydown' && !e.repeat) qDown = performance.now();
       if (e.type === 'keyup') {
         if (qDown !== null && performance.now() - qDown < 220) aimInput('spark');
         qDown = null;
       }
+    } else if (e.type === 'keydown' && e.code === 'KeyT') {
+      e.preventDefault();
+      if (!e.repeat) aimInput('autofire');
     } else if (e.type === 'keydown' && e.code === 'KeyH') {
       e.preventDefault();
       if (!e.repeat) aimInput('heal');
@@ -442,7 +474,11 @@ window.CombatHUD = (() => {
         '</div>' +
         '<div class="combat-p-read"><i aria-hidden="true">P</i><b>200</b><small>/ 200</small><span class="p-cost-note">符卡 -100</span></div>' +
         '<div class="combat-p-track" aria-hidden="true"><span class="is-ready"><i></i></span><span class="is-ready"><i></i></span></div>' +
+        '<div class="combat-auto-row"><button type="button" class="combat-auto-btn is-on" aria-pressed="true" title="开关自动瞄准与自动射击 (快捷键 T)">自射:开 (T)</button><span class="combat-lock-status">自瞄待命</span></div>' +
       '</div>' +
+      '<div class="combat-lock-tag" hidden></div>' +
+      '<div class="combat-freeze-veil" hidden></div>' +
+      '<button type="button" class="combat-freeze-prompt" hidden><b>❄ 已被冰冻！</b><small>连按按键或点击加速挣脱</small><span class="combat-freeze-bar"><i></i></span></button>' +
       '<div class="combat-actions" role="group" aria-label="八卦炉战斗技能">'+buttons+'</div>' +
       '<div class="combat-declare" role="status" hidden><span>恋符</span><strong>「极限火花」</strong></div>';
     $('game').appendChild(root);
@@ -469,6 +505,15 @@ window.CombatHUD = (() => {
     hpNum = gauge.querySelector('.combat-hp-num');
     healBtn = gauge.querySelector('.combat-heal-btn');
     healBtn.addEventListener('click', () => aimInput('heal'));
+    autoBtn = gauge.querySelector('.combat-auto-btn');
+    autoBtn.addEventListener('click', () => aimInput('autofire'));
+    lockStatus = gauge.querySelector('.combat-lock-status');
+    lockTag = root.querySelector('.combat-lock-tag');
+    freezeVeil = root.querySelector('.combat-freeze-veil');
+    freezePrompt = root.querySelector('.combat-freeze-prompt');
+    freezeTime = freezePrompt.querySelector('small');
+    freezeFill = freezePrompt.querySelector('.combat-freeze-bar i');
+    freezePrompt.addEventListener('pointerdown', e => { e.preventDefault(); aimInput('struggle'); });
     banner = root.querySelector('.combat-declare');
     for (const [action, btn] of Object.entries(controls)) {
       btn.addEventListener('pointerdown', e => {
