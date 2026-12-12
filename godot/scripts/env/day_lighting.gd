@@ -78,7 +78,7 @@ func _ready() -> void:
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	film.shader = preload("res://shaders/film_finish.gdshader")
 	frame.material = film
-	set_perf_tier(0)
+	set_perf_tier(2 if OS.has_feature("android") else 0)
 
 func _attach_light(light:DirectionalLight3D, label:String) -> void:
 	light.name=label

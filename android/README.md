@@ -1,6 +1,8 @@
 # Android 导出
 
-v0.21.1 提供 Godot 原生 Android 安装包。原生版包含独立触屏界面，游戏可离线运行，存档保存在应用本地。早期网页封装版的 WebView 存档需要另行迁移。运行时优先使用 Godot Mobile（Vulkan），不支持时由 Godot 回退至 OpenGL 兼容渲染。
+v0.21.2.1 提供 Godot 原生 Android 安装包。原生版包含独立触屏界面，游戏可离线运行，存档保存在应用本地。早期网页封装版的 WebView 存档需要另行迁移。运行时优先使用 Godot Mobile（Vulkan），不支持时由 Godot 回退至 OpenGL 兼容渲染。
+
+Android 使用 OpenGL ES 3.0。加载页先绘制两帧，再读取世界，场景组装阶段暂停 3D 渲染。首次绘制使用轻量档，帧率稳定后自动恢复均衡档。
 
 本次并行版导出时使用独立包名 io.github.chengtaoqu97.touhoutravel.parallel，名称为「幻想乡巡游 · 并行版」。使用标准预设做原版覆盖更新时需使用 v0.21.0 同一签名。
 

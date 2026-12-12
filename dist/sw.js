@@ -1,16 +1,19 @@
-const cacheName='gensokyo-summer-v21.2';
+const cacheName='gensokyo-summer-v21.2.1';
 self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',event=>event.waitUntil((async()=>{
- await Promise.all((await caches.keys()).filter(name=>name.startsWith('gensokyo-summer-')&&name!==cacheName).map(name=>caches.delete(name)));
- await self.clients.claim();
-})()));
+self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{
- if(event.request.method!=='GET'||new URL(event.request.url).origin!==location.origin)return;
+ const req=event.request, url=new URL(req.url);
+ if(req.method!=='GET'||url.origin!==location.origin||req.cache==='no-store'||url.searchParams.has('repair'))return;
  event.respondWith((async()=>{
-  const c=await caches.open(cacheName);
-  if(event.request.mode==='navigate'){
-   try{return await fetch(event.request)}catch{const saved=await c.match(new URL('index.html',self.registration.scope).href);if(saved)return saved;throw Error('offline')}
+  let cache;
+  try {cache=await caches.open(cacheName)} catch {return fetch(req)}
+  if(req.mode==='navigate'){
+   try{return await fetch(req)}catch{
+    const saved=await cache.match(new URL('index.html',self.registration.scope).href);
+    if(saved)return saved;
+    throw Error('offline');
+   }
   }
-  return (await c.match(event.request,{ignoreSearch:true}))||fetch(event.request);
+  return (await cache.match(req,{ignoreSearch:true}).catch(()=>null))||fetch(req);
  })());
 });

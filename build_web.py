@@ -1,6 +1,5 @@
 """Export Gensokyo Explorer with Godot's single-threaded Web runtime."""
-import gzip
-import json
+from web_chunks import split_assets
 import shutil
 import subprocess
 import tempfile
@@ -19,23 +18,13 @@ with tempfile.TemporaryDirectory() as tmp:
     if loader.count(original) != 1:
         raise RuntimeError("Review the Godot loader before patching this engine version")
     loader = loader.replace(original, "return window.gensoAsset(file).then(function (response) {")
+    # Propagate stream failures to the preloader instead of leaving progress stuck.
+    original = "onloadprogress(reader, controller).then(function () {"
+    if loader.count(original) != 1:
+        raise RuntimeError("Review Godot stream tracker before changing engine version")
+    loader = loader.replace(original, "return " + original)
     (world / "game.js").write_text(loader)
-    for name in ("game.pck", "game.audio.worklet.js", "game.audio.position.worklet.js"):
-        shutil.copyfile(target / name, world / ("summer-v21.2.pck" if name == "game.pck" else name))
-    pack = (world / "summer-v21.2.pck").read_bytes()
-    compressed = gzip.compress(pack, compresslevel=6, mtime=0)
-    midpoint = len(compressed) // 2
-    for number, part in enumerate([compressed[:midpoint], compressed[midpoint:]]):
-        (world / f"summer-v21.2.pck.{number}.bin").write_bytes(part)
-    wasm = (target / "game.wasm").read_bytes()
-    (world / "game.wasm.bin").write_bytes(gzip.compress(wasm, compresslevel=9, mtime=0))
-    sizes = {"world/game.wasm": len(wasm), "world/summer-v21.2.pck": (world / "summer-v21.2.pck").stat().st_size}
-    (world / "sizes-v21.2.json").write_text(json.dumps(sizes))
-dist = root / "dist"
-shutil.copyfile(project / "geography-v3.json", dist / "assets" / "geography-v3.json")
-current_world = {"game.js", "game.audio.worklet.js", "game.audio.position.worklet.js", "game.wasm.bin",
-                 "summer-v21.2.pck.0.bin", "summer-v21.2.pck.1.bin", "sizes-v21.2.json"}
-assets = sorted(p.relative_to(dist).as_posix() for p in dist.rglob("*")
-                if p.is_file() and p.name != "sw.js" and not p.name.startswith("resources-v")
-                and (p.parent != world or p.name in current_world))
-(dist / "assets" / "resources-v21.2.json").write_text(json.dumps(assets + ["assets/resources-v21.2.json"], ensure_ascii=False))
+    for name in ("game.audio.worklet.js", "game.audio.position.worklet.js"):
+        shutil.copyfile(target / name, world / name)
+    shutil.copyfile(project / "geography-v3.json", world.parent / "assets" / "geography-v3.json")
+    split_assets(world, (target / "game.wasm").read_bytes(), (target / "game.pck").read_bytes())

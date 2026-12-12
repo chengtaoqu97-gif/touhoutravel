@@ -105,6 +105,7 @@ var _over_budget := 0.0
 var _headroom := 0.0
 var _lake_surface: Water
 var _perf_tier := 0
+var _native_ui := OS.has_feature("android") or "--native-ui" in OS.get_cmdline_user_args()
 var mats := {}
 var local_meshes := {}
 
@@ -130,7 +131,9 @@ func _ready() -> void:
 	drops_rng.randomize()
 	if OS.has_feature("web"):
 		api = JavaScriptBridge.get_interface("Genso")
-	if OS.has_feature("android") or "--native-ui" in OS.get_cmdline_user_args():
+	if _native_ui:
+		_apply_tier(2)
+		get_viewport().size_changed.connect(_update_render_scale)
 		set_process(false)
 		set_process_input(false)
 		var hud := preload("res://scripts/mobile/android_hud.gd").new()
@@ -164,17 +167,20 @@ func _start_android() -> void:
 	android_stage.emit("正在布置博丽神社")
 	await get_tree().process_frame
 	_shrine()
+	android_stage.emit("正在布置林间小径")
+	await get_tree().process_frame
 	_flight_destinations()
 	_trail_flora()
 	shrines.setup(self)
 	android_stage.emit("正在准备魔理莎与战斗")
 	await get_tree().process_frame
 	_finish_land(old_slots)
+	android_stage.emit("正在恢复巡游进度")
+	await get_tree().process_frame
 	_configure(options)
 	set_process_input(true)
 	set_process(true)
 	android_ready.emit()
-	print("TouhouTravel Android: world ready")
 
 func _configure(options: Dictionary) -> void:
 	low = bool(options.get("low",false))
@@ -403,7 +409,7 @@ func _finish_land(old_slots: Array[Dictionary]) -> void:
 			items[i].node=null
 			items[i].wait=old_slots[i].wait
 	frog_tick=12
-	_apply_tier(1 if low else 0)
+	_apply_tier(2 if _native_ui else (1 if low else 0))
 
 func _clear_flight_effects() -> void:
 	gold_trail.clear()
@@ -1255,9 +1261,18 @@ func _apply_tier(tier: int) -> void:
 	lighting.set_perf_tier(tier)
 	var viewport := get_viewport()
 	viewport.msaa_3d = Viewport.MSAA_2X if tier == 0 else Viewport.MSAA_DISABLED
-	viewport.scaling_3d_scale = [1.0, .84, .72][tier]
+	_update_render_scale()
 	if is_instance_valid(_lake_surface):
 		_lake_surface.mirror.set_budget(tier)
+
+func _update_render_scale() -> void:
+	# Budget the 3D buffers in physical pixels. Keep the native HUD sharp.
+	var scale_3d: float = [1.0, .84, .72][_perf_tier]
+	if _native_ui:
+		var pixels := get_window().size
+		var limit := 1280.0 * 720.0 if _perf_tier == 2 else 1600.0 * 900.0
+		scale_3d = minf(scale_3d, sqrt(limit / maxi(1, pixels.x * pixels.y)))
+	get_viewport().scaling_3d_scale = maxf(.25, scale_3d)
 
 func _step_perf_governor(dt: float) -> void:
 	# Measure sustained pressure, ignoring single stalls on load / focus changes.

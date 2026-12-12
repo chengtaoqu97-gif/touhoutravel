@@ -99,28 +99,106 @@ function tone(freq,dur,volume,bird=false){if(!audioCtx||!soundOn)return;const t=
 $('#sound').onclick=setAudio;
 refreshSoundButton();
 $('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('当前浏览器未开放全屏显示')}};
-const cacheName='gensokyo-summer-v21.2';
-async function fetchResource(path){const url=new URL(path,document.baseURI).href;if('caches'in window){try{const c=await caches.open(cacheName),hit=await c.match(url);if(hit)return hit}catch{}}return fetch(url)}
-async function decompressAsset(path,mime,loadError){
- const response=await fetchResource(path);
- if(!response.ok)throw Error(loadError);
- return new Response(response.body.pipeThrough(new DecompressionStream('gzip')),{headers:{'Content-Type':mime}});
+const cacheName='gensokyo-summer-v21.2.1';
+const safeBoot=new URLSearchParams(location.search).get('safe')==='1';
+const bootPath='world/boot-v21.2.1.json';
+let partsPromise,inflatePromise,bootFailure,bootTimer,prologueDone=false;
+function withRepair(path){
+ const url=new URL(path,document.baseURI);
+ url.searchParams.set('repair',Date.now().toString(36));
+ return url.href;
+}
+async function cachedFiles(){
+ try {return await caches.open(cacheName)} catch {return null}
+}
+async function fetchResource(path){
+ const cache=await cachedFiles();
+ const hit=await cache?.match(path).catch(()=>null);
+ if(hit?.ok)return hit;
+ return fetch(path);
+}
+async function readPart(path,decode){
+ const cache=await cachedFiles();
+ const hit=await cache?.match(path).catch(()=>null);
+ if(hit?.ok&&!safeBoot){
+  try{return await decode(hit)}catch{await cache.delete(path).catch(()=>{})}
+ }
+ let last;
+ for(let i=0;i<3;i++){
+  const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),45000);
+  try{
+   const retry=safeBoot||i>0||!!hit;
+   const r=await fetch(retry?withRepair(path):path,{signal:ctrl.signal,cache:retry?'no-store':'default'});
+   if(!r.ok)throw Error('HTTP '+r.status);
+   const value=await decode(r);
+   if(hit&&cache&&value.raw){
+    try{await cache.put(path,new Response(value.raw))}catch{}
+   }
+   return value;
+  }catch(err){
+   last=err;
+   if(i<2){
+    $('#loadText').textContent='正在重试下载 · '+(i+1)+'/2';
+    await new Promise(done=>setTimeout(done,350*(i+1)));
+   }
+  }finally{clearTimeout(timeout)}
+ }
+ throw Error('资源下载失败 '+path.split('/').pop()+' · '+last.message);
+}
+function parts(){
+ if(!partsPromise)partsPromise=readPart(bootPath,async r=>{
+  const list=await r.json();
+  for(const name of ['world/game.wasm','world/summer-v21.2.pck']){
+   const items=list[name];
+   if(!Array.isArray(items)||!items.length||!items.every(p=>/^world\/[a-z0-9.-]+\.bin$/.test(p.url)&&p.plain>0&&p.size>0&&p.hash?.length===64))throw Error('资源清单损坏');
+  }
+  return list;
+ }).catch(e=>{partsPromise=null;throw e});
+ return partsPromise;
+}
+async function inflate(raw){
+ if(!safeBoot&&typeof DecompressionStream==='function'){
+  const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+ }
+ if(!inflatePromise)inflatePromise=new Promise((ok,no)=>{
+  const s=document.createElement('script');
+  s.onload=ok;s.onerror=()=>{inflatePromise=null;no(Error('无法载入兼容解压组件'))};
+  s.src='vendor/fflate-0.8.2.js';document.head.append(s);
+ });
+ await inflatePromise;
+ return window.fflate.gunzipSync(raw);
+}
+function loadPart(part){
+ return readPart(part.url,async r=>{
+  const raw=new Uint8Array(await r.arrayBuffer());
+  if(raw.byteLength!==part.size)throw Error('分片不完整');
+  if(globalThis.crypto?.subtle){
+   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',raw));
+   if(Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('')!==part.hash)throw Error('分片校验失败');
+  }
+  const bytes=await inflate(raw);
+  if(bytes.byteLength!==part.plain)throw Error('解压大小不匹配');
+  return {bytes,raw};
+ });
 }
 window.gensoAsset=async path=>{
- if(path.endsWith('.wasm'))return decompressAsset('world/game.wasm.bin','application/wasm','引擎下载失败');
- if(path==='world/summer-v21.2.pck'){
-  const parts=await Promise.all([0,1].map(async number=>{
-   const response=await fetchResource(`${path}.${number}.bin`);
-   if(!response.ok)throw Error('场景下载失败');
-   return response.blob();
-  }));
-  return new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip')),
-   {headers:{'Content-Type':'application/octet-stream'}});
- }
- return fetchResource(path);
+ const list=(await parts())[path];
+ if(!list)return fetchResource(path);
+ let index=0;
+ const stream=new ReadableStream({
+  async pull(controller){
+   try{
+    const part=await loadPart(list[index++]);
+    controller.enqueue(part.bytes);
+    if(index===list.length)controller.close();
+   }catch(err){controller.error(err);bootFailure?.(err)}
+  }
+ });
+ return new Response(stream,{headers:{'Content-Type':path.endsWith('.wasm')?'application/wasm':'application/octet-stream'}});
 };
-async function cacheGame(){const b=$('#cacheButton'),status=$('#cacheStatus');b.disabled=true;try{const c=await caches.open(cacheName),list=await (await fetch('assets/resources-v21.2.json')).json();for(const [i,p] of list.entries()){if(status)status.textContent='正在下载 '+(i+1)+' / '+list.length;if(!await c.match(new URL(p,document.baseURI).href)){const r=await fetch(p);if(!r.ok)throw Error('资源下载失败');await c.put(new URL(p,document.baseURI).href,r)}}cacheReady=true;if(status)status.textContent='资源已保存在此浏览器';b.textContent='检查缓存';toast('游览资源已缓存')}catch{if(status)status.textContent='缓存未完成，请检查网络与浏览器存储空间。'}finally{b.disabled=false}}
-function settings(){modal('settings','EXPLORER SETTINGS','探索设置','<div class="set-line"><div>渲染质量<small>下次进入场景时应用（低端机自动动态保帧）</small></div><select id="quality"><option value="auto">随设备优化</option><option value="high">高画质</option><option value="low">极速省电模式</option></select></div><div class="set-line"><div>渲染分辨率<small id="renderPixels"></small></div><select id="resolution"><option value="auto">随设备 · 720p / 1080p</option><option value="720">720p（极速流畅）</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p</option></select></div>'+(window.UITheme?UITheme.settingsRow():'')+'<div class="set-line"><div>序幕漫画剧情<small>《东方三月精》风格漫画分镜开场</small></div><button class="small-btn" id="replayPrologue">重温序幕</button></div><div class="set-line"><div>观察灵敏度</div><input aria-label="观察灵敏度" type="range" id="sens" min="0.4" max="2" step="0.1" value="'+sensitivity+'"></div><div class="set-line"><div>游戏声音<small>原创夏日配乐与轻环境音</small></div><button class="small-btn" id="snd">'+(soundOn?'已开启':'已关闭')+'</button></div><div class="set-line"><div>琪露诺 · 雾之湖<small id="cirnoRest"></small></div><button class="small-btn" id="reviveCirno">立即复活</button></div><div class="set-line"><div>露米娅 · 宵暗的妖怪<small id="rumiaRest"></small></div><button class="small-btn" id="reviveRumia">立即复活</button></div><p class="modal-small">妖精与首领战败后会休养一个幻想乡昼夜（游玩 10 分钟），随后重返原地。</p><div class="set-line"><div>下载游览资源<small id="cacheStatus">'+(cacheReady?'资源已保存在此浏览器':'缓存引擎与场景，加快再次进入')+'</small></div><button id="cacheButton" class="small-btn">'+(cacheReady?'检查缓存':'下载资源')+'</button></div><p class="modal-small">《东方Project》原作属上海爱丽丝幻乐团。角色配布为 Tman-217 的《217式雾雨魔理沙 v1.2》。头发部件署名为 Tda、TechArts3D、saler1、RageXYZ、Smol-Hooman。<a target="_blank" rel="noopener" href="https://www.aplaybox.com/details/model/w38X9Trpspe8">模型配布页</a></p>');window.UITheme?.bindSettings();$('#replayPrologue').onclick=()=>{close();if(inGame)gameBound?.('pause',true);window.PrologueManga?.open(()=>{if(inGame)gameBound?.('pause',false)})};$('#resolution').value=detail;$('#resolution').onchange=e=>{detail=e.target.value;save('resolution-v3',detail);sizeCanvas()};sizeCanvas();$('#quality').value=quality;$('#quality').onchange=e=>{quality=e.target.value;save('quality',quality)};$('#sens').oninput=e=>{sensitivity=+e.target.value;save('sensitivity',sensitivity);gameBound?.('sensitivity',sensitivity)};$('#snd').onclick=()=>{setAudio();$('#snd').textContent=soundOn?'已开启':'已关闭'};FlightPanel.refreshBossSetting();$('#cacheButton').onclick=cacheGame;if('caches'in window)caches.open(cacheName).then(async c=>{const list=await (await fetch('assets/resources-v21.2.json')).json();cacheReady=(await Promise.all(list.map(p=>c.match(new URL(p,document.baseURI).href)))).every(Boolean);if(cacheReady&&$('#cacheStatus')){$('#cacheStatus').textContent='资源已保存在此浏览器';$('#cacheButton').textContent='检查缓存'}}).catch(()=>{})}
+async function cacheGame(){const b=$('#cacheButton'),status=$('#cacheStatus');b.disabled=true;try{const c=await caches.open(cacheName),list=await (await fetch('assets/resources-v21.2.1.json')).json();for(const [i,p] of list.entries()){if(status)status.textContent='正在下载 '+(i+1)+' / '+list.length;if(!await c.match(new URL(p,document.baseURI).href)){const r=await fetch(p);if(!r.ok)throw Error('资源下载失败');await c.put(new URL(p,document.baseURI).href,r)}}cacheReady=true;if(status)status.textContent='资源已保存在此浏览器';b.textContent='检查缓存';toast('游览资源已缓存')}catch{if(status)status.textContent='缓存未完成，请检查网络与浏览器存储空间。'}finally{b.disabled=false}}
+function settings(){modal('settings','EXPLORER SETTINGS','探索设置','<div class="set-line"><div>渲染质量<small>下次进入场景时应用（低端机自动动态保帧）</small></div><select id="quality"><option value="auto">随设备优化</option><option value="high">高画质</option><option value="low">极速省电模式</option></select></div><div class="set-line"><div>渲染分辨率<small id="renderPixels"></small></div><select id="resolution"><option value="auto">随设备 · 720p / 1080p</option><option value="720">720p（极速流畅）</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p</option></select></div>'+(window.UITheme?UITheme.settingsRow():'')+'<div class="set-line"><div>序幕漫画剧情<small>《东方三月精》风格漫画分镜开场</small></div><button class="small-btn" id="replayPrologue">重温序幕</button></div><div class="set-line"><div>观察灵敏度</div><input aria-label="观察灵敏度" type="range" id="sens" min="0.4" max="2" step="0.1" value="'+sensitivity+'"></div><div class="set-line"><div>游戏声音<small>原创夏日配乐与轻环境音</small></div><button class="small-btn" id="snd">'+(soundOn?'已开启':'已关闭')+'</button></div><div class="set-line"><div>琪露诺 · 雾之湖<small id="cirnoRest"></small></div><button class="small-btn" id="reviveCirno">立即复活</button></div><div class="set-line"><div>露米娅 · 宵暗的妖怪<small id="rumiaRest"></small></div><button class="small-btn" id="reviveRumia">立即复活</button></div><p class="modal-small">妖精与首领战败后会休养一个幻想乡昼夜（游玩 10 分钟），随后重返原地。</p><div class="set-line"><div>下载游览资源<small id="cacheStatus">'+(cacheReady?'资源已保存在此浏览器':'缓存引擎与场景，加快再次进入')+'</small></div><button id="cacheButton" class="small-btn">'+(cacheReady?'检查缓存':'下载资源')+'</button></div><p class="modal-small">《东方Project》原作属上海爱丽丝幻乐团。角色配布为 Tman-217 的《217式雾雨魔理沙 v1.2》。头发部件署名为 Tda、TechArts3D、saler1、RageXYZ、Smol-Hooman。<a target="_blank" rel="noopener" href="https://www.aplaybox.com/details/model/w38X9Trpspe8">模型配布页</a></p>');window.UITheme?.bindSettings();$('#replayPrologue').onclick=()=>{close();if(inGame)gameBound?.('pause',true);window.PrologueManga?.open(()=>{if(inGame)gameBound?.('pause',false)})};$('#resolution').value=detail;$('#resolution').onchange=e=>{detail=e.target.value;save('resolution-v3',detail);sizeCanvas()};sizeCanvas();$('#quality').value=quality;$('#quality').onchange=e=>{quality=e.target.value;save('quality',quality)};$('#sens').oninput=e=>{sensitivity=+e.target.value;save('sensitivity',sensitivity);gameBound?.('sensitivity',sensitivity)};$('#snd').onclick=()=>{setAudio();$('#snd').textContent=soundOn?'已开启':'已关闭'};FlightPanel.refreshBossSetting();$('#cacheButton').onclick=cacheGame;if('caches'in window)caches.open(cacheName).then(async c=>{const list=await (await fetch('assets/resources-v21.2.1.json')).json();cacheReady=(await Promise.all(list.map(p=>c.match(new URL(p,document.baseURI).href)))).every(Boolean);if(cacheReady&&$('#cacheStatus')){$('#cacheStatus').textContent='资源已保存在此浏览器';$('#cacheButton').textContent='检查缓存'}}).catch(()=>{})}
 window.addEventListener('pagehide',()=>gameBound?.('save_rest',0));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)gameBound?.('save_rest',0)});
 $('#settings').onclick=settings;$('#gameSettings').onclick=settings;
@@ -156,9 +234,9 @@ function chooseLighting(){
 }
 $('#dayLabel').onclick=chooseLighting;
 $('#photoCapture').onclick=()=>gameBound?.('photo',0);
-function gameOptions(){return {scene:scenes[chosen].id,device,low:quality==='low'||(quality==='auto'&&device==='mobile'),sensitivity,audio:soundOn,...FlightPanel.options()}}
+function gameOptions(){return {scene:scenes[chosen].id,device,low:safeBoot||quality==='low'||(quality==='auto'&&device==='mobile'),sensitivity,audio:soundOn,...FlightPanel.options()}}
 window.Genso={
- position:(x,z,yaw)=>{markPlayer(x,z,yaw);FlightPanel.updateHud(x,z,yaw);window.MiniMapHUD?.setPosition(x,z,yaw)},radar:data=>window.MiniMapHUD?.setRadar(data),dialogue:json=>{if(window.GalgameUI){window.GalgameUI.open(json,id=>gameBound?.('dialogue_done',id))}else{gameBound?.('dialogue_done','')}},spellCutin:(charId,spellName)=>window.GalgameUI?.showCutin(charId,spellName),touring:on=>showTourState(on),options:()=>JSON.stringify(gameOptions()),bind:cb=>{gameBound=cb;CombatHUD.bind(cb)},bossState:(...state)=>CombatHUD.bossState(...state),combatState:(...state)=>CombatHUD.state(...state),combatEvent:(...event)=>CombatHUD.event(...event),ready:()=>{if(!inGame){gameBound?.('suspend',true);return}$('#loading').hidden=true;window.MiniMapHUD?.setVisible(true);$('#canvas').focus()},location:s=>{const i=scenes.findIndex(o=>o.id===s);if(i>=0){chosen=i;$('#gameLocation').textContent=scenes[i].name;window.MiniMapHUD?.setRegion(scenes[i].name)}else{const name=s==='ridge'?'妖怪之山':'河谷原野';$('#gameLocation').textContent=name;window.MiniMapHUD?.setRegion(name)}},hint:t=>{const b=$('#interact');b.hidden=!t;b.textContent=(device==='desktop'?'E · ':'')+t},message:toast,photo:data=>{
+ position:(x,z,yaw)=>{markPlayer(x,z,yaw);FlightPanel.updateHud(x,z,yaw);window.MiniMapHUD?.setPosition(x,z,yaw)},radar:data=>window.MiniMapHUD?.setRadar(data),dialogue:json=>{if(window.GalgameUI){window.GalgameUI.open(json,id=>gameBound?.('dialogue_done',id))}else{gameBound?.('dialogue_done','')}},spellCutin:(charId,spellName)=>window.GalgameUI?.showCutin(charId,spellName),touring:on=>showTourState(on),options:()=>JSON.stringify(gameOptions()),bind:cb=>{gameBound=cb;CombatHUD.bind(cb)},bossState:(...state)=>CombatHUD.bossState(...state),combatState:(...state)=>CombatHUD.state(...state),combatEvent:(...event)=>CombatHUD.event(...event),ready:()=>{clearTimeout(bootTimer);if(!inGame){gameBound?.('suspend',true);return}$('#loading').hidden=true;window.MiniMapHUD?.setVisible(true);$('#canvas').focus()},location:s=>{const i=scenes.findIndex(o=>o.id===s);if(i>=0){chosen=i;$('#gameLocation').textContent=scenes[i].name;window.MiniMapHUD?.setRegion(scenes[i].name)}else{const name=s==='ridge'?'妖怪之山':'河谷原野';$('#gameLocation').textContent=name;window.MiniMapHUD?.setRegion(name)}},hint:t=>{const b=$('#interact');b.hidden=!t;b.textContent=(device==='desktop'?'E · ':'')+t},message:toast,photo:data=>{
  const link=document.createElement('a');link.href='data:image/jpeg;base64,'+data;
  link.download='幻想乡留影-'+Date.now()+'.jpg';link.click();
  },
@@ -173,15 +251,54 @@ window.Genso={
 let scriptLoad;
 let detail=get('resolution-v3','auto'), speedMode=0;
 function targetPixels(width, height) {
- if(detail!=='auto')return Number(detail);
+ if(!safeBoot&&['720','1080','1440','2160'].includes(String(detail)))return Number(detail);
  // Respect the physical display and a fixed pixel budget on ultrawide and foldable screens.
- const edge=device==='mobile'?720:1080;
+ const edge=safeBoot?540:(device==='mobile'?720:1080);
  const short=Math.min(width,height),long=Math.max(width,height);
  const scale=Math.min(window.devicePixelRatio||1,Math.sqrt(edge*edge*16/9/(short*long)));
  return scale*Math.min(short,long*9/16);
 }
-function loadEngine(){if(!scriptLoad)scriptLoad=new Promise((ok,no)=>{const s=document.createElement('script');s.src='world/game.js';s.onload=ok;s.onerror=()=>{s.remove();scriptLoad=null;no(Error('无法载入 Godot 引擎'))};document.head.append(s)});return scriptLoad}
-async function boot(){await loadEngine();const canvas=$('#canvas'),fileSizes=await (await fetchResource('world/sizes-v21.2.json')).json();engine=new Engine({fileSizes,executable:'world/game',mainPack:'world/summer-v21.2.pck',canvas,canvasResizePolicy:0,focusCanvas:false,unloadAfterInit:false,onProgress:(v,t)=>{if(t>0){$('#progress').value=Math.min(94,v/t*94);$('#loadText').textContent='载入连续地图 · '+Math.round(v/t*100)+'%'}},onExit:()=>{engine=null;gameBound=null;starting=null},onAbort:()=>{toast('当前设备的三维渲染已中断');leave()}});sizeCanvas();await engine.startGame()}
+function loadEngine(){if(!scriptLoad)scriptLoad=new Promise((ok,no)=>{const s=document.createElement('script');s.src='world/game.js?boot=2121';s.onload=ok;s.onerror=()=>{s.remove();scriptLoad=null;no(Error('无法载入 Godot 引擎'))};document.head.append(s)});return scriptLoad}
+function recover(){
+ const link=new URL(location.href);
+ link.searchParams.set('safe','1');
+ link.searchParams.set('repair',Date.now().toString(36));
+ location.replace(link);
+}
+$('#recoverLoad').onclick=recover;
+function failed(e){
+ clearTimeout(bootTimer);
+ if(!inGame)return;
+ $('#loading').hidden=false;
+ $('#loadText').textContent=(e?.message||'无法初始化三维场景')+'，可尝试兼容模式。';
+ $('#recoverLoad').hidden=false;
+ $('#progress').value=0;
+}
+async function boot(){
+ const canvas=$('#canvas');
+ const failedDownload=new Promise((_,reject)=>{bootFailure=reject});
+ const preparing=(async()=>{
+  const [,manifest]=await Promise.all([loadEngine(),parts()]);
+  const fileSizes={};
+  for(const [key,items] of Object.entries(manifest))fileSizes[key]=items.reduce((n,p)=>n+p.plain,0);
+  engine=new Engine({
+   fileSizes,executable:'world/game',mainPack:'world/summer-v21.2.pck',
+   canvas,canvasResizePolicy:0,focusCanvas:false,unloadAfterInit:true,
+   onProgress:(v,t)=>{
+    if(t>0&&bootFailure){
+     $('#progress').value=Math.min(94,v/t*94);
+     $('#loadText').textContent=v>=t?'正在构建森林与光影…':'载入连续地图 · '+Math.round(v/t*100)+'%';
+    }
+   },
+   onExit:()=>{engine=null;gameBound=null;starting=null},
+   onAbort:()=>failed(Error('三维渲染已中断'))
+  });
+  sizeCanvas();
+  await engine.startGame();
+ })();
+ try{await Promise.race([preparing,failedDownload])}finally{bootFailure=null}
+}
+$('#canvas').addEventListener('webglcontextlost',()=>failed(Error('图形资源不足或已中断')));
 function sizeCanvas(){
  const rect=(inGame?$('#game'):document.documentElement).getBoundingClientRect();
  if(!rect.width||!rect.height)return;
@@ -199,8 +316,16 @@ function scheduleSize(){
 }
 window.addEventListener('resize',scheduleSize);
 if(window.ResizeObserver)new ResizeObserver(scheduleSize).observe($('#game'));
-async function launch(){close();if(window.PrologueManga&&!window.PrologueManga.hasSeen()){window.PrologueManga.open(()=>launch());return}const epoch=++intent;inGame=true;unlockAudio();updateAmbient();$('#game').hidden=false;$('#atlas').setAttribute('inert','');$('.topbar').setAttribute('inert','');$('#loading').hidden=false;$('#loadText').textContent='准备三维场景资源…';$('#progress').value=0;$('#touchDrive').hidden=device!=='mobile';$('#game').classList.toggle('touch-mode',device==='mobile');$('#controlHint').textContent=device==='mobile'?'左手移动 · 右手转向 · 右侧跳跃和跑步':'WASD 移动 · R 骑扫帚 · 左键射击 · 右键激光 · 轻点 Q 极限火花';$('#controlHint').hidden=false;setTimeout(()=>{$('#controlHint').hidden=true},10000);$('#gameLocation').textContent=scenes[chosen].name;window.MiniMapHUD?.setRegion(scenes[chosen].name);window.MiniMapHUD?.setVisible(false);$('#interact').hidden=true;$('#loading').style.backgroundImage='linear-gradient(#0d201cbf,#0b211cdd),url('+picture(chosen,true)+')';try{if(gameBound){sizeCanvas();gameBound('load',JSON.stringify(gameOptions()));window.MiniMapHUD?.setVisible(true)}else{if(!starting)starting=boot().catch(e=>{starting=null;throw e});await starting;if(inGame&&intent===epoch&&gameBound){$('#loading').hidden=true;window.MiniMapHUD?.setVisible(true)}}}catch(e){if(epoch===intent){$('#loadText').textContent='启动失败。请启用 WebGL 2，或在较新的浏览器中重试。';console.error(e);$('#progress').value=0}}}
-function leave(){CombatHUD.reset();window.MiniMapHUD?.setVisible(false);resetDrive();intent++;if(document.pointerLockElement)document.exitPointerLock();gameBound?.('suspend',true);inGame=false;updateAmbient();$('#game').hidden=true;$('#atlas').removeAttribute('inert');$('.topbar').removeAttribute('inert');$('#interact').hidden=true;select(chosen);$('#enter').focus()}
+async function launch(){close();if(!safeBoot&&!prologueDone&&window.PrologueManga&&!window.PrologueManga.hasSeen()){
+ prologueDone=true;
+ window.PrologueManga.open(launch);
+ return;
+}
+clearTimeout(bootTimer);
+$('#recoverLoad').hidden=true;
+bootTimer=setTimeout(()=>{if(inGame&&!$('#loading').hidden)$('#recoverLoad').hidden=false},25000);
+const epoch=++intent;inGame=true;unlockAudio();updateAmbient();$('#game').hidden=false;$('#atlas').setAttribute('inert','');$('.topbar').setAttribute('inert','');$('#loading').hidden=false;$('#loadText').textContent='准备三维场景资源…';$('#progress').value=0;$('#touchDrive').hidden=device!=='mobile';$('#game').classList.toggle('touch-mode',device==='mobile');$('#controlHint').textContent=device==='mobile'?'左手移动 · 右手转向 · 右侧跳跃和跑步':'WASD 移动 · R 骑扫帚 · 左键射击 · 右键激光 · 轻点 Q 极限火花';$('#controlHint').hidden=false;setTimeout(()=>{$('#controlHint').hidden=true},10000);$('#gameLocation').textContent=scenes[chosen].name;window.MiniMapHUD?.setRegion(scenes[chosen].name);window.MiniMapHUD?.setVisible(false);$('#interact').hidden=true;$('#loading').style.backgroundImage='linear-gradient(#0d201cbf,#0b211cdd),url('+picture(chosen,true)+')';try{if(gameBound){sizeCanvas();gameBound('load',JSON.stringify(gameOptions()));window.MiniMapHUD?.setVisible(true)}else{if(!starting)starting=boot().catch(e=>{starting=null;throw e});await starting;if(inGame&&intent===epoch&&gameBound){$('#loading').hidden=true;window.MiniMapHUD?.setVisible(true)}}}catch(e){if(epoch===intent){failed(e);console.error(e)}}}
+function leave(){clearTimeout(bootTimer);CombatHUD.reset();window.MiniMapHUD?.setVisible(false);resetDrive();intent++;if(document.pointerLockElement)document.exitPointerLock();gameBound?.('suspend',true);inGame=false;updateAmbient();$('#game').hidden=true;$('#atlas').removeAttribute('inert');$('.topbar').removeAttribute('inert');$('#interact').hidden=true;select(chosen);$('#enter').focus()}
 $('#packQuick').onclick=()=>FlightPanel.backpack();
 $('#leaveGame').onclick=leave;$('#cancelLoad').onclick=leave;$('#interact').onclick=()=>gameBound?.('interact',0);
 const resetDrive=FlightInput.bind({
@@ -235,4 +360,4 @@ if (androidApp) {
   if (nativePaused && inGame) gameBound?.('pause', true);
  });
 }
-if (!androidApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+try {if (!androidApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});} catch {}

@@ -4,7 +4,7 @@
 [ext_resource type="FontFile" path="res://scripts/mobile/NativeHud.otf" id="2"]
 
 [node name="AndroidBoot" type="CanvasLayer"]
-layer = 20
+layer = 60
 
 [node name="Overlay" type="Control" parent="."]
 layout_mode = 3

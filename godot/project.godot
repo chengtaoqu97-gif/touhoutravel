@@ -18,13 +18,14 @@ window/handheld/orientation.android=6
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-renderer/rendering_method.android="mobile"
-scaling_3d/scale.android=0.75
+renderer/rendering_method.android="gl_compatibility"
+scaling_3d/scale.android=0.6
 textures/default_filters/use_nearest_mipmap_filter=false
 textures/vram_compression/import_etc2_astc=true
 
 limits/opengl/max_lights_per_object.android=3
 lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/size.android=1024
 environment/defaults/default_clear_color=Color(0.47,0.72,0.80,1)
 [audio]
 driver/enable_input=false

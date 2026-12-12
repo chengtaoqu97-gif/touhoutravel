@@ -4,13 +4,13 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.21.2 · 穿林听风**　树冠可以穿过，树干保留碰撞。骑扫帚掠过草地、树梢和湖边垂柳可看见沿飞行轨迹扩散的气流。
+**v0.21.2.1 · 安卓启动兼容更新**　安卓改用 OpenGL ES 3.0，分段载入世界，降低首帧渲染开销。　树冠可以穿过，树干保留碰撞。骑扫帚掠过草地、树梢和湖边垂柳可看见沿飞行轨迹扩散的气流。
 
-[新版 Android 并行版](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.21.2-Parallel.apk) 可升级 v0.21.1 并行版。与正式版使用不同的包名及存档，请保留原应用。
+[新版 Android 并行版](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.21.2.1-Parallel.apk) 可直接覆盖 v0.21.1 和 v0.21.2 并行版。与正式版使用不同的包名及存档，请保留原应用。
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
-- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 Vulkan 或 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩，支持从 v0.17.0～v0.21.0 直接覆盖升级并保留存档。[下载正式版 APK (v0.21.1)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.21.1/TouhouTravel-v0.21.1.apk) · [查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.1)
-- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.2)
+- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩，支持从 v0.17.0～v0.21.0 直接覆盖升级并保留存档。[下载正式版 APK (v0.21.1)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.21.1/TouhouTravel-v0.21.1.apk) · [查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.1)
+- **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.2.1)
 - **寻找露米娅**　白天到雾之湖南岸，在观蛙告示牌东侧的水边与她交谈。午夜从魔法森林起点面向小径抬头，她会在半径 5.5 米内绕圈飞行，向她靠近即可挑战。湖边可直接与她交谈。[新版实机截图](docs/rumia-moto.webp)
 
 

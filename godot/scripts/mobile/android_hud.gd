@@ -223,8 +223,8 @@ var spell: Label
 var flash: ColorRect
 var revivals: Dictionary = {}
 var moon_button: Button
-var stick := TextureRect.new()
-var knob := TextureRect.new()
+var stick: TextureRect
+var knob: TextureRect
 var last_photo := ""
 var clock_preview := -1
 var last_caption := ""
