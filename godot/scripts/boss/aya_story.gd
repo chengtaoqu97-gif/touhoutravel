@@ -4,6 +4,7 @@ extends Node3D
 ## Full 3D model & 6-phase battle will be integrated in Steps 2–3.
 
 const Geography = preload("res://scripts/env/landscape.gd")
+const AyaPose = preload("res://scripts/boss/aya_pose.gd")
 const MOUNTAIN_CIRCLE_XZ := Vector2(-5370.0, -4960.0)
 const ZONE_OFFSET := Vector2(48.0, 36.0)
 const TRIGGER_RADIUS := 28.0
@@ -31,14 +32,19 @@ const OUTRO_LINES := [
 
 var stage: Node
 var home := Vector3(-5322.0, 260.0, -4924.0)
+var velocity := Vector3.ZERO
 var _clock := 0.0
 var _cooldown := 0.0
 var _armed := true
+var actor: AyaPose
 var _ring_outer: MeshInstance3D
 var _ring_inner: MeshInstance3D
 var _label: Label3D
 
 func _ready() -> void:
+	actor = AyaPose.new()
+	add_child(actor)
+
 	var outer_mesh := TorusMesh.new()
 	outer_mesh.inner_radius = 4.6
 	outer_mesh.outer_radius = 5.0
@@ -48,10 +54,11 @@ func _ready() -> void:
 	outer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	outer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	outer_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	outer_mat.albedo_color = Color(1.0, 0.44, 0.30, 0.72)
+	outer_mat.albedo_color = Color(1.0, 0.44, 0.30, 0.36)
 	_ring_outer = MeshInstance3D.new()
 	_ring_outer.mesh = outer_mesh
 	_ring_outer.material_override = outer_mat
+	_ring_outer.position.y = -1.25
 	_ring_outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring_outer)
 
@@ -64,10 +71,11 @@ func _ready() -> void:
 	inner_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	inner_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	inner_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	inner_mat.albedo_color = Color(0.55, 0.96, 1.0, 0.65)
+	inner_mat.albedo_color = Color(0.55, 0.96, 1.0, 0.32)
 	_ring_inner = MeshInstance3D.new()
 	_ring_inner.mesh = inner_mesh
 	_ring_inner.material_override = inner_mat
+	_ring_inner.position.y = -1.25
 	_ring_inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring_inner)
 
@@ -77,7 +85,7 @@ func _ready() -> void:
 	_label.font_size = 46
 	_label.outline_size = 10
 	_label.pixel_size = 0.013
-	_label.position.y = 4.2
+	_label.position.y = 2.4
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.modulate = Color("#ffd4be")
 	_label.outline_modulate = Color("#240d0a")
@@ -88,11 +96,14 @@ func configure(world: Node) -> void:
 	stage = world
 	_cooldown = 0.0
 	_armed = true
-	if stage != null and stage.geo != null:
-		var xz := MOUNTAIN_CIRCLE_XZ + ZONE_OFFSET
-		var p: Vector3 = stage.geo.point(xz)
-		p.y = maxf(p.y, 12.0) + 14.0
-		home = p
+	if stage != null:
+		if is_instance_valid(actor):
+			actor.set_low_detail(bool(stage.low))
+		if stage.geo != null:
+			var xz := MOUNTAIN_CIRCLE_XZ + ZONE_OFFSET
+			var p: Vector3 = stage.geo.point(xz)
+			p.y = maxf(p.y, 12.0) + 14.0
+			home = p
 	position = home
 
 func step(dt: float, player_pos: Vector3, busy: bool) -> void:
@@ -104,18 +115,29 @@ func step(dt: float, player_pos: Vector3, busy: bool) -> void:
 	_ring_outer.rotation.x = 0.22 * sin(_clock * 1.6)
 	_ring_inner.rotation.y -= dt * 2.15
 	_ring_inner.rotation.z = 0.24 * cos(_clock * 1.3)
-	position.y = home.y + 0.55 * sin(_clock * 1.9)
+
+	# Smooth figure-8 mountain-entrance hover patrol
+	var patrol := Vector3(sin(_clock * 0.65) * 2.2, 0.65 * sin(_clock * 1.35), cos(_clock * 0.45) * 1.6)
+	var target_pos := home + patrol
+	var next_pos := position.lerp(target_pos, 1.0 - exp(-dt * 2.8))
+	var new_vel := (next_pos - position) / maxf(dt, 0.001)
+	var accel := (new_vel - velocity) / maxf(dt, 0.001)
+	velocity = new_vel
+	position = next_pos
+	if is_instance_valid(actor):
+		var look_target := player_pos if Vector2(player_pos.x - home.x, player_pos.z - home.z).length() <= 140.0 else (home + Vector3(0.0, 0.0, 20.0))
+		actor.animate(dt, velocity, accel, look_target, 0.0, 0.0, 1.0, false)
 
 	var flat_dist := Vector2(player_pos.x - home.x, player_pos.z - home.z).length()
 	var vert_dist := absf(player_pos.y - home.y)
-	_label.visible = flat_dist <= 115.0
+	var defeated: bool = stage.pack.quest_flags.get("aya_defeated", false) == true
+	visible = not defeated
+	_label.visible = visible and flat_dist <= 115.0
 
 	if not _armed and flat_dist >= REARM_RADIUS:
 		_armed = true
 
-	if busy or not _armed or _cooldown > 0.0:
-		return
-	if stage.pack.quest_flags.get("aya_defeated", false) == true:
+	if busy or not _armed or _cooldown > 0.0 or defeated:
 		return
 	if flat_dist <= TRIGGER_RADIUS and vert_dist <= TRIGGER_HEIGHT:
 		_armed = false
@@ -123,8 +145,18 @@ func step(dt: float, player_pos: Vector3, busy: bool) -> void:
 		trigger_intro()
 
 func trigger_intro() -> void:
+	if is_instance_valid(actor):
+		actor.trigger_camera_snap()
 	if stage != null:
 		stage.start_dialogue("aya_intro", INTRO_LINES)
+
+func play_preview_action(kind: String) -> void:
+	if not is_instance_valid(actor):
+		return
+	match kind:
+		"slash": actor.trigger_fan_slash(1.0)
+		"spell": actor.trigger_spell_cast()
+		"camera": actor.trigger_camera_snap()
 
 func trigger_outro() -> void:
 	if stage != null:

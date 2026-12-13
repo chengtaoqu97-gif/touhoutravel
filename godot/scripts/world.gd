@@ -276,6 +276,8 @@ func _command(args: Array) -> void:
 		"aya_cutin":
 			if api:
 				api.spellCutin("aya", str(args[1]) if args.size() > 1 else "旋符「红叶扇风」")
+		"aya_action":
+			aya_story.play_preview_action(str(args[1]) if args.size() > 1 else "spell")
 		"circle_rest":
 			var healed := combat.heal_player(combat.MAX_HP)
 			combat.pool.burst(pilot.rider_visual.waist_position(), false, true)
