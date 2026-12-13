@@ -92,11 +92,19 @@ func _rumia_forest_pos() -> Vector3:
 		return p
 	return Vector3.ZERO
 
+func _aya_pos() -> Vector3:
+	if stage != null and stage.get("aya_story") != null:
+		return stage.aya_story.home
+	return Vector3(-5322.0, 260.0, -4924.0)
+
 func _evaluate_all() -> Array:
 	var flags: Dictionary = stage.pack.quest_flags if stage != null else {}
 	var cirno_done: bool = flags.get("cirno_defeated", false) == true
 	var rumia_met: bool = stage.pack.rumia_met_day if stage != null else false
 	var rumia_done: bool = flags.get("rumia_defeated", false) == true
+	var aya_met: bool = flags.get("aya_met", false) == true
+	var aya_done: bool = flags.get("aya_defeated", false) == true
+	var apos := _aya_pos()
 
 	var cpos := _cirno_pos()
 	var r_shore := _rumia_shore_pos()
@@ -141,6 +149,24 @@ func _evaluate_all() -> Array:
 			"steps": [
 				{"text": "【白天】前往雾之湖南岸与露米娅对话", "done": rumia_met or rumia_done},
 				{"text": "【午夜】前往魔法森林入口上空击败露米娅", "done": rumia_done},
+			],
+		},
+		{
+			"id": "main_anomaly_aya",
+			"category": "main",
+			"chapter": "主线 · 调查异变 · 其三",
+			"title": "妖怪之山的疾风记者 · 射命丸文",
+			"short_title": "其三 · 射命丸文",
+			"summary": "已说服射命丸文并取得山顶异变线索" if aya_done else ("已与射命丸文碰面 · 迎战流程即将实装" if aya_met else "前往妖怪之山北面入口空域遭遇射命丸文"),
+			"description": "妖怪之山方向同样刮起了携带混乱魔力的怪风。作为天狗哨兵兼幻想乡记者的射命丸文正守在妖怪之山北面入口空域，一边取材拍照一边拦下闯入者。先飞往妖怪之山北岭魔法阵外侧空域与她碰面吧！",
+			"location": "妖怪之山 · 北面入口空域",
+			"time_hint": "全天均可前往触发",
+			"reward": "天狗疾风羽（可在魔法阵炼药领悟风符「疾风红叶刃」）",
+			"status": "completed" if aya_done else "active",
+			"target": [roundi(apos.x), roundi(apos.y), roundi(apos.z)],
+			"steps": [
+				{"text": "前往妖怪之山北面入口空域触发射命丸文剧情", "done": aya_met or aya_done},
+				{"text": "在天狗风壁结界中击败射命丸文", "done": aya_done},
 			],
 		},
 	]
@@ -198,8 +224,15 @@ func on_flag_changed(flag: String) -> void:
 			if stage.api:
 				stage.api.message("★ 主线「调查异变 · 其一：琪露诺」达成！已切换指引至「其二：露米娅」")
 	elif flag == "rumia_defeated":
-		if stage.api:
+		if not stage.pack.quest_flags.get("aya_defeated", false):
+			stage.pack.tracked_quest = "main_anomaly_aya"
+			if stage.api:
+				stage.api.message("★ 主线「调查异变 · 其二：露米娅」达成！已切换指引至「其三：射命丸文」")
+		elif stage.api:
 			stage.api.message("★ 主线「调查异变 · 其二：露米娅」达成！当前异变线索已查明")
+	elif flag == "aya_defeated":
+		if stage.api:
+			stage.api.message("★ 主线「调查异变 · 其三：射命丸文」达成！妖怪之山山顶的真相已近在眼前")
 
 func step(dt: float, player_pos: Vector3, boss_active: bool) -> void:
 	if stage == null:

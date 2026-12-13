@@ -22,6 +22,7 @@ const FlightAtmosphere = preload("res://scripts/env/flight_atmosphere.gd")
 const FlightGrass = preload("res://scripts/env/flight_grass.gd")
 const FlightSpray = preload("res://scripts/env/flight_spray.gd")
 const TeleportShrines = preload("res://scripts/env/teleport_shrines.gd")
+const AyaStory = preload("res://scripts/boss/aya_story.gd")
 const SummerMusic = preload("res://audio/summer_music.gd")
 const RhythmMode = preload("res://scripts/rhythm/mode.gd")
 const RIDGE_GATES := [
@@ -89,6 +90,7 @@ var face := Face.new()
 var gold_trail := GoldTrail.new()
 var flight_spray := FlightSpray.new()
 var shrines := TeleportShrines.new()
+var aya_story := AyaStory.new()
 var quests := preload("res://scripts/player/quest_system.gd").new()
 var music := SummerMusic.new()
 var web_boss_music := false
@@ -120,6 +122,7 @@ func _ready() -> void:
 	add_child(gold_trail)
 	add_child(flight_spray)
 	add_child(shrines)
+	add_child(aya_story)
 	add_child(quests)
 	quests.configure(self)
 	add_child(music)
@@ -266,6 +269,13 @@ func _command(args: Array) -> void:
 				api.message("★ 已切换任务追踪：%s（%s）" % [str(qd.get("short_title", "")), str(qd.get("location", ""))])
 		"dialogue_done":
 			_finish_dialogue(str(args[1]) if args.size() > 1 else _dialogue_id)
+		"aya_intro":
+			aya_story.trigger_intro()
+		"aya_outro":
+			aya_story.trigger_outro()
+		"aya_cutin":
+			if api:
+				api.spellCutin("aya", str(args[1]) if args.size() > 1 else "旋符「红叶扇风」")
 		"circle_rest":
 			var healed := combat.heal_player(combat.MAX_HP)
 			combat.pool.burst(pilot.rider_visual.waist_position(), false, true)
@@ -399,6 +409,7 @@ func _build(id:String) -> void:
 	_update_position()
 	_sync_journal()
 	combat.configure(self)
+	aya_story.configure(self)
 	if api:
 		_report_perspective()
 		api.flightMode(pilot.mounted)
@@ -1138,6 +1149,15 @@ func _finish_dialogue(id: String) -> void:
 		combat.encounter.begin()
 	elif id == "rumia_intro":
 		combat.rumia.begin_battle()
+	elif id == "aya_intro":
+		pack.mark_quest_flag("aya_met")
+		_sync_journal()
+		if api:
+			api.spellCutin("aya", "旋符「红叶扇风」")
+			api.message("❖ 已完成射命丸文战前剧情（步骤二/三将接入 3D 实体与六阶段战斗）")
+	elif id == "aya_outro":
+		if api:
+			api.message("❖ 射命丸文战后剧情已播完")
 
 func _interact() -> void:
 	if paused or suspended or dialogue_active or cinematic>0 or overview:return
@@ -1272,6 +1292,7 @@ func _process(dt:float) -> void:
 		_move_player(dt)
 	combat.advance(dt)
 	shrines.step(dt, pilot.position)
+	aya_story.step(dt, pilot.position, paused or suspended or dialogue_active or overview or cinematic > 0.0 or combat.current_boss().active or rhythm != null)
 	quests.step(dt, pilot.position, combat.current_boss().active)
 	_step_perf_governor(dt)
 	_lighting(dt)
@@ -1532,6 +1553,7 @@ func _update_position() -> void:
 		if api.has_method("radar") or OS.has_feature("web"):
 			var pts: Array = combat.radar_points(pilot.position)
 			pts.append_array(shrines.radar_entries(pilot.position))
+			pts.append_array(aya_story.radar_entries(pilot.position))
 			pts.append_array(quests.radar_entry())
 			api.radar(JSON.stringify(pts))
 

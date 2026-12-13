@@ -1,6 +1,18 @@
 # AI_CONTEXT
 
-版本 **v0.21.3**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+# AI_CONTEXT
+
+版本 **v0.21.4-aya-step1**（基于 v0.21.3 进行「射命丸文」四步分步更新）。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## 射命丸文 · 步骤一（2D 剧情立绘、符卡全身立绘与妖怪之山 Galgame 对话接入）
+- **一致表情半身立绘与符卡全身 Cut-in**：
+  - `godot/ui/portraits/aya/` 与 `dist/assets/portraits/aya/` 同步新增射命丸文 7 种一致性透明 PNG 抠图立绘（`normal`/`talk`/`smile`/`sad`/`blush`/`angry`/`speechless`，`768×1024`）及 1 张认真全身符卡 Cut-in（`serious_full.jpg`，展露黑鸦翼、挥动枫叶团扇、一本齿红木屐与红叶疾风）。
+- **双端 Galgame 对话与快门特效**（`godot/scripts/mobile/galgame_dialogue.gd`、`dist/galgame-v20.js`、`dist/galgame-v20.css`）：
+  - 新增 `aya` 角色配色（`#ff6b4a`）与透明抠图立绘模式（说话方高亮微放大，未说话方压暗变灰），并针对全身动作图适配完整显示裁切框。
+  - 新增 `"fx": "shutter"` 相机快门机制：战前首句触发全屏白闪过渡并伴随双段合成机械快门“咔嚓”音效。
+- **触发位置与主线任务线**（`godot/scripts/boss/aya_story.gd`、`godot/scripts/player/quest_system.gd`、`godot/scripts/world.gd`）：
+  - 在妖怪之山北面魔法阵外侧 60 米入口空域（`(-5322, -4924)` 附近高空，不覆盖魔法阵安全区）设置轻量风环浮标与雷达标记，靠近即可平滑切入战前 Galgame 剧情（战前 7 句、战后 5 句原文台词均已接入）。
+  - 任务志新增主线第三章「**主线 · 调查异变 · 其三：射命丸文**」（小地图金星与 3D 金色任务光柱同步指引），并在击败露米娅后自动切换追踪。
 
 ## v0.21.3 · 神乐之夜（PR #1）
 

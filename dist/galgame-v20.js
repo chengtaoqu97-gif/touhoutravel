@@ -8,6 +8,7 @@
     marisa: { name: '雾雨魔理莎', accent: '#ffd86b', glow: 'rgba(255, 216, 107, 0.55)' },
     cirno:  { name: '琪露诺',     accent: '#7ce2ff', glow: 'rgba(124, 226, 255, 0.55)' },
     rumia:  { name: '露米娅',     accent: '#f06c9b', glow: 'rgba(240, 108, 155, 0.55)' },
+    aya:    { name: '射命丸文',   accent: '#ff6b4a', glow: 'rgba(255, 107, 74, 0.55)' },
   };
 
   let overlay = null;
@@ -22,7 +23,7 @@
   let shown = 0;
   let typeTimer = 0;
 
-  const PNG_CHARS = new Set(['cirno', 'rumia']);
+  const PNG_CHARS = new Set(['cirno', 'rumia', 'aya']);
   function portraitUrl(charId, expr) {
     const ext = PNG_CHARS.has(charId) ? 'png' : 'jpg';
     return `assets/portraits/${charId}/${expr || 'normal'}.${ext}`;
@@ -47,6 +48,7 @@
         <p class="gg-text" id="ggText"></p>
         <div class="gg-foot" id="ggFoot">点击或按空格继续 ▼</div>
       </div>
+      <div class="gg-shutter" id="ggShutter" hidden></div>
     `;
     document.body.appendChild(overlay);
     overlay.addEventListener('click', e => {
@@ -120,6 +122,7 @@
     nameEl.style.setProperty('--gg-accent', meta.accent);
     overlay.querySelector('#ggExpr').textContent = `· ${EXPR_LABELS[expr] || '平常'}`;
     overlay.querySelector('#ggFoot').textContent = i === lines.length - 1 ? '点击结束对话 ▶' : '点击或按空格继续 ▼';
+    if (line.fx === 'shutter') triggerShutter();
 
     fullText = String(line.text || '');
     shown = 0;
@@ -130,6 +133,39 @@
       textEl.textContent = fullText.slice(0, shown);
       if (shown >= fullText.length) stopTyping();
     }, 24);
+  }
+
+  function triggerShutter() {
+    const sh = overlay && overlay.querySelector('#ggShutter');
+    if (sh) {
+      sh.hidden = false;
+      sh.classList.remove('is-flashing');
+      void sh.offsetWidth;
+      sh.classList.add('is-flashing');
+      setTimeout(() => { if (sh) { sh.classList.remove('is-flashing'); sh.hidden = true; } }, 440);
+    }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const now = ctx.currentTime;
+      [0, 0.045].forEach((offset, idx) => {
+        const len = Math.floor(ctx.sampleRate * 0.022);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let k = 0; k < len; k++) ch[k] = (Math.random() * 2 - 1) * Math.sin((k / len) * Math.PI);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.value = idx === 0 ? 2600 : 1950;
+        const gain = ctx.createGain();
+        gain.gain.value = 0.16;
+        src.connect(filt).connect(gain).connect(ctx.destination);
+        src.start(now + offset);
+      });
+      setTimeout(() => ctx.close().catch(() => {}), 260);
+    } catch {}
   }
 
   function advance() {
@@ -206,8 +242,9 @@
     const el = ensureCutin();
     const meta = CHAR_META[charId] || CHAR_META.marisa;
     if (cutinTimer) clearTimeout(cutinTimer);
+    const fullClass = charId === 'aya' ? ' is-fullbody' : '';
     el.innerHTML = `
-      <div class="cutin-band" style="--cutin-accent:${meta.accent};--cutin-glow:${meta.glow}">
+      <div class="cutin-band${fullClass}" style="--cutin-accent:${meta.accent};--cutin-glow:${meta.glow}">
         <img src="assets/portraits/${charId}/serious_full.jpg" alt="${meta.name}">
         <div class="cutin-meta">
           <div class="cutin-who">SPELL CARD // ${meta.name}</div>

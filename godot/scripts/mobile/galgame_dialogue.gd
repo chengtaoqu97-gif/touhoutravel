@@ -12,11 +12,13 @@ const CHAR_COLORS := {
 	"marisa": Color("#ffd86b"),
 	"cirno": Color("#7ce2ff"),
 	"rumia": Color("#f06c9b"),
+	"aya": Color("#ff6b4a"),
 }
 const CHAR_NAMES := {
 	"marisa": "雾雨魔理莎",
 	"cirno": "琪露诺",
 	"rumia": "露米娅",
+	"aya": "射命丸文",
 }
 
 var _dlg_root: Control
@@ -30,6 +32,9 @@ var _expr_label: Label
 var _text_label: Label
 var _hint_label: Label
 var _skip_btn: Button
+var _shutter_flash: ColorRect
+var _shutter_sfx: AudioStreamPlayer
+var _shutter_tween: Tween
 
 var _cutin_root: Control
 var _cutin_band: PanelContainer
@@ -51,6 +56,7 @@ func _ready() -> void:
 	layer = 45
 	_build_dialogue()
 	_build_cutin()
+	_init_shutter_audio()
 	_dlg_root.hide()
 	_cutin_root.hide()
 
@@ -187,6 +193,12 @@ func _build_dialogue() -> void:
 	_hint_label.add_theme_color_override("font_color", Color("#ffd87a"))
 	_hint_label.text = "轻触画面继续 ▼"
 	v.add_child(_hint_label)
+
+	_shutter_flash = ColorRect.new()
+	_shutter_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shutter_flash.color = Color(1.0, 1.0, 1.0, 0.0)
+	_shutter_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dlg_root.add_child(_shutter_flash)
 
 func _make_portrait_card(is_left: bool) -> PanelContainer:
 	var card := PanelContainer.new()
@@ -397,6 +409,44 @@ func _show_line(index: int) -> void:
 		var tw_r := create_tween().set_parallel(true)
 		tw_r.tween_property(_right_card, "modulate", active_mod if side == "right" else dim_mod, 0.20)
 		tw_r.tween_property(_right_card, "scale", Vector2(1.04, 1.04) if side == "right" else Vector2(0.95, 0.95), 0.20)
+	if str(line.get("fx", "")) == "shutter":
+		_play_shutter_flash()
+
+func _init_shutter_audio() -> void:
+	_shutter_sfx = AudioStreamPlayer.new()
+	var rate := 22050
+	var count := int(rate * 0.095)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 40709
+	for i in count:
+		var t := float(i) / float(rate)
+		var env := 0.0
+		if t < 0.018:
+			env = sin(t / 0.018 * PI) * 0.85
+		elif t >= 0.042 and t < 0.068:
+			env = sin((t - 0.042) / 0.026 * PI) * 0.95
+		var click := (sin(t * 2800.0 * TAU) * 0.35 + rng.randf_range(-0.65, 0.65)) * env
+		var s := clampi(roundi(click * 24000.0), -32767, 32767)
+		data[i * 2] = s & 0xff
+		data[i * 2 + 1] = (s >> 8) & 0xff
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.data = data
+	_shutter_sfx.stream = wav
+	add_child(_shutter_sfx)
+
+func _play_shutter_flash() -> void:
+	if is_instance_valid(_shutter_sfx):
+		_shutter_sfx.play()
+	if is_instance_valid(_shutter_flash):
+		if _shutter_tween and _shutter_tween.is_valid():
+			_shutter_tween.kill()
+		_shutter_flash.color.a = 0.94
+		_shutter_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_shutter_tween.tween_property(_shutter_flash, "color:a", 0.0, 0.38)
 
 func _process(dt: float) -> void:
 	if not _active: return
@@ -426,6 +476,15 @@ func show_cutin(char_id: String, spell_name: String) -> void:
 	var path := "res://ui/portraits/%s/serious_full.jpg" % char_id
 	if ResourceLoader.exists(path):
 		_cutin_img.texture = load(path)
+	var is_full_action := char_id == "aya"
+	_cutin_band.set_anchor(SIDE_TOP, 0.19 if is_full_action else 0.27)
+	_cutin_band.set_anchor(SIDE_BOTTOM, 0.65 if is_full_action else 0.56)
+	_cutin_img.set_anchor(SIDE_LEFT, 0.24 if is_full_action else 0.0)
+	_cutin_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if is_full_action else TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var cst := _cutin_band.get_theme_stylebox("panel") as StyleBoxFlat
+	if cst:
+		cst.bg_color = Color("#132533f2") if is_full_action else Color("#0c1124eb")
+		cst.border_color = Color(CHAR_COLORS.get(char_id, Color("#ffe082")), 0.93)
 	var accent: Color = CHAR_COLORS.get(char_id, Color("#ffe082"))
 	_cutin_who.text = "SPELL CARD // " + str(CHAR_NAMES.get(char_id, char_id))
 	_cutin_who.add_theme_color_override("font_color", accent)
