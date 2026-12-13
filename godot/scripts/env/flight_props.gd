@@ -1,4 +1,6 @@
 extends RefCounted
+
+const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
 ## Original props for the flight and crafting loop. The broom travels along -Z.
 
 static func broom() -> Node3D:
@@ -240,7 +242,7 @@ static func _bowl(profile:Array) -> ArrayMesh:
 				mesh.add_vertex(vertex)
 	mesh.generate_normals()
 	mesh.index()
-	return mesh.commit()
+	return MeshUpload.commit(mesh)
 
 
 static func _jar(root:Node3D,p:Vector3,height:float,radius:float,paint:Color) -> void:

@@ -1,4 +1,6 @@
 extends Node3D
+
+const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
 ## Geometry faces local -Z. The face of the green jewel is the actual firing point.
 const LACQUER := preload("res://shaders/combat/spell_lacquer.gdshader")
 const CORE := preload("res://shaders/combat/spell_core.gdshader")
@@ -258,7 +260,7 @@ func _make_hakkero() -> ArrayMesh:
 			else:
 				_hardware_ink(st,pos,tangent,out,0.0115,0.0015,tint)
 	st.index()
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func _make_tube(sides: int, spans: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -276,7 +278,7 @@ func _make_tube(sides: int, spans: int) -> ArrayMesh:
 			var b := a+sides+1
 			for index in [a,a+1,b,b,a+1,b+1]:
 				st.add_index(index)
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func _octahedron() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -286,7 +288,7 @@ func _octahedron() -> ArrayMesh:
 		var b := _point(0.72,(i+1)*PI/2.0,0.0)
 		_tri(st,a,b,Vector3.FORWARD*1.7,Color.WHITE)
 		_tri(st,b,a,Vector3.BACK*1.7,Color.WHITE)
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func _crest_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -299,4 +301,4 @@ func _crest_mesh() -> ArrayMesh:
 		_tri(st,near,far,_point(0.979,b,0.065),Color.WHITE)
 		_tri(st,near,_point(0.979,b,0.065),_point(0.979,a,0.065),Color.WHITE)
 		_tri(st,near,_point(1.017,b,0.013),far,Color.WHITE)
-	return st.commit()
+	return MeshUpload.commit(st)

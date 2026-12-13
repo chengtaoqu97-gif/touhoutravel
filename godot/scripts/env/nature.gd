@@ -1,5 +1,7 @@
 extends Node3D
 
+const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
+
 # Meshes are built in local metres, shared across instances and submitted in batches.
 var rng := RandomNumberGenerator.new()
 var _design_rng := RandomNumberGenerator.new()
@@ -229,7 +231,7 @@ void light(){
 func _surface(material_key: String) -> SurfaceTool:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(_material(material_key))
+	MeshUpload.bind_material(st, _material(material_key))
 	return st
 
 func _point(st: SurfaceTool, p: Vector3, n: Vector3, c: Color, uv: Vector2) -> void:
@@ -473,12 +475,12 @@ func _tree_mesh(kind:int,variant:int,coarse:bool=false) -> ArrayMesh:
 			var small_tint:=tint.lerp(leafy,.55)
 			Boughs.cluster(crown,young_tip,small_rr,shadow_color,small_tint,2.42*i,4 if far_tree else (7 if compact else 10),family)
 	bark.index()
-	var result := bark.commit()
+	var result := MeshUpload.commit(bark)
 	crown.index()
-	crown.commit(result)
+	MeshUpload.commit(crown, result)
 	if willow:
 		foliage.index()
-		foliage.commit(result)
+		MeshUpload.commit(foliage, result)
 	return result
 
 func _willow_strand(st: SurfaceTool, root: Vector3, axis: Vector3, bend: float,
@@ -557,7 +559,7 @@ func _rock_mesh(variant:int) -> ArrayMesh:
 			_tri(st,ps[a],ps[d],ps[b],ns[a],ns[d],ns[b],cs[a],cs[d],cs[b])
 			_tri(st,ps[b],ps[d],ps[c],ns[b],ns[d],ns[c],cs[b],cs[d],cs[c])
 	st.index()
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func _plant_mesh(kind:String,variant:int)->ArrayMesh:
 	_design_rng.seed=1091+kind.hash()+variant*483
@@ -622,7 +624,7 @@ func _plant_mesh(kind:String,variant:int)->ArrayMesh:
 		"shrub":
 			_bush(st,variant)
 	st.index()
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func _hydrangea_floret(st:SurfaceTool,base:Vector3,azimuth:float,shade:Color,lit:Color)->void:
 	var face:=(_random_dir(azimuth)*.29+Vector3.UP).normalized()
@@ -914,7 +916,7 @@ func _mushroom(kind:int) -> ArrayMesh:
 			var b:=_cap_point(middle+Vector2(cos(tt),sin(tt)*.83)*size,outer)
 			_flat(st,center,a,b,face,spot_color)
 	st.index()
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func _cap_point(p:Vector2,profile:Array)->Vector3:
 	var az:=atan2(p.y,p.x)
@@ -953,7 +955,7 @@ func _fruit(pear:bool) -> ArrayMesh:
 			var pp:=_random_dir(a)*radius+Vector3.UP*yj
 			_ellipse(st,pp,Vector3.ONE*.0015,Color("#b09f50"),Color("#b6a45b"),4,2)
 	st.index()
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func _model(mesh:Mesh) -> Node3D:
 	var root:=Node3D.new()
@@ -1021,7 +1023,7 @@ func _frog_mesh()->ArrayMesh:
 			var y:=.031+.031*sqrt(maxf(.03,1.-pow(x/.043,2)-pow((z+.018)/.064,2)))
 			_ellipse(st,Vector3(x,y,z),Vector3(.0031,.0009,.0047),dark,dark.lightened(.07),7,3)
 	st.index()
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func make_frog() -> Node3D:
 	if not _library.has("frog"):

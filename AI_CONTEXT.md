@@ -1,6 +1,13 @@
 # AI_CONTEXT
 
-版本 **v0.21.2.1**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+版本 **v0.21.2.2**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## v0.21.2.2 · Android 启动闪退与黑屏
+
+- 并行包 versionCode 214，保留签名及存档。Android 15 x86_64 复现 GLThread SIGSEGV，Godot 4.6.3 的 `_surface_set_data` (0x3420794) 经 ArrayMesh / SurfaceTool 打包顶点颜色，分别在向日葵妖精和神社处触发。
+- `android/bake_wild.gd` 预制 12 份网格，Web 不导出。`mobile/mesh_upload.gd` 给 CPU 颜色缓冲留余量，保留顶点数和材质。若升级引擎，复核 CowData 缩容规则。两组 4517 / 22992 顶点回归和 12 份预制数组比对通过。
+- 导出后按 `android/README.md` 操作。旧 SwiftShader 对 uniform 块计数过高，`compact_gles.py` 在签名前收紧内嵌 GLSL 数组。新增 shader globals、instance uniform 或 2D 灯光时需重算容量。
+- `android_boot.gd` 序章结束后才开启 3D，首帧后再过 12 帧清除 user://android-start-v214.pending。中途退出则下次同步读取、关闭阴影、限制视距和分辨率，保留玩家设置。桌面 GLES 首次进入与模拟中断恢复均进入 3D。
 
 ## v0.21.2.1 · 启动兼容修复
 

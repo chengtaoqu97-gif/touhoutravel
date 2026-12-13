@@ -1,4 +1,6 @@
 extends Node3D
+
+const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
 ## A floating practice kedama. Its origin is also the projectile hit-sphere centre.
 const FUR := preload("res://shaders/combat/kedama.gdshader")
 const GAUGE := preload("res://shaders/combat/kedama_health.gdshader")
@@ -224,7 +226,7 @@ static func _make_fur() -> ArrayMesh:
 	# A little asymmetric cowlick gives a readable outline even at a distance.
 	base = _add_lock(surface,base,Vector3(-.12,.39,.035),Vector3.RIGHT,Vector3.FORWARD,Vector3(.115,.216,-.033),.12)
 	_add_lock(surface,base,Vector3(.024,.41,.10),Vector3.RIGHT,Vector3.FORWARD,Vector3(.13,.142,.041),.093)
-	return surface.commit()
+	return MeshUpload.commit(surface)
 
 static func _add_lock(surface: SurfaceTool, base: int, root: Vector3, across: Vector3, up: Vector3, sweep: Vector3, width: float) -> int:
 	const SIDES := 7

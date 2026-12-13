@@ -1,4 +1,6 @@
 extends Node3D
+
+const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
 ## Hakurei Shrine, procedural summer model. All dimensions are in metres.
 ## +Z faces down the approach. The worship hall entrance is at the origin.
 
@@ -218,7 +220,7 @@ func _surface_finish(st: SurfaceTool, kind: int) -> void:
 	st.generate_normals()
 	st.index()
 	var node := MeshInstance3D.new()
-	node.mesh = st.commit()
+	node.mesh = MeshUpload.commit(st)
 	node.material_override = materials[kind]
 	add_child(node)
 
@@ -646,7 +648,7 @@ func _ring_mesh(outline: PackedVector2Array, profile: Array, crown: bool=false) 
 		_surface_triangle(st,Vector3(0,profile[0].y,0),Vector3(ba.x,profile[0].y,ba.y),Vector3(bb.x,profile[0].y,bb.y),Vector3.DOWN,Color.WHITE)
 	st.generate_normals()
 	st.index()
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func _chipped_outline(chip: float) -> PackedVector2Array:
 	var outline := PackedVector2Array()
@@ -703,7 +705,7 @@ func _garden_shapes() -> void:
 		_surface_triangle(st,midrib,tip,right,Vector3.UP,leaf.lightened(.04))
 	st.generate_normals()
 	st.index()
-	shapes["hosta"] = st.commit()
+	shapes["hosta"] = MeshUpload.commit(st)
 	st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
@@ -726,7 +728,7 @@ func _garden_shapes() -> void:
 			_surface_triangle(st,point,tip,R,normal,Color.WHITE)
 	st.generate_normals()
 	st.index()
-	shapes["hydrangea"] = st.commit()
+	shapes["hydrangea"] = MeshUpload.commit(st)
 
 func _courtyard_garden() -> void:
 	# Small summer planting at the shaded edge of the clearing, away from the ceremonial axis.

@@ -3,6 +3,8 @@ extends Node3D
 signal android_stage(label: String)
 signal android_ready
 
+var android_recovery := false
+
 const Geography = preload("res://scripts/env/landscape.gd")
 const Nature = preload("res://scripts/env/nature.gd")
 const Shrine = preload("res://scripts/env/shrine.gd")
@@ -125,8 +127,12 @@ func _ready() -> void:
 	pilot.equip_rider(avatar)
 	face.bind(avatar)
 	cam.near = 0.08
-	cam.far = 24500
+	cam.far = 1750.0 if android_recovery else 24500.0
 	cam.fov = 69
+	if OS.has_feature("android"):
+		var renderer := RenderingServer.get_video_adapter_name().to_lower()
+		# Legacy emulator GLES linkers count all shadow block members as uniforms.
+		lighting.limited_shadows = android_recovery or "swiftshader" in renderer or "android emulator" in renderer
 	add_child(lighting)
 	drops_rng.randomize()
 	if OS.has_feature("web"):
@@ -1271,10 +1277,14 @@ func _update_render_scale() -> void:
 	if _native_ui:
 		var pixels := get_window().size
 		var limit := 1280.0 * 720.0 if _perf_tier == 2 else 1600.0 * 900.0
+		if android_recovery:
+			limit = 960.0 * 540.0
+			scale_3d = 0.58
 		scale_3d = minf(scale_3d, sqrt(limit / maxi(1, pixels.x * pixels.y)))
 	get_viewport().scaling_3d_scale = maxf(.25, scale_3d)
 
 func _step_perf_governor(dt: float) -> void:
+	if android_recovery: return
 	# Measure sustained pressure, ignoring single stalls on load / focus changes.
 	if dt <= 0.0 or dt > .25: return
 	var frame := minf(dt, .10)

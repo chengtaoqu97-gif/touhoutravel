@@ -1,5 +1,7 @@
 extends RefCounted
 
+const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
+
 const LAND_LAYER := 4
 const FOREST_OFFSETS := [Vector2(0, 0), Vector2(-17, -20), Vector2(16, -27), Vector2(-6, -44)]
 const SHORE_CENTRES := [-66.0, -39.0, -11.0, 19.0, 46.0]
@@ -105,7 +107,7 @@ static func _triangle(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, val
 static func _pebble_mesh() -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.set_material(_material(false))
+	MeshUpload.bind_material(surface, _material(false))
 	var lower := PackedVector3Array()
 	var crown := PackedVector3Array()
 	var facets := 7
@@ -120,13 +122,13 @@ static func _pebble_mesh() -> ArrayMesh:
 		_triangle(surface, lower[i], crown[next], crown[i], .86)
 		_triangle(surface, Vector3(.04, .45, -.075), crown[i], crown[next], .99)
 	surface.index()
-	return surface.commit()
+	return MeshUpload.commit(surface)
 
 
 static func _leaf_mesh() -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.set_material(_material(true))
+	MeshUpload.bind_material(surface, _material(true))
 	var spine := [Vector3(0., .022, -.32), Vector3(.03, .16, .27), Vector3(.12, .088, .95)]
 	var left := Vector3(-.34, .02, .26)
 	var right := Vector3(.35, .041, .33)
@@ -134,4 +136,4 @@ static func _leaf_mesh() -> ArrayMesh:
 	_triangle(surface, spine[1], left, spine[2], .93)
 	_triangle(surface, spine[0], spine[1], right, .71)
 	_triangle(surface, spine[1], spine[2], right, .79)
-	return surface.commit()
+	return MeshUpload.commit(surface)

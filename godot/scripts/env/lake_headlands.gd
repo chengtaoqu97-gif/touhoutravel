@@ -1,4 +1,6 @@
 extends RefCounted
+
+const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
 ## Survey the zero contour of the same height field as the rendered lake.
 const Geography = preload("res://scripts/env/landscape.gd")
 
@@ -54,7 +56,7 @@ static func populate(parent: Node3D, geo: Geography, add_tree: Callable, willow:
 	material.shader = preload("res://shaders/lake_slate.gdshader")
 	material.set_shader_parameter("mineral",preload("res://stream_stone.webp"))
 	stone.index()
-	surface.mesh=stone.commit()
+	surface.mesh=MeshUpload.commit(stone)
 	surface.material_override=material
 	surface.name="LakeRockShelves"
 	parent.add_child(surface)

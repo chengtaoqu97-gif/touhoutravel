@@ -1,13 +1,25 @@
 extends Control
 ## Give Android a visible 2D frame before any world resources or GPU work.
 const WORLD := "res://world.tscn"
+const START_PENDING := "user://android-start-v214.pending"
+var _recovery := false
 @onready var status: Label = $Center/Column/Status
 
 func _ready() -> void:
 	set_process(false)
 	get_viewport().disable_3d = true
+	# An interrupted launch must not alter player data or settings.
+	_recovery = FileAccess.file_exists(START_PENDING)
+	var marker := FileAccess.open(START_PENDING, FileAccess.WRITE)
+	if marker:
+		marker.store_8(1)
+		marker.close()
+	_stage("正在读取场景")
+	await RenderingServer.frame_post_draw
 	await get_tree().process_frame
-	await get_tree().process_frame
+	if _recovery:
+		_open_world(false)
+		return
 	# Keep the UI responsive during decoding, with a single loader for the APK.
 	var err := ResourceLoader.load_threaded_request(WORLD, "PackedScene", false)
 	if err == OK:
@@ -27,7 +39,7 @@ func _process(_delta: float) -> void:
 	_open_world.call_deferred(state != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE)
 
 func _stage(label: String) -> void:
-	status.text = label
+	status.text = ("兼容模式 · " if _recovery else "") + label
 	print("TouhouTravel Android: ", label)
 
 func _open_world(has_request: bool) -> void:
@@ -42,22 +54,36 @@ func _open_world(has_request: bool) -> void:
 		_stage("场景读取失败 · A01，请检查安装包是否完整")
 		return
 	await get_tree().process_frame
+	_stage("正在准备魔理莎")
 	var world := scene.instantiate()
 	if world == null or not world.has_signal("android_stage") or not world.has_signal("android_ready"):
 		if world != null:
 			world.free()
 		_stage("场景初始化失败 · A02，请检查安装包版本")
 		return
+	world.set("android_recovery", _recovery)
 	world.connect("android_stage", _stage)
-	world.connect("android_ready", _reveal, CONNECT_ONE_SHOT)
+	world.connect("android_ready", _reveal.bind(world), CONNECT_ONE_SHOT)
 	get_tree().root.add_child(world)
 	get_tree().current_scene = world
 
-func _reveal() -> void:
+func _reveal(world: Node) -> void:
+	# Don't compile the landscape and shadow passes behind an opaque comic.
+	var hud: Object = world.get("api")
+	if hud.prologue.is_open():
+		hide()
+		await hud.prologue.finished
+		show()
 	_stage("正在绘制第一帧")
+	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
 	get_viewport().disable_3d = false
-	# Keep the opaque card in place until the camera has rendered the spawn.
-	await get_tree().process_frame
-	await get_tree().process_frame
-	get_parent().queue_free()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	get_parent().hide()
 	print("TouhouTravel Android: world ready")
+	for _i in 12:
+		await RenderingServer.frame_post_draw
+	if FileAccess.file_exists(START_PENDING):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(START_PENDING))
+	get_parent().queue_free()

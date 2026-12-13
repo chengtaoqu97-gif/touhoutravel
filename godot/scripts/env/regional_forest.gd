@@ -1,5 +1,7 @@
 extends Node3D
 
+const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
+
 const Geography = preload("res://scripts/env/landscape.gd")
 
 ## Summer woodland across the shared atlas. Only visible neighbourhoods are
@@ -343,7 +345,7 @@ func _build_mesh(level: int, cedar: bool, material: Material) -> ArrayMesh:
 	recording = templates[int(cedar)] if level==0 else null
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(material)
+	MeshUpload.bind_material(st, material)
 	if level == 2:
 		# Four or five crowns meet unevenly, catching light at different heights.
 		for i in 4:
@@ -407,7 +409,7 @@ func _build_mesh(level: int, cedar: bool, material: Material) -> ArrayMesh:
 						_branch(st, joint, offshoot, .007, .0028, 4)
 						_crown(st, offshoot, Vector3(.114, .074, .104), i + 7, DARK, tint)
 	st.index()
-	return st.commit()
+	return MeshUpload.commit(st)
 
 func _vertex(st: SurfaceTool, p: Vector3, n: Vector3, col: Color, kind: float, uv: Vector2) -> void:
 	st.set_color(col)

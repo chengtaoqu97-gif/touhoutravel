@@ -1,4 +1,6 @@
 extends RefCounted
+
+const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
 ## Procedural low-poly meshes for the wild yokai and their drops. Models face -Z.
 ## Vertex colour: r region/15, g sway weight, b lift weight, a outline width.
 ## Regions: 0 skin, 1 hair, 2 dress, 3 white frill, 4 ribbon, 5 iris, 6 eye light, 7 shoes,
@@ -52,7 +54,7 @@ class Builder:
 		tri(a, c, d)
 
 	func commit(into: ArrayMesh = null) -> ArrayMesh:
-		return st.commit(into)
+		return MeshUpload.commit(st, into)
 
 static func paint(region: int, sway := 0.0, lift := 0.0, outline := 1.0) -> Color:
 	return Color(region / 15.0, sway, lift, outline)
@@ -155,6 +157,11 @@ static func flat_quad(b: Builder, origin: Vector3, u: Vector3, v: Vector3, c: Co
 
 static func _cached(key: String, maker: Callable) -> Variant:
 	if not _cache.has(key):
+		if (OS.has_feature("android") or "--native-ui" in OS.get_cmdline_user_args()) and key.is_valid_filename():
+			var path := "res://android_meshes/%s.res" % key
+			if ResourceLoader.exists(path, "ArrayMesh"):
+				_cache[key] = load(path)
+				return _cache[key]
 		_cache[key] = maker.call()
 	return _cache[key]
 

@@ -30,6 +30,7 @@ var sky_material := ShaderMaterial.new()
 
 var dusk_arena := 0.
 var _perf_tier := 0
+var limited_shadows := false
 
 func _ready() -> void:
 	name="SummerLighting"
@@ -176,5 +177,5 @@ func _set_light(light:DirectionalLight3D, direction:Vector3, tint:Color, energy:
 	light.shadow_opacity=shadows
 	light.shadow_blur=blur
 	# Only switch the caster at zero contribution. Twilight blends both lights.
-	light.shadow_enabled=shadows>.001
+	light.shadow_enabled=shadows>.001 and not limited_shadows
 	light.visible=energy>.001
