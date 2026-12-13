@@ -254,6 +254,34 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	boost_weight = lerpf(boost_weight,smoothstep(3.0,15.0,velocity.length()) if sprinting else 0.0,1.0-exp(-delta*5.1))
 	_flight_pose(delta, axes, lift)
 
+## A temporary, music-driven flight can start on foot or on the broom.
+## Restore the exact free-flight pose, including residual steering inertia.
+func begin_guided_flight() -> Callable:
+	var saved := {}
+	for field in [&"position",&"yaw",&"pitch",&"velocity",&"grounded",&"aiming",&"bank",
+			&"lift_pitch",&"ground_heading",&"launch_origin",&"launch_age",&"launch_impact",
+			&"boost_weight",&"summon_smile",&"_last_yaw",&"_turn_speed",&"_summon_ground"]:
+		saved[field] = get(field)
+	var was_mounted := mounted
+	var pivot := view_pivot.transform
+	set_mounted(true)
+	return func() -> void:
+		set_mounted(was_mounted)
+		for field in saved: set(field,saved[field])
+		view_pivot.transform = pivot
+		if mounted and pose_rider.is_valid():
+			pose_rider.call(0.,bank,0.,velocity.length(),boost_weight)
+		elif pose_walk.is_valid():
+			pose_walk.call(0.,0.,0.,false,not grounded,velocity.y)
+
+func guide(at: Vector3, heading: Vector3, delta: float) -> void:
+	velocity = (at-position)/delta if delta>0. else Vector3.ZERO
+	position = at
+	yaw = atan2(-heading.x,-heading.z)
+	pitch = asin(clampf(heading.y,-1.,1.))
+	var side := velocity.dot(Basis(Vector3.UP,yaw).x)
+	_flight_pose(delta,Vector2(clampf(side*.1,-1.,1.),-1.),clampf(velocity.y*.1,-1.,1.))
+
 func _flight_pose(delta: float, axes: Vector2, lift: float) -> void:
 	_refresh_aim()
 	var response := 1.0 - exp(-delta * 6.0)

@@ -1,5 +1,5 @@
 extends Node
-## Owns one arena and one transport from song select through results.
+## Owns a guided flight and the audio transport from song select through results.
 signal closed
 
 const Chart = preload("res://scripts/rhythm/chart.gd")
@@ -30,6 +30,7 @@ func _ready() -> void:
 	layer.layer = 50
 	add_child(stage)
 	add_child(layer)
+	hud.camera = stage.camera
 	layer.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.resized.connect(_resize)
@@ -75,7 +76,7 @@ func _chime(pitch: float) -> void:
 	voice.play()
 
 func _key() -> String:
-	return "%d.%d"%[hud.track,hud.level]
+	return "flight.%d.%d"%[hud.track,hud.level]
 
 func _best() -> void:
 	hud.best = scores.get_value("best",_key(),0)
@@ -99,7 +100,9 @@ func _page(value: Hud.Page) -> void:
 
 func _start() -> void:
 	hud.preview = false
-	hud.duel = Duel.new(Chart.new(hud.track,hud.level,hud.variation))
+	stage.begin(hud.track)
+	hud.duel = Duel.new(Chart.new(hud.track,hud.level,hud.variation),stage.route)
+	stage.show_frame(0.,hud.track,hud.duel)
 	latency = AudioServer.get_output_latency()
 	_page(Hud.Page.PLAY)
 	_play()
@@ -185,6 +188,7 @@ func action(id: String) -> void:
 			closed.emit()
 		"select":
 			music.stop()
+			stage.end_flight()
 			hud.duel = null
 			_page(Hud.Page.SELECT)
 		"start": _start()
