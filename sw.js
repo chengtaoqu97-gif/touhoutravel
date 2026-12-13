@@ -1,6 +1,10 @@
-const cacheName='gensokyo-summer-v21.3';
+const cacheName='gensokyo-summer-v21.4-aya-s2';
 self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ const keys=await caches.keys();
+ await Promise.all(keys.filter(k=>k!==cacheName).map(k=>caches.delete(k)));
+ await self.clients.claim();
+})()));
 self.addEventListener('fetch',event=>{
  const req=event.request, url=new URL(req.url);
  if(req.method!=='GET'||url.origin!==location.origin||req.cache==='no-store'||url.searchParams.has('repair'))return;
