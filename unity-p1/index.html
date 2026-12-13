@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>幻想乡巡游 · Unity 6 URP 引擎验证版 (v0.22.0-unity-p1)</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1520;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    #unity-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      background: #0d1520;
+    }
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #1c2c44 0%, #0d1520 75%);
+      color: #f4ebd8;
+      z-index: 20;
+      transition: opacity 0.45s ease;
+    }
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .title {
+      font-size: clamp(20px, 3vw, 30px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      margin-bottom: 10px;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+    }
+    .subtitle {
+      font-size: clamp(12px, 1.5vw, 15px);
+      color: #b8c7dc;
+      margin-bottom: 22px;
+    }
+    .bar-wrap {
+      width: min(360px, 78vw);
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(244, 235, 216, 0.28);
+      overflow: hidden;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+    }
+    #progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #f3c669 0%, #ffe6a8 60%, #7ad7ff 100%);
+      transition: width 0.12s linear;
+    }
+    #progress-text {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #d9e4f2;
+    }
+    #error-box {
+      display: none;
+      margin-top: 14px;
+      max-width: min(460px, 86vw);
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: rgba(180, 42, 42, 0.32);
+      border: 1px solid rgba(255, 130, 130, 0.5);
+      color: #ffd7d7;
+      font-size: 13px;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loading-overlay">
+    <div class="title">幻想乡巡游 · Unity 6 URP 引擎验证版</div>
+    <div class="subtitle">WebGL 2 (OpenGLES 3) · Phase 1 开放世界与飞行手感</div>
+    <div class="bar-wrap"><div id="progress-fill"></div></div>
+    <div id="progress-text">正在加载资源与着色器… 0%</div>
+    <div id="error-box"></div>
+  </div>
+  <script src="Build/webgl_p1.loader.js"></script>
+  <script>
+    const canvas = document.querySelector("#unity-canvas");
+    const overlay = document.querySelector("#loading-overlay");
+    const fill = document.querySelector("#progress-fill");
+    const text = document.querySelector("#progress-text");
+    const errBox = document.querySelector("#error-box");
+
+    createUnityInstance(canvas, {
+      arguments: [],
+      dataUrl: "Build/webgl_p1.data.unityweb",
+      frameworkUrl: "Build/webgl_p1.framework.js.unityweb",
+      codeUrl: "Build/webgl_p1.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "TouhouTravel",
+      productName: "幻想乡巡游",
+      productVersion: "0.22.0-unity-p1",
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+    }, (progress) => {
+      const pct = Math.min(100, Math.round(progress * 100));
+      fill.style.width = pct + "%";
+      text.textContent = "正在加载资源与着色器… " + pct + "%";
+    }).then(() => {
+      fill.style.width = "100%";
+      text.textContent = "加载完成，欢迎来到幻想乡！";
+      overlay.classList.add("hidden");
+      setTimeout(() => overlay.remove(), 500);
+    }).catch((message) => {
+      errBox.style.display = "block";
+      errBox.textContent = "启动失败: " + message;
+    });
+  </script>
+</body>
+</html>
