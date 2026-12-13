@@ -257,7 +257,7 @@ func _command(args: Array) -> void:
 			"save_rest": pass
 			_: return
 	if combat.current_boss().active and (args[0] in ["overview","tour","teleport"] or (args[0]=="load" and not suspended)):
-		if api:api.message("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中")
+		if api:api.message("天狗风壁结界封锁中" if aya_story.fight.active else ("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中"))
 		return
 	match str(args[0]):
 		"rhythm": _open_rhythm()
@@ -868,6 +868,7 @@ func _teleport_to_circle(id: String) -> void:
 	if api: api.message("✦ 已传送至「%s」（已设为当前复活点）" % str(c.name))
 
 func respawn_at_last_circle(reason: String = "") -> void:
+	if aya_story.fight.active: aya_story.fight._end()
 	var target := shrines.respawn_position()
 	var dest: Vector3 = target.pos
 	dest.y = _camera_floor(dest) + (MODEL_CLEARANCE if pilot.mounted else 0.0)
@@ -1154,12 +1155,10 @@ func _finish_dialogue(id: String) -> void:
 	elif id == "aya_intro":
 		pack.mark_quest_flag("aya_met")
 		_sync_journal()
-		if api:
-			api.spellCutin("aya", "旋符「红叶扇风」")
-			api.message("❖ 已完成射命丸文战前剧情（步骤二/三将接入 3D 实体与六阶段战斗）")
+		aya_story.fight.begin()
 	elif id == "aya_outro":
 		if api:
-			api.message("❖ 射命丸文战后剧情已播完")
+			api.message("天狗风壁已散 · 射命丸文退治成功")
 
 func _interact() -> void:
 	if paused or suspended or dialogue_active or cinematic>0 or overview:return
@@ -1363,7 +1362,7 @@ func _step_perf_governor(dt: float) -> void:
 	if dt <= 0.0 or dt > .25: return
 	var frame := minf(dt, .10)
 	_perf_dt_avg = lerpf(_perf_dt_avg, frame, 1.0 - exp(-frame * 5.0))
-	var shots: int = combat.encounter.field.enemy.count + combat.rumia.field.enemy.count + combat.wild.field.enemy.count
+	var shots: int = combat.encounter.field.enemy.count + combat.rumia.field.enemy.count + combat.wild.field.enemy.count + aya_story.fight.field.count
 	var dense := shots >= 160
 	var limit := .029 if dense else .037
 	if _perf_dt_avg > limit:
@@ -1401,6 +1400,7 @@ func _move_player(dt:float) -> void:
 	else:
 		var sprint:=running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
 		pilot.step_ground(minf(dt,.09),axes,sprint,jump_requested,_camera_floor,_walk_blocked)
+	aya_story.fight.constrain(dt)
 	limit_rider_motion(before)
 	if pilot.mounted: _check_ridge(before,pilot.position)
 	jump_requested=false

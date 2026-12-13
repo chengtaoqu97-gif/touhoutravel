@@ -1,8 +1,13 @@
 # AI_CONTEXT
 
-# AI_CONTEXT
+版本 **v0.21.4-aya-step3** · 射命丸文六阶段战斗（Web）
 
-版本 **v0.21.4-aya-step2**（基于 v0.21.3 进行「射命丸文」四步分步更新 · 步骤二完成）。每次迭代同步更新本文件的系统说明、验证结果和限制。
+## 射命丸文 · 步骤三
+- `godot/scripts/boss/aya_story.gd` 沿用步骤二模型和战前战后对白。骑扫帚飞到北岭魔法阵东 48 m、南 36 m，中心 XZ (-5322, -4924)，离地 14 m。触发范围水平 28 m、垂直 ±26 m，离开 45 m 后可重新触发。
+- `aya_battle.gd` 在 `aya_intro` 结束时启用 40 m 半径天狗风壁。每段 280 HP，换段清弹，偶数段调用 `spellCutin("aya", …)`。疾风试探 → 红叶扇风（四柱）→ 鸦群掠风（预警 1.05 s）→ 风神木叶隐身术（现身前 0.6 s 示警）→ 独家取材连拍（1 s 后按取景框局部坐标判定）→ 幻想风靡（5 次固定轨迹冲刺，每次预警 1.10 s，冲刺 0.42 s，滞留 0.70 s 后分裂）。
+- `aya_wind.gd` 与 `godot/shaders/boss/aya_wind.gdshader` 共用两批 MultiMesh，敌弹上限桌面 512、移动及低画质 320。用相对运动线段检测腰部命中，风刃按弧段检测。复用原有 3 HP、200 P、擦弹增益、护盾及魔法阵复活。胜利写入 `aya_defeated`，开始休息并进入 `aya_outro`。天狗疾风羽与炼药留待步骤四。
+- Godot 4.6.3 GLES3 下执行 `godot --path godot --audio-driver Dummy --script ../tests/aya_battle.gd`，28 项通过，模拟峰值 210 弹。已导出 Web 并校验分片，未做手机真机帧率测试。实机截图在 `docs/aya-step3/`，用脚本切到指定阶段取景。
+- 网页入口 `dist/app-v21.4-aya3.js`，启动清单 `world/boot-v21.4-aya3.json`，离线清单 `assets/resources-v21.4-aya3.json`，缓存后缀 `aya-s3`。
 
 ## 射命丸文 · 步骤二（3D 三渲二模型、乌鸦生态与阻尼弹簧过渡动画）
 - **3D 模型转换与三渲二着色**（`godot/boss/aya/aya.glb`、`godot/scripts/boss/aya_pose.gd`）：

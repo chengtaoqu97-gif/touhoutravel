@@ -1,7 +1,6 @@
 extends Node3D
-## Step 1: Aya Shameimaru airspace trigger zone (North Youkai Mountain entrance)
-## & Galgame pre/post-battle dialogue scripts.
-## Full 3D model & 6-phase battle will be integrated in Steps 2–3.
+## Mountain airspace, dialogue and six-stage encounter. One moving model is shared.
+var fight := preload("res://scripts/boss/aya_battle.gd").new()
 
 const Geography = preload("res://scripts/env/landscape.gd")
 const AyaPose = preload("res://scripts/boss/aya_pose.gd")
@@ -44,6 +43,7 @@ var _label: Label3D
 func _ready() -> void:
 	actor = AyaPose.new()
 	add_child(actor)
+	add_child(fight)
 
 	var outer_mesh := TorusMesh.new()
 	outer_mesh.inner_radius = 4.6
@@ -105,9 +105,16 @@ func configure(world: Node) -> void:
 			p.y = maxf(p.y, 12.0) + 14.0
 			home = p
 	position = home
+	fight.bind(self)
+	_ring_outer.show()
+	_ring_inner.show()
+	visible = not stage.pack.rest_seconds.has("aya")
 
 func step(dt: float, player_pos: Vector3, busy: bool) -> void:
 	if stage == null:
+		return
+	if fight.active:
+		fight.step(dt)
 		return
 	_clock += dt
 	_cooldown = maxf(0.0, _cooldown - dt)
@@ -130,16 +137,16 @@ func step(dt: float, player_pos: Vector3, busy: bool) -> void:
 
 	var flat_dist := Vector2(player_pos.x - home.x, player_pos.z - home.z).length()
 	var vert_dist := absf(player_pos.y - home.y)
-	var defeated: bool = stage.pack.quest_flags.get("aya_defeated", false) == true
+	var defeated: bool = stage.pack.rest_seconds.has("aya")
 	visible = not defeated
 	_label.visible = visible and flat_dist <= 115.0
 
 	if not _armed and flat_dist >= REARM_RADIUS:
 		_armed = true
 
-	if busy or not _armed or _cooldown > 0.0 or defeated:
+	if busy or stage.tour_running or stage.pilot.is_summoning() or not _armed or _cooldown > 0.0 or defeated:
 		return
-	if flat_dist <= TRIGGER_RADIUS and vert_dist <= TRIGGER_HEIGHT:
+	if stage.pilot.mounted and flat_dist <= TRIGGER_RADIUS and vert_dist <= TRIGGER_HEIGHT:
 		_armed = false
 		_cooldown = TRIGGER_COOLDOWN
 		trigger_intro()
@@ -163,9 +170,9 @@ func trigger_outro() -> void:
 		stage.start_dialogue("aya_outro", OUTRO_LINES)
 
 func radar_entries(player_pos: Vector3) -> Array:
-	if stage != null and stage.pack.quest_flags.get("aya_defeated", false) == true:
+	if stage != null and stage.pack.rest_seconds.has("aya"):
 		return []
 	var d := Vector2(player_pos.x - home.x, player_pos.z - home.z).length()
 	if d <= 420.0:
-		return [[roundi(home.x), roundi(home.z), 2]]
+		return [[roundi(position.x), roundi(position.z), 2]]
 	return []

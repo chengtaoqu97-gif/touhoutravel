@@ -314,7 +314,13 @@ func publish() -> void:
 		var display_hp: int = dark.hud_hp()
 		var display_max: int = dark.hud_max_hp()
 		next=[true,display_hp,display_max,dark.phase,cur_life,dark.grazes,spell,ice_on,ceili(ice_cd*10.)*.1]
-	next.append_array(["露米娅" if dark.active else "琪露诺",moon_on,ceili(dark.moon_cd*10.)*.1])
+	var wind: Node=stage.aya_story.fight
+	var title: String="露米娅" if dark.active else "琪露诺"
+	if wind.active:
+		title="射命丸文"
+		var caption: String=wind.TITLES[wind.phase] if wind.notice>0. else ""
+		next=[true,wind.hp,wind.MAX_HP,wind.phase,cur_life,wind.grazes,caption,ice_on,ceili(ice_cd*10.)*.1]
+	next.append_array([title,moon_on,ceili(dark.moon_cd*10.)*.1])
 	if next==hud:return
 	hud = next
 	stage.api.bossState(next[0],next[1],next[2],next[3],next[4],next[5],next[6],next[7],next[8],next[9],next[10],next[11])

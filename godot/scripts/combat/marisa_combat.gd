@@ -386,7 +386,11 @@ func prepare_pose() -> void:
 	stage.pilot.rider_visual.set_combat_pose(forward,1.0 if cast else 0.0,1.0 if mode in ["charge","spark"] else 0.0)
 	stage.face.combat_strength = 0.92 if mode != "idle" else (0.38 if cast else 0.0)
 
+func _available(boss: Node) -> bool:
+	return boss.active and (boss==encounter or boss.is_targetable())
+
 func current_boss() -> Node:
+	if stage and stage.aya_story.fight.active: return stage.aya_story.fight
 	return rumia if rumia.active else encounter
 
 func ice_targets() -> Array[Node3D]:
@@ -394,7 +398,7 @@ func ice_targets() -> Array[Node3D]:
 	for target in targets:
 		if target.active():live.append(target)
 	var boss := current_boss()
-	if boss.active and (boss != rumia or rumia.is_targetable()):
+	if _available(boss):
 		live.append(boss.actor)
 	live.append_array(wild.live_targets())
 	return live
@@ -409,7 +413,7 @@ func _update_lock_target() -> void:
 	var best_label := ""
 	var best_vel := Vector3.ZERO
 	var boss := current_boss()
-	var boss_live: bool = boss.active and (boss != rumia or rumia.is_targetable())
+	var boss_live: bool = _available(boss)
 	for target in ice_targets():
 		var pos := target.global_position
 		var rel := pos - from
@@ -427,7 +431,7 @@ func _update_lock_target() -> void:
 			best_score = score
 			best_node = target
 			if is_boss:
-				best_label = "露米娅" if boss == rumia else "琪露诺"
+				best_label = "射命丸文" if boss==stage.aya_story.fight else ("露米娅" if boss == rumia else "琪露诺")
 				best_vel = boss.velocity
 			elif target is Target:
 				best_label = "毛玉"
@@ -501,8 +505,8 @@ func trace_shot(a: Vector3,b: Vector3) -> Dictionary:
 		best = foe.t
 		nearest = null
 	var boss := current_boss()
-	if boss.active and (boss != rumia or rumia.is_targetable()):
-		var t := Trace.ellipsoid_fraction(a,end-a,boss.actor.global_position,Vector3.ONE / 1.28)
+	if _available(boss):
+		var t := Trace.ellipsoid_fraction(a,end-a,boss.actor.global_position,Vector3.ONE / (.78 if boss==stage.aya_story.fight else 1.28))
 		if t < best:return {"position":a.lerp(end,t),"water":false,"boss":true}
 	if not foe.is_empty():
 		return {"position":a.lerp(end,best),"water":false,"wild":foe.foe}
@@ -517,6 +521,7 @@ func shake(strength: float, decay: float = 6.0) -> void:
 		_shake_decay = decay
 
 func _boss_flash(actor: Node, level: float) -> void:
+	if DisplayServer.get_name() == "headless": return
 	if actor != _flash_actor:
 		_set_overlay(_flash_actor, null)
 		_flash_actor = actor
@@ -566,7 +571,7 @@ func player_hit(field: Node) -> void:
 func _hit(impact: Dictionary, damage: int) -> void:
 	if impact.get("boss",false):
 		var boss:=current_boss()
-		if boss.active and boss.prep<=0.:
+		if _available(boss) and boss.prep<=0.:
 			var at: Vector3 = impact.get("position", boss.actor.global_position + Vector3(_rng.randf_range(-.45,.45),_rng.randf_range(-.2,.6),_rng.randf_range(-.45,.45)))
 			if impact.has("position") or _flare_wait <= 0.0:
 				_impact_flare(at, damage >= 12)
@@ -639,7 +644,7 @@ func _beam_tick(dt: float) -> void:
 		_damage_clock += 0.10
 		var inv := Vector3.ONE/(2.55 if spark else 0.78)
 		var boss:=current_boss()
-		if boss.active and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,boss.actor.global_position,Vector3.ONE/(2.6 if spark else 1.0))<=1.:
+		if _available(boss) and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,boss.actor.global_position,Vector3.ONE/(2.6 if spark else 1.0))<=1.:
 			_hit({"boss":true},8 if spark else 3)
 		for target in targets:
 			if target.active() and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,target.global_position,inv)<=1.0:
