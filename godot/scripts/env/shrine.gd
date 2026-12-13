@@ -4,6 +4,8 @@ const MeshUpload = preload("res://scripts/mobile/mesh_upload.gd")
 ## Hakurei Shrine, procedural summer model. All dimensions are in metres.
 ## +Z faces down the approach. The worship hall entrance is at the origin.
 
+# Between the two stone lanterns on the east side of the approach.
+const DRUM := Vector3(3.1, 1.15, 16.2)
 var bell_point := Vector3(0, 1.63, 1.9)
 var offer_point := Vector3(0, 0.94, 2.93)
 var bell_pivot := Node3D.new()
@@ -66,6 +68,7 @@ func _ready() -> void:
 	_path()
 	_torii()
 	_lanterns()
+	_kagura_drum()
 	_fence()
 	_courtyard_garden()
 	Grounds.new().build(self)
@@ -521,6 +524,42 @@ func _torii() -> void:
 		_bar(Vector3(x0,y0,z+.08),Vector3(x1,y1,z+.08),.075,.075,STRAW.darkened((j%2)*.08),0,true)
 	for x in [-1.68,-.55,.55,1.68]:
 		_shide(Vector3(x,4.30-.47*(1.-pow(x/2.39,2)),z+.08),.82)
+
+func _kagura_drum() -> void:
+	# Lacquer drum, hide rims and studs use the existing shrine material batches.
+	var p := DRUM
+	for side in [-1., 1.]:
+		var foot := p + Vector3(side * .47,-1.09,0)
+		_box(foot, Vector3(.19,.18,1.14), DARKWOOD)
+		for z in [-.38,.38]:
+			_bar(foot+Vector3(0,0,z),foot+Vector3(0,1.13,-z*.53),.095,.10,RED)
+	_box(p+Vector3(0,-.86,0),Vector3(1.08,.12,.15),GOLD)
+	_orb(p,Vector3(1.42,1.42,1.04),LACQUER)
+	_bar(p-Vector3.BACK*.39,p+Vector3.BACK*.39,1.24,1.24,RED,0,true)
+	for side in [-1.,1.]:
+		var axis: Vector3 = Vector3.BACK * side
+		var face := p + axis * .48
+		_bar(p+axis*.36,face,1.36,1.36,DARKWOOD,0,true)
+		_bar(face,face+axis*.048,1.21,1.21,STRAW,7,true)
+		_bar(face+axis*.049,face+axis*.058,.29,.29,RED,0,true)
+		for i in 18:
+			var a := i*TAU/18.
+			_orb(face+Vector3(cos(a),sin(a),0)*.64+axis*.016,Vector3.ONE*.052,GOLD)
+	for side in [-1.,1.]:
+		_bar(p+Vector3(.46*side,-.89,.48),p+Vector3(-.26*side,-.56,.61),.05,.05,CEDAR,0,true)
+	var sign := Label3D.new()
+	sign.name = "KaguraTitle"
+	sign.text = "神乐之夜"
+	sign.font = preload("res://scripts/rhythm/Kagura.otf")
+	sign.font_size = 56
+	sign.outline_size = 12
+	sign.pixel_size = .008
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.modulate = Color("#ffe5aa")
+	sign.outline_modulate = Color("#39202a")
+	sign.position = p + Vector3.UP * 1.32
+	sign.visibility_range_end = 56.
+	add_child(sign)
 
 func _lanterns() -> void:
 	for sd in [-1,1]:

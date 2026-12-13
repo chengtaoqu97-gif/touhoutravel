@@ -20,7 +20,7 @@ document.querySelectorAll('i[data-icon]').forEach(el=>{el.outerHTML=icon(el.data
 const scenes=[
  {id:'forest',name:'魔法森林',en:'Forest of Magic',symbol:'mushroom',desc:'树影深处浮着孢子与紫阳花，暖光从古木之间洒进湿润的林径。',note:'枝叶遮蔽天日，孢子在湿润的空气中飘浮。《东方求闻史纪》记载，魔法使会利用林中生长的蘑菇。顺着林径向湖边走，即可前往雾之湖。',game:'林间材料会重新生长。材料中有 70% 是蘑菇，米色、红色、蓝色和彩虹色的权重依次为 40%、25%、25%、10%。树枝上也能找到苹果与梨。',size:'森林腹地位于湖西南，属于全境 12 × 10 公里的连续地形。小径、植被和建筑尺寸为本作估算。',links:[['《东方求闻史纪》魔法森林','https://thwiki.cc/东方求闻史纪/魔法森林/中日对照']]},
  {id:'lake',name:'雾之湖',en:'Misty Lake',symbol:'waves',desc:'金色芦滩围着澄蓝的双叶湖。傍晚的群山与流云倒映在水面上。',note:'妖怪之山脚下的溪流注入湖中，白日的湖面常有雾气。《东方求闻史纪》以绕湖步行约一小时以内描述湖的规模。《妖精大战争》中也能见到森林与湖之间的往返路线。',game:'在左岸寻找木制告示牌，与它互动可看见湖心的巨蛙。平时每次青蛙出现，也有 0.5% 的机会由一只三米巨蛙代替。沿南岸小径向西进入魔法森林，向东经山道和石阶可达博丽神社。',size:'湖区由起伏岸线、浅滩与林木小岛构成，水面约占湖区的 70%，岸地约占 30%。湖岸线与山体高度均为本作估算。',links:[['《东方求闻史纪》雾之湖','https://thwiki.cc/东方求闻史纪/雾之湖/中日对照'],['《妖精大战争》路线','https://thwiki.cc/妖精大战争#BOSS']]},
- {id:'shrine',name:'博丽神社',en:'Hakurei Shrine',symbol:'torii',desc:'从朱红鸟居走进神社。拜殿旁是有缘侧、连廊与庭院的生活院落。',note:'博丽神社位于幻想乡极东，坐落在与外界相接的边界。自山坡拾级而上，穿过鸟居和参道，木造拜殿与赛钱箱出现在视野中。',game:'从湖畔向东登上石阶，可抵达参道。走近拜殿前的铃绳可摇铃，移近赛钱箱可投入赛钱。沿横向石径可前往手水舍、仓院和茶亭。绕到拜殿东侧可走进居所的缘侧与连廊。',size:'采用 1 单位＝1 米。庭院台地约 98 × 114 米。参照《东方三月精》《东方茨歌仙》和东方 MMD 舞台对神社境内的演绎，按人体尺度设计生活院落。',links:[['一迅社 · 世界设定','https://www.ichijinsha.co.jp/special/toho/world/index.html'],['《东方求闻史纪》博丽神社','https://thwiki.cc/东方求闻史纪/博丽神社/中日对照'],['原作建筑图像索引','https://thwiki.cc/博丽神社#结构与造型'],['NuKasa · 博麗神社 mk2','https://seiga.nicovideo.jp/seiga/im6465125']]}
+ {id:'shrine',name:'博丽神社',en:'Hakurei Shrine',symbol:'torii',desc:'穿过朱红鸟居，敲响参道右侧的太鼓，开启弹幕音游「神乐之夜」。',note:'博丽神社位于幻想乡极东，坐落在与外界相接的边界。自山坡拾级而上，穿过鸟居和参道，木造拜殿与赛钱箱出现在视野中。',game:'从湖畔向东登上石阶，可抵达参道。走近拜殿前的铃绳可摇铃，移近赛钱箱可投入赛钱。沿横向石径可前往手水舍、仓院和茶亭。绕到拜殿东侧可走进居所的缘侧与连廊。',size:'采用 1 单位＝1 米。庭院台地约 98 × 114 米。参照《东方三月精》《东方茨歌仙》和东方 MMD 舞台对神社境内的演绎，按人体尺度设计生活院落。',links:[['一迅社 · 世界设定','https://www.ichijinsha.co.jp/special/toho/world/index.html'],['《东方求闻史纪》博丽神社','https://thwiki.cc/东方求闻史纪/博丽神社/中日对照'],['原作建筑图像索引','https://thwiki.cc/博丽神社#结构与造型'],['NuKasa · 博麗神社 mk2','https://seiga.nicovideo.jp/seiga/im6465125']]}
 ];
 const materials=[
  ['米色普通蘑菇','食材','健康鲜美，适合炖火锅。','#decba1'],['红色帽蘑菇','炼药材料','赤红的菌盖，常用于调制药剂。','#ed8b70'],['蓝色帽蘑菇','炼药材料','湖蓝色菌盖，可用作炼药原料。','#8fc7ec'],['彩虹色奇幻蘑菇','稀有炼药材料','菌盖闪着虹光的珍稀蘑菇。','#c4a6e5'],['苹果','林间果实','枝头成熟的夏日苹果。','#e99b88'],['梨','林间果实','清甜多汁的树生果实。','#c3d17f']];
@@ -46,6 +46,7 @@ function deviceDialog(){modal('device','EXPLORATION MODE','选择游览设备','
 $('#notes').onclick=notes;$('#navGuide').onclick=guide;$('#navScenes').onclick=close;$('#enter').onclick=deviceDialog;$('.brand').onclick=e=>{e.preventDefault();close();select(0)};
 document.addEventListener('keydown',e=>{if(!dlg.open&&!inGame&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();select(chosen+(e.key==='ArrowRight'?1:-1))}});
 const AMBIENT_GAIN=0.030;
+let rhythmActive=false;
 let audioCtx,ambientGain,soundOn=get('audio-v8',true);
 function refreshSoundButton(){
  const button=$('#sound');
@@ -54,7 +55,7 @@ function refreshSoundButton(){
  button.setAttribute('aria-pressed',String(soundOn));
 }
 function updateAmbient(){
- if(ambientGain)ambientGain.gain.setTargetAtTime(soundOn&&inGame&&!document.hidden?AMBIENT_GAIN:0,audioCtx.currentTime,.3);
+ if(ambientGain)ambientGain.gain.setTargetAtTime(soundOn&&inGame&&!rhythmActive&&!document.hidden?AMBIENT_GAIN:0,audioCtx.currentTime,.3);
 }
 function unlockAudio(){
  if(!soundOn)return;
@@ -81,7 +82,7 @@ function unlockAudio(){
    filter.frequency.value=540;
    source.connect(filter).connect(ambientGain);
    source.start();
-   setInterval(()=>{if(inGame&&soundOn&&!document.hidden&&Math.random()>.58)tone(1400+Math.random()*760,.18,.006,true)},5200);
+   setInterval(()=>{if(inGame&&soundOn&&!rhythmActive&&!document.hidden&&Math.random()>.58)tone(1400+Math.random()*760,.18,.006,true)},5200);
   }
   audioCtx.resume().catch(()=>{});
  }catch{/* Godot music remains independently available. */}
@@ -99,9 +100,9 @@ function tone(freq,dur,volume,bird=false){if(!audioCtx||!soundOn)return;const t=
 $('#sound').onclick=setAudio;
 refreshSoundButton();
 $('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('当前浏览器未开放全屏显示')}};
-const cacheName='gensokyo-summer-v21.2.1';
+const cacheName='gensokyo-summer-v21.3';
 const safeBoot=new URLSearchParams(location.search).get('safe')==='1';
-const bootPath='world/boot-v21.2.1.json';
+const bootPath='world/boot-v21.3.json';
 let partsPromise,inflatePromise,bootFailure,bootTimer,prologueDone=false;
 function withRepair(path){
  const url=new URL(path,document.baseURI);
@@ -197,8 +198,8 @@ window.gensoAsset=async path=>{
  });
  return new Response(stream,{headers:{'Content-Type':path.endsWith('.wasm')?'application/wasm':'application/octet-stream'}});
 };
-async function cacheGame(){const b=$('#cacheButton'),status=$('#cacheStatus');b.disabled=true;try{const c=await caches.open(cacheName),list=await (await fetch('assets/resources-v21.2.1.json')).json();for(const [i,p] of list.entries()){if(status)status.textContent='正在下载 '+(i+1)+' / '+list.length;if(!await c.match(new URL(p,document.baseURI).href)){const r=await fetch(p);if(!r.ok)throw Error('资源下载失败');await c.put(new URL(p,document.baseURI).href,r)}}cacheReady=true;if(status)status.textContent='资源已保存在此浏览器';b.textContent='检查缓存';toast('游览资源已缓存')}catch{if(status)status.textContent='缓存未完成，请检查网络与浏览器存储空间。'}finally{b.disabled=false}}
-function settings(){modal('settings','EXPLORER SETTINGS','探索设置','<div class="set-line"><div>渲染质量<small>下次进入场景时应用（低端机自动动态保帧）</small></div><select id="quality"><option value="auto">随设备优化</option><option value="high">高画质</option><option value="low">极速省电模式</option></select></div><div class="set-line"><div>渲染分辨率<small id="renderPixels"></small></div><select id="resolution"><option value="auto">随设备 · 720p / 1080p</option><option value="720">720p（极速流畅）</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p</option></select></div>'+(window.UITheme?UITheme.settingsRow():'')+'<div class="set-line"><div>序幕漫画剧情<small>《东方三月精》风格漫画分镜开场</small></div><button class="small-btn" id="replayPrologue">重温序幕</button></div><div class="set-line"><div>观察灵敏度</div><input aria-label="观察灵敏度" type="range" id="sens" min="0.4" max="2" step="0.1" value="'+sensitivity+'"></div><div class="set-line"><div>游戏声音<small>原创夏日配乐与轻环境音</small></div><button class="small-btn" id="snd">'+(soundOn?'已开启':'已关闭')+'</button></div><div class="set-line"><div>琪露诺 · 雾之湖<small id="cirnoRest"></small></div><button class="small-btn" id="reviveCirno">立即复活</button></div><div class="set-line"><div>露米娅 · 宵暗的妖怪<small id="rumiaRest"></small></div><button class="small-btn" id="reviveRumia">立即复活</button></div><p class="modal-small">妖精与首领战败后会休养一个幻想乡昼夜（游玩 10 分钟），随后重返原地。</p><div class="set-line"><div>下载游览资源<small id="cacheStatus">'+(cacheReady?'资源已保存在此浏览器':'缓存引擎与场景，加快再次进入')+'</small></div><button id="cacheButton" class="small-btn">'+(cacheReady?'检查缓存':'下载资源')+'</button></div><p class="modal-small">《东方Project》原作属上海爱丽丝幻乐团。角色配布为 Tman-217 的《217式雾雨魔理沙 v1.2》。头发部件署名为 Tda、TechArts3D、saler1、RageXYZ、Smol-Hooman。<a target="_blank" rel="noopener" href="https://www.aplaybox.com/details/model/w38X9Trpspe8">模型配布页</a></p>');window.UITheme?.bindSettings();$('#replayPrologue').onclick=()=>{close();if(inGame)gameBound?.('pause',true);window.PrologueManga?.open(()=>{if(inGame)gameBound?.('pause',false)})};$('#resolution').value=detail;$('#resolution').onchange=e=>{detail=e.target.value;save('resolution-v3',detail);sizeCanvas()};sizeCanvas();$('#quality').value=quality;$('#quality').onchange=e=>{quality=e.target.value;save('quality',quality)};$('#sens').oninput=e=>{sensitivity=+e.target.value;save('sensitivity',sensitivity);gameBound?.('sensitivity',sensitivity)};$('#snd').onclick=()=>{setAudio();$('#snd').textContent=soundOn?'已开启':'已关闭'};FlightPanel.refreshBossSetting();$('#cacheButton').onclick=cacheGame;if('caches'in window)caches.open(cacheName).then(async c=>{const list=await (await fetch('assets/resources-v21.2.1.json')).json();cacheReady=(await Promise.all(list.map(p=>c.match(new URL(p,document.baseURI).href)))).every(Boolean);if(cacheReady&&$('#cacheStatus')){$('#cacheStatus').textContent='资源已保存在此浏览器';$('#cacheButton').textContent='检查缓存'}}).catch(()=>{})}
+async function cacheGame(){const b=$('#cacheButton'),status=$('#cacheStatus');b.disabled=true;try{const c=await caches.open(cacheName),list=await (await fetch('assets/resources-v21.3.json')).json();for(const [i,p] of list.entries()){if(status)status.textContent='正在下载 '+(i+1)+' / '+list.length;if(!await c.match(new URL(p,document.baseURI).href)){const r=await fetch(p);if(!r.ok)throw Error('资源下载失败');await c.put(new URL(p,document.baseURI).href,r)}}cacheReady=true;if(status)status.textContent='资源已保存在此浏览器';b.textContent='检查缓存';toast('游览资源已缓存')}catch{if(status)status.textContent='缓存未完成，请检查网络与浏览器存储空间。'}finally{b.disabled=false}}
+function settings(){modal('settings','EXPLORER SETTINGS','探索设置','<div class="set-line"><div>渲染质量<small>下次进入场景时应用（低端机自动动态保帧）</small></div><select id="quality"><option value="auto">随设备优化</option><option value="high">高画质</option><option value="low">极速省电模式</option></select></div><div class="set-line"><div>渲染分辨率<small id="renderPixels"></small></div><select id="resolution"><option value="auto">随设备 · 720p / 1080p</option><option value="720">720p（极速流畅）</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p</option></select></div>'+(window.UITheme?UITheme.settingsRow():'')+'<div class="set-line"><div>序幕漫画剧情<small>《东方三月精》风格漫画分镜开场</small></div><button class="small-btn" id="replayPrologue">重温序幕</button></div><div class="set-line"><div>观察灵敏度</div><input aria-label="观察灵敏度" type="range" id="sens" min="0.4" max="2" step="0.1" value="'+sensitivity+'"></div><div class="set-line"><div>游戏声音<small>原创夏日配乐与轻环境音</small></div><button class="small-btn" id="snd">'+(soundOn?'已开启':'已关闭')+'</button></div><div class="set-line"><div>琪露诺 · 雾之湖<small id="cirnoRest"></small></div><button class="small-btn" id="reviveCirno">立即复活</button></div><div class="set-line"><div>露米娅 · 宵暗的妖怪<small id="rumiaRest"></small></div><button class="small-btn" id="reviveRumia">立即复活</button></div><p class="modal-small">妖精与首领战败后会休养一个幻想乡昼夜（游玩 10 分钟），随后重返原地。</p><div class="set-line"><div>下载游览资源<small id="cacheStatus">'+(cacheReady?'资源已保存在此浏览器':'缓存引擎与场景，加快再次进入')+'</small></div><button id="cacheButton" class="small-btn">'+(cacheReady?'检查缓存':'下载资源')+'</button></div><p class="modal-small">《东方Project》原作属上海爱丽丝幻乐团。角色配布为 Tman-217 的《217式雾雨魔理沙 v1.2》。头发部件署名为 Tda、TechArts3D、saler1、RageXYZ、Smol-Hooman。<a target="_blank" rel="noopener" href="https://www.aplaybox.com/details/model/w38X9Trpspe8">模型配布页</a></p>');window.UITheme?.bindSettings();$('#replayPrologue').onclick=()=>{close();if(inGame)gameBound?.('pause',true);window.PrologueManga?.open(()=>{if(inGame)gameBound?.('pause',false)})};$('#resolution').value=detail;$('#resolution').onchange=e=>{detail=e.target.value;save('resolution-v3',detail);sizeCanvas()};sizeCanvas();$('#quality').value=quality;$('#quality').onchange=e=>{quality=e.target.value;save('quality',quality)};$('#sens').oninput=e=>{sensitivity=+e.target.value;save('sensitivity',sensitivity);gameBound?.('sensitivity',sensitivity)};$('#snd').onclick=()=>{setAudio();$('#snd').textContent=soundOn?'已开启':'已关闭'};FlightPanel.refreshBossSetting();$('#cacheButton').onclick=cacheGame;if('caches'in window)caches.open(cacheName).then(async c=>{const list=await (await fetch('assets/resources-v21.3.json')).json();cacheReady=(await Promise.all(list.map(p=>c.match(new URL(p,document.baseURI).href)))).every(Boolean);if(cacheReady&&$('#cacheStatus')){$('#cacheStatus').textContent='资源已保存在此浏览器';$('#cacheButton').textContent='检查缓存'}}).catch(()=>{})}
 window.addEventListener('pagehide',()=>gameBound?.('save_rest',0));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)gameBound?.('save_rest',0)});
 $('#settings').onclick=settings;$('#gameSettings').onclick=settings;
@@ -236,6 +237,14 @@ $('#dayLabel').onclick=chooseLighting;
 $('#photoCapture').onclick=()=>gameBound?.('photo',0);
 function gameOptions(){return {scene:scenes[chosen].id,device,low:safeBoot||quality==='low'||(quality==='auto'&&device==='mobile'),sensitivity,audio:soundOn,...FlightPanel.options()}}
 window.Genso={
+ rhythmMode(active) {
+  rhythmActive=active;
+  resetDrive();
+  CombatHUD.reset();
+  $('#game').classList.toggle('rhythm-mode',active);
+  $('#canvas').focus({preventScroll:true});
+  updateAmbient();
+ },
  position:(x,z,yaw)=>{markPlayer(x,z,yaw);FlightPanel.updateHud(x,z,yaw);window.MiniMapHUD?.setPosition(x,z,yaw)},radar:data=>window.MiniMapHUD?.setRadar(data),dialogue:json=>{if(window.GalgameUI){window.GalgameUI.open(json,id=>gameBound?.('dialogue_done',id))}else{gameBound?.('dialogue_done','')}},spellCutin:(charId,spellName)=>window.GalgameUI?.showCutin(charId,spellName),touring:on=>showTourState(on),options:()=>JSON.stringify(gameOptions()),bind:cb=>{gameBound=cb;CombatHUD.bind(cb)},bossState:(...state)=>CombatHUD.bossState(...state),combatState:(...state)=>CombatHUD.state(...state),combatEvent:(...event)=>CombatHUD.event(...event),ready:()=>{clearTimeout(bootTimer);if(!inGame){gameBound?.('suspend',true);return}$('#loading').hidden=true;window.MiniMapHUD?.setVisible(true);$('#canvas').focus()},location:s=>{const i=scenes.findIndex(o=>o.id===s);if(i>=0){chosen=i;$('#gameLocation').textContent=scenes[i].name;window.MiniMapHUD?.setRegion(scenes[i].name)}else{const name=s==='ridge'?'妖怪之山':'河谷原野';$('#gameLocation').textContent=name;window.MiniMapHUD?.setRegion(name)}},hint:t=>{const b=$('#interact');b.hidden=!t;b.textContent=(device==='desktop'?'E · ':'')+t},message:toast,photo:data=>{
  const link=document.createElement('a');link.href='data:image/jpeg;base64,'+data;
  link.download='幻想乡留影-'+Date.now()+'.jpg';link.click();
@@ -331,7 +340,7 @@ $('#leaveGame').onclick=leave;$('#cancelLoad').onclick=leave;$('#interact').oncl
 const resetDrive=FlightInput.bind({
  movePad:$('#movePad'),lookPad:$('#lookPad'),stick:$('#stick'),
  liftButtons:document.querySelectorAll('[data-rise]'),
- active:()=>inGame&&device==='mobile'&&!dlg.open&&$('#loading').hidden&&!(window.GalgameUI&&window.GalgameUI.isActive()),
+ active:()=>inGame&&!rhythmActive&&device==='mobile'&&!dlg.open&&$('#loading').hidden&&!(window.GalgameUI&&window.GalgameUI.isActive()),
  send:(...values)=>gameBound?.('touch',...values)
 });
 window.addEventListener('blur',resetDrive);
@@ -352,6 +361,7 @@ if (androidApp) {
   if (inGame) gameBound?.('pause', paused || document.hidden || dlg.open);
  };
  window.touhouNativeBack = () => {
+  if (rhythmActive) { gameBound?.('rhythm_back',0); return true; }
   if (dlg.open) { close(); return true; }
   if (inGame) { leave(); return true; }
   return false;

@@ -1096,6 +1096,18 @@ func ready() -> void:
 	if not PrologueManga.has_seen():
 		_open_prologue()
 
+func rhythmMode(active: bool) -> void:
+	if active:
+		_reset_input()
+		move_finger = -1
+		look_finger = -1
+		for button: Button in touch_buttons.values():
+			if is_instance_valid(button): button.button_up.emit()
+		touch_buttons.clear()
+		bag.hide()
+		menu_panel.hide()
+	root.visible = not active
+
 func _open_prologue() -> void:
 	if not is_instance_valid(prologue): return
 	bag.hide()
@@ -1131,6 +1143,12 @@ func camera(first: bool) -> void:
 	first_person = first
 	if is_instance_valid(camera_button): camera_button.text = "第一人称" if first else "第三人称"
 func hint(value: String) -> void:
+	if value == "神乐之夜":
+		interact_button.add_theme_font_override("font", preload("res://scripts/rhythm/Kagura.otf"))
+		interact_button.text = value
+		interact_button.show()
+		return
+	interact_button.add_theme_font_override("font", _title_font() if ui_theme in ["wa","note"] else BODY_FONT)
 	interact_button.text = ("采 · " + value) if ui_theme != "classic" and not value.is_empty() else value
 	interact_button.visible = not value.is_empty()
 func message(value: String) -> void:

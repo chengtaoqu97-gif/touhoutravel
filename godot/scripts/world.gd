@@ -23,6 +23,7 @@ const FlightGrass = preload("res://scripts/env/flight_grass.gd")
 const FlightSpray = preload("res://scripts/env/flight_spray.gd")
 const TeleportShrines = preload("res://scripts/env/teleport_shrines.gd")
 const SummerMusic = preload("res://audio/summer_music.gd")
+const RhythmMode = preload("res://scripts/rhythm/mode.gd")
 const RIDGE_GATES := [
 	Vector3(-5370,1620,-4095), Vector3(-5370,1980,-4504), Vector3(-5370,1660,-4920),
 ]
@@ -41,6 +42,7 @@ var mobile := false
 var sensitivity := 1.0
 var suspended := false
 var paused := false
+var rhythm: RhythmMode
 var dialogue_active := false
 var _dialogue_id := ""
 var cam := Camera3D.new()
@@ -210,11 +212,52 @@ func _configure(options: Dictionary) -> void:
 func _sync_music() -> void:
 	music.set_enabled(audio_enabled and not suspended and not paused and not web_boss_music)
 
+func _at_drum() -> bool:
+	return is_instance_valid(shrine) and pilot.eye_anchor().distance_squared_to(shrine.to_global(Shrine.DRUM)) <= 16.0
+
+func _open_rhythm() -> void:
+	if (rhythm or paused or suspended or dialogue_active or cinematic > 0. or overview
+			or tour_running or pilot.is_summoning() or combat.current_boss().active):
+		if api: api.message("请在自由探索时进入音游")
+		return
+	if not _at_drum():
+		if api: api.message("请到博丽神社参道右侧的太鼓旁")
+		return
+	_command(["pause", true])
+	touch_move = Vector2.ZERO
+	touch_rise = 0.
+	running_touch = false
+	rhythm = RhythmMode.new()
+	rhythm.hud.muted = not audio_enabled
+	rhythm.hud.touch = mobile
+	rhythm.closed.connect(_close_rhythm)
+	add_child(rhythm)
+	if api: api.rhythmMode(true)
+
+func _close_rhythm() -> void:
+	rhythm.queue_free()
+	rhythm = null
+	cam.make_current()
+	if api: api.rhythmMode(false)
+	_command(["pause", false])
+
 func _command(args: Array) -> void:
+	if rhythm:
+		match str(args[0]):
+			"pause":
+				if args[1]: rhythm.pause()
+				return
+			"rhythm_back":
+				rhythm.back()
+				return
+			"suspend", "load": _close_rhythm()
+			"save_rest": pass
+			_: return
 	if combat.current_boss().active and (args[0] in ["overview","tour","teleport"] or (args[0]=="load" and not suspended)):
 		if api:api.message("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中")
 		return
 	match str(args[0]):
+		"rhythm": _open_rhythm()
 		"track_quest":
 			pack.tracked_quest = str(args[1])
 			_sync_journal()
@@ -1029,6 +1072,10 @@ func _set_hint(t:String) -> void:
 
 func _nearby() -> void:
 	selected={}
+	if _at_drum():
+		selected = {"action":"rhythm", "text":"神乐之夜"}
+		_set_hint("神乐之夜")
+		return
 	var best:=INF
 	for target in places:
 		var reach:=5.5 if target.action=="sign" else 4.0
@@ -1097,6 +1144,9 @@ func _interact() -> void:
 	_nearby()
 	if selected.is_empty():return
 	match selected.action:
+		"rhythm":
+			_open_rhythm()
+			return
 		"circle":
 			_set_tour(false)
 			var cid := str(selected.get("id", ""))
@@ -1159,6 +1209,7 @@ func _input(e:InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE,KEY_Q,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:_set_tour(false)
 		match e.keycode:
+			KEY_Y: _open_rhythm()
 			KEY_T:combat.command("autofire")
 			KEY_E:_interact()
 			KEY_R:_toggle_mount()
@@ -1427,6 +1478,8 @@ func _walk_blocked(pos:Vector3) -> bool:
 
 func _solid_scenery(pos:Vector3) -> bool:
 	var local:=pos-shrine.position
+	if absf(local.y - Shrine.DRUM.y) < 1.35 and Vector2(local.x - Shrine.DRUM.x,local.z - Shrine.DRUM.z).length_squared() < .95:
+		return true
 	if local.y>4.25:
 		return false
 	var p:=Vector2(local.x,local.z)

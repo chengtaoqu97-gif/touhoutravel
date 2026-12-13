@@ -85,7 +85,7 @@ window.MiniMapHUD = (() => {
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || '')) return;
       const g = document.getElementById('game');
       const dlg = document.getElementById('modal');
-      if (!g || g.hidden || dlg?.open) return;
+      if (!g || g.hidden || g.classList.contains('rhythm-mode') || dlg?.open) return;
       if (e.code === 'KeyM') {
         e.preventDefault();
         toggle();

@@ -4,9 +4,9 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.21.2.2 · Android 启动修复**　修复加载野外角色和神社时的网格崩溃，降低部分设备出现黑屏的风险。启动中断后再次打开，游戏会自动使用兼容模式。
+**v0.21.3 · 神乐之夜**　穿过博丽神社的朱红鸟居，敲响参道右侧的太鼓，挑战三首弹幕音游曲目。
 
-[新版 Android 并行版](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.21.2.2-Parallel.apk) 可直接覆盖 v0.21.1 至 v0.21.2.1 并行版。与正式版使用不同的包名及存档，请保留原应用。
+[新版 Android 并行版](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.21.3-Parallel.apk) 可直接覆盖 v0.21.1 至 v0.21.2.2 并行版。与正式版使用不同的包名及存档，请保留原应用。
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
 - **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩，支持从 v0.17.0～v0.21.0 直接覆盖升级并保留存档。[下载正式版 APK (v0.21.1)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.21.1/TouhouTravel-v0.21.1.apk) · [查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.1)
@@ -21,6 +21,24 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 安装同版本 Godot 的单线程 Web 导出模板，在工程根目录先运行 `python3 build_web.py`。导出后运行 `python3 -m http.server 8080 --directory dist`，在支持 WebGL 2 的浏览器打开 `http://localhost:8080`。网页开局可选电脑或手机。自动画布按屏幕实际像素与宽高比适配，电脑以 1080p、手机以 720p 为预算，可手动选择更高分辨率。资源缓存需使用 HTTPS 或 localhost。
 
 电脑用 WASD 或方向键移动，鼠标拖动转向。步行时按 Shift 跑步、空格跳跃。R 上下扫帚，骑行时用空格和 Q 升降，向前飞时可随视线俯仰，按住 Shift 加速。V 切换第一和第三人称，E 互动，左键射击、右键激光、轻点 Q 释放极限火花。B 打开背包，J 打开飞行手记。第三人称可在视角按钮旁调节镜头距离。手机端可双指同时移动和转向，并用屏幕按钮跑、跳、上下扫帚、升降和全力加速。
+
+## 神乐之夜 · 3D 弹幕音游
+
+前往博丽神社，在鸟居内侧、参道右边两盏石灯之间找到太鼓。靠近后电脑按 **E** 或 **Y**，手机点 **神乐之夜**。点击曲名可以试听。选好 Easy、Normal、Hard 或 Lunatic 后开始演奏。网页和 v0.21.3 安卓并行版均可游玩。
+
+| 曲目 | BPM | 守铃巫女的终段符卡 |
+| --- | ---: | --- |
+| 夏风来信 | 94 | 铃符「八方清响」 |
+| 宵暗回旋 | 126 | 镜符「双月回天」 |
+| 冰湖追逐 | 144 | 结界「六花封阵」 |
+
+用 **WASD** 或方向键移动星燕，按住 **Shift** 慢速移动。红点是受击位置，青色光环标出一条可以穿过弹幕的小径。金色音符到达下方圆心时，按 **Z** 或空格反击。手机可以一指拖动星燕，另一指点击「击拍」。
+
+击拍与擦弹会积攒灵力。满格时按 **X** 或点「大招」释放星祓「天河返照」，清除接下来四拍的威胁。曲终时仍有体力且已打破结界即可通关。**Esc** 暂停，暂停页可返回选曲或退出。
+
+同曲同难度的默认弹幕可以反复练习。点「随机变奏」会改变弹幕的旋转和开口位置，保留击拍节奏。重试会沿用这次变奏。只有默认谱面的通关成绩参与本地最高分记录。
+
+[选曲画面](docs/kagura-select.webp) · [六花封阵](docs/kagura-battle.webp) · [天河返照](docs/kagura-spell.webp)
 
 ## 玩法
 

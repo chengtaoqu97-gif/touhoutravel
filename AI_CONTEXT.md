@@ -1,6 +1,27 @@
 # AI_CONTEXT
 
-版本 **v0.21.2.2**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+版本 **v0.21.3**。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## v0.21.3 · 神乐之夜（PR #1）
+
+博丽神社参道右侧的太鼓是唯一入口。位置为 `Shrine.DRUM`，以眼睛为中心判定 4 米，E 或触屏经 interact，Y 与 rhythm 指令也受同一距离限制。网页通过 `Genso.rhythmMode` 隐藏探索 HUD，Android 通过同名接口切换。对话、首领战、巡游及过场中禁入。退出恢复探索相机与音乐。最高分存入独立的 `user://kagura.cfg`。
+
+- `godot/scripts/rhythm/chart.gd` 为三段本地 Ogg 编排谱面。每小节预留移动开口，局部随机种子只影响弹幕。更换音频后需核对曲长、BPM 和旋律落点。
+- `mode.gd` 以播放位置加上次混音后经过的时间，再减输出延迟。独立的非循环播放副本不会改变探索曲的循环属性。`duel.gd` 对越过玩家平面的每一波弹幕插值判定，结算需同时满足破阵和生存。
+- `stage.gd` 用第 19 渲染层与独立相机。守铃巫女与星燕由 `paper.gd` 生成。敌弹、星屑和反击共用 1024 个 MultiMesh 实例。界面与触控共用 `hud.gd` 的缩放坐标。
+
+合并后用 Godot 4.6.3 通过 48 轮谱面、神社入口、退出恢复与原生触控 HUD 模拟检查。Web 使用 app-v21.3.js、boot-v21.3.json 和独立缓存。安卓并行包 versionCode 215，沿用启动恢复和 GLES 兼容处理。未进行真机测试。
+
+从仓库根目录执行以下回归。最后一条会实时播放一轮《冰湖追逐》，用模拟输入检查整曲判定。
+
+```sh
+godot --headless --path godot --import
+godot --headless --path godot --script ../tests/rhythm_duel.gd
+godot --headless --path godot --script ../tests/rhythm_mode.gd
+godot --headless --path godot --script ../tests/rhythm_mode.gd -- --full-song
+```
+
+Godot 4.7.2 下上述检查通过。三首曲目、四档难度各跑四个种子，30 FPS 模拟均可沿提示无伤通关。另用 OpenGL 兼容模式检查画面，在桌面 `--native-ui` 模拟双指操作。Web 与 Android Native 的 PCK 资源打包通过。原作者未在浏览器或 Android 真机验收。与未改动的 `27a4735` 对照，`combat_smoke`、`cirno_battle`、`ground_gaits` 仍失败，`wild_ecology` 仍在第 128 行越界后超时。
 
 ## v0.21.2.2 · Android 启动闪退与黑屏
 
