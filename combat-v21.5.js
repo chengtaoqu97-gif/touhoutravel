@@ -28,7 +28,7 @@ window.CombatHUD = (() => {
 
   let send, root, controls, fill, tracksEls, gauge, number, banner, hpStars, hpNum, healBtn, autoBtn, lockTag, lockStatus, freezeVeil, freezePrompt, freezeFill, freezeTime;
   let enabled = false, sound = true, mode = 'idle', buttonHold = null, qDown = null;
-  let laserCD = 0, sparkCD = 0, amount = MAX_P, curHp = 3, maxHp = 3, autoOn = true, frozenLeft = 0, announcementTimer = 0;
+  let laserCD = 0, sparkCD = 0, amount = MAX_P, curHp = 3, maxHp = 3, autoOn = true, frozenLeft = 0, mimicActive = false, announcementTimer = 0;
   let announcementStart = -Infinity;
   const pressed = new Set();
   const tracks = {
@@ -336,7 +336,7 @@ window.CombatHUD = (() => {
     }
   }
 
-  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true, hp = undefined, hpMax = undefined, autoFire = undefined, lockedName = '', freezeLeft = 0, windOn = false, windCd = 0) {
+  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true, hp = undefined, hpMax = undefined, autoFire = undefined, lockedName = '', freezeLeft = 0, windOn = false, windCd = 0, mimicProgress = -1) {
     if (!root) return;
     controls.wind.hidden = !windOn;
     setAction(controls.wind, windCd, 4, '疾风刃', !windOn || windCd>.001 || newMode!=='idle' || freezeLeft>0, false);
@@ -366,11 +366,22 @@ window.CombatHUD = (() => {
     if (lockStatus) lockStatus.textContent = targetName ? '◎ ' + targetName : (autoOn ? '自瞄待命' : '手动瞄准');
     $('game')?.classList.toggle('has-lock', !!targetName);
     frozenLeft = Math.max(0, Number(freezeLeft) || 0);
+    const mimicVal = Number(mimicProgress);
+    mimicActive = Number.isFinite(mimicVal) && mimicVal >= 0;
     const isFrozen = frozenLeft > 0.02;
+    const showStruggle = isFrozen || mimicActive;
     if (freezeVeil) freezeVeil.hidden = !isFrozen;
     if (freezePrompt) {
-      freezePrompt.hidden = !isFrozen;
-      if (isFrozen) {
+      freezePrompt.hidden = !showStruggle;
+      if (mimicActive) {
+        const pct = Math.min(100, Math.round(mimicVal * 100));
+        const hdr = freezePrompt.querySelector('b');
+        if (hdr) hdr.textContent = '💢 被宝箱怪咬住了！';
+        freezeTime.textContent = '挣脱进度 ' + pct + '% · 连按任意键或狂点此框踢腿挣脱！';
+        freezeFill.style.transform = 'scaleX(' + clamp(mimicVal) + ')';
+      } else if (isFrozen) {
+        const hdr = freezePrompt.querySelector('b');
+        if (hdr) hdr.textContent = '❄ 已被冰冻！';
         freezeTime.textContent = '剩余 ' + frozenLeft.toFixed(1) + ' 秒 · 连按任意键或狂点此框加速挣脱';
         freezeFill.style.transform = 'scaleX(' + clamp(frozenLeft / 3.0) + ')';
       }
@@ -406,7 +417,7 @@ window.CombatHUD = (() => {
       return;
     }
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return;
-    if (frozenLeft > 0.02 && e.type === 'keydown' && !e.repeat) {
+    if ((frozenLeft > 0.02 || mimicActive) && e.type === 'keydown' && !e.repeat) {
       aimInput('struggle');
       return;
     }
