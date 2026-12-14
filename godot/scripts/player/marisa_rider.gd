@@ -323,7 +323,7 @@ func _ground_step(i: int, phase: float, cycle: float, stance: float) -> Vector4:
 	var pitch := clampf(_gait[foot_track + 1].x, -.52, 1.08) * _gait_weight
 	var travel := front - phase * cycle
 	var lift := 0.0
-	var lateral := -side * .017
+	var lateral := -side * lerpf(.024, .028, _run_weight)
 	if phase > stance:
 		var u := (phase - stance) / (1.0 - stance)
 		# Match the stance velocity at the joins, then follow the VMD's
@@ -334,7 +334,7 @@ func _ground_step(i: int, phase: float, cycle: float, stance: float) -> Vector4:
 		travel = lerpf(travel, offset.z, inside)
 		lateral = lerpf(lateral, offset.x, inside)
 		lift = maxf(0.,offset.y) * smoothstep(0.,.10,u) * (1.-smoothstep(.95,1.,u))
-	var ankle := rest + Vector3(lateral + side*.012, 0., travel) * _gait_weight
+	var ankle := rest + Vector3(lateral + side*.010, 0., travel) * _gait_weight
 	var pivot := Vector3(0, -rest.y, -.061 if pitch < 0.0 else .132)
 	var roll_offset := pivot - Basis(Vector3.RIGHT, pitch) * pivot
 	ankle.z += roll_offset.z
@@ -356,14 +356,14 @@ func _pose_ground_arm(i: int, landing: float) -> void:
 	var shoulder := _bone_world(arm[0]).origin
 	var action := _gait_weight * (1.0 - _air_weight)
 	var track := Gait.Track.LEFT_ARM if i == 0 else Gait.Track.RIGHT_ARM
-	var tuck := Basis(Vector3.BACK, -side*lerpf(.17,.10,_run_weight))
+	var tuck := Basis(Vector3.BACK, -side*lerpf(.06,.05,_run_weight))
 	var upper := (tuck*_gait[track]).normalized()
 	var lower := (tuck*_gait[track + 1]).normalized()
 	var upper_length := _rest_world[arm[0]].origin.distance_to(_rest_world[arm[1]].origin)
 	var lower_length := _rest_world[arm[1]].origin.distance_to(_rest_world[arm[2]].origin)
-	var relaxed := Vector3(side*.174, shoulder.y-.373, shoulder.z+.030)
+	var relaxed := Vector3(side*.166, shoulder.y-.360, shoulder.z+.052)
 	var wrist := relaxed.lerp(shoulder + upper*upper_length + lower*lower_length, action)
-	wrist.x += side * .015 * action * (1.0 - _run_weight)
+	wrist.x += side * .008 * action * (1.0 - _run_weight)
 	wrist += Vector3(side*.031,.041,.217)*_view_down
 	var reserve := Vector3(side * .267, shoulder.y - .22 + .085 * _jump_raise, shoulder.z + .123 + .064 * side)
 	wrist = wrist.lerp(reserve, _air_weight)
@@ -375,7 +375,8 @@ func _pose_ground_arm(i: int, landing: float) -> void:
 	# finger chain attached even where the Blender controller was stripped.
 	var hand := _bone_world(arm[2])
 	var forearm := _bone_world(arm[1]).origin
-	var desired := (hand.origin - forearm).normalized().lerp(Vector3(side * .125, -1.0, .18).normalized(), .35).normalized()
+	var hand_poise := Vector3(side * .08, -.82, .52).lerp(Vector3(-side * .12, -.34, .92), _run_weight).normalized()
+	var desired := (hand.origin - forearm).normalized().lerp(hand_poise, lerpf(.32, .22, _run_weight)).normalized()
 	var palm_axis := (_rest_world[arm[5]].origin - _rest_world[arm[2]].origin).normalized()
 	var across := (_rest_world[arm[4]].origin - _rest_world[arm[6]].origin).normalized()
 	var hand_frame := _hand_frame(desired, Vector3.BACK)
@@ -386,17 +387,17 @@ func _pose_ground_arm(i: int, landing: float) -> void:
 
 func _pose_ground_skirt(i: int, knee: Vector3) -> void:
 	var side := 1.0 if i == 0 else -1.0
-	var lift := smoothstep(.47, .65, knee.y)
-	var flare := smoothstep(.132, .34, knee.z) * (.48 + .48 * lift)
+	var lift := smoothstep(.45, .64, knee.y)
+	var flare := smoothstep(.115, .32, knee.z) * (.52 + .52 * lift)
 	for section in _skirts[i].size():
 		var id: int = _skirts[i][section]
 		if id < 0:
 			continue
 		var front := pow(1.0 - section / 9.0, .68)
 		var f := sin(_flutter_phase - section * .38 + i * 1.6)
-		_twist(id, Vector3.BACK, side * (.035 + .065 * _run_weight + .070 * flare + .044 * _air_weight + .023 * f * _gait_weight))
-		_twist(id, Vector3.RIGHT, lerpf(.056 * _run_weight, -(.54 + .16 * _air_weight) * flare, front)
-			+ .034 * f * _gait_weight + .06 * _air_weight * (1.0 - front))
+		_twist(id, Vector3.BACK, side * (.042 + .075 * _run_weight + .078 * flare + .046 * _air_weight + .026 * f * _gait_weight))
+		_twist(id, Vector3.RIGHT, lerpf(.082 * _run_weight, -(.58 + .16 * _air_weight) * flare, front)
+			+ .038 * f * _gait_weight + .06 * _air_weight * (1.0 - front))
 
 
 func pose_summon(delta: float, phase: float, broom: Transform3D, raised: float) -> void:

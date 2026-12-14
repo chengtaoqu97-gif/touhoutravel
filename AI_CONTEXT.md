@@ -1,6 +1,14 @@
 # AI_CONTEXT
 
-版本 **v0.22.4**（基于 v0.21.5 · 射命丸文与风符「疾风红叶刃」，新增大世界 165 处宝箱生态、BotW 东方解谜、守护妖精红魔法阵、蹲下掀盖/被咬挣脱动画、文文三妖精彩蛋与 4 种可投掷攻击魔药）。每次迭代同步更新本文件的系统说明、验证结果和限制。
+版本 **v0.22.5**（基于 v0.22.4，全面重制魔理莎地面漫步与疾跑自然步态并打通步态连续性校验，移除背包 24 格容量上限升级为无限行囊，并在网页端与安卓原生端重做「日常道具 / 重要线索 / 消耗道具」三大分类背包界面与过渡动画）。每次迭代同步更新本文件的系统说明、验证结果和限制。
+
+## v0.22.5 · 自然走跑步态重制与无限分类行囊
+- **魔理莎地面漫步 / 疾跑步态重制（`godot/rider/gaits/walk.tres`、`run.tres`、`godot/scripts/player/marisa_rider.gd`）**：
+  - 修正原步态的同手同脚与僵直垂臂问题，改为柔和自然的异侧手脚协调摆动（漫步时手臂微曲轻摆并配合 8 字形骨盆重心与上身反向扭转，疾跑时保持轻盈前倾、小臂收至胸腹高度弧线内摆与干脆后踢腿步幅），同步微调内收步幅轨道与裙摆/手腕过渡，彻底消除切换卡顿（`tests/ground_gaits.gd` 零报错全项通过）。
+- **无限背包与三分类 UI 重构（`godot/scripts/player/flight_inventory.gd`、`dist/flight-panel-v21.5.js`、`dist/style-v6.css`、`dist/transitions-v19.css`、`godot/scripts/mobile/android_hud.gd`）**：
+  - 移除 `CAPACITY := 24` 容量限制，改为无限收纳（单品叠加上限提升至 `999999`，Boss 掉落冰晶/宵暗结晶/天狗疾风羽及野外拾取不再被背包上限阻挡）。
+  - 新增 `Inventory.category_of(item)` 并在双端重做背包界面：支持 **「全部」**、**「日常道具」**（采集蘑菇、森林素材与炼药原料）、**「重要线索」**（Boss 结晶、天狗疾风羽、幻想乡秘核）、**「消耗道具」**（料理、秘药与攻击魔药）页签切换，附带角标数量统计与卡片交错淡入/悬停反馈过渡动效。
+  - 验证：完整运行 `ground_gaits.gd`、`world_chests.gd`、`aya_battle.gd`、`cirno_battle.gd`、`dense_barrage.gd`、`rhythm_duel.gd`、`rhythm_mode.gd`、`check_mesh.gd` 与 ANGLE 3D / 双端 UI 截图查验，并同步导出网页端与正式签名安卓 APK（`TouhouTravel-v0.22.5.apk`）。
 
 ## v0.22.4 · 大世界宝箱、解谜、宝箱怪与原创攻击魔药
 - **三区 165 处宝箱生态（`godot/scripts/env/world_chests.gd`、`chest_models.gd`）**：

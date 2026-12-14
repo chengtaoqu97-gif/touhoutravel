@@ -1,4 +1,4 @@
-const cacheName='gensokyo-summer-v22.4';
+const cacheName='gensokyo-summer-v22.5';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  const keys=await caches.keys();

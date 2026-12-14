@@ -1,6 +1,6 @@
 extends RefCounted
-## An item occupies one place even when several of the same kind share a row.
-const CAPACITY := 24
+## Backpack capacity is unlimited (0 denotes no slot cap in v0.22.5+).
+const CAPACITY := 0
 const CRYSTAL := 10
 const ICE_RECIPE := 11
 const DUSK := 11
@@ -229,9 +229,9 @@ func total() -> int:
 	return used
 
 func store_item(item: int) -> bool:
-	if item < 0 or item >= ITEMS.size() or total() >= CAPACITY:
+	if item < 0 or item >= ITEMS.size():
 		return false
-	amounts[item] += 1
+	amounts[item] = mini(999999, amounts[item] + 1)
 	seen[item] = true
 	return true
 
@@ -278,6 +278,13 @@ func take_one(item: int) -> bool:
 	if item < 0 or item >= ITEMS.size() or amounts[item] <= 0: return false
 	amounts[item] -= 1
 	return true
+
+static func category_of(item: int) -> String:
+	if item == CRYSTAL or item == DUSK or item == FEATHER or item == PHANTASM_CORE:
+		return "key"
+	if usable(item):
+		return "consumable"
+	return "daily"
 
 func snapshot() -> Dictionary:
 	return {"wind_unlocked":wind_unlocked, "feather_drops":feather_drops,

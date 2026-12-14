@@ -99,10 +99,7 @@ func check_gale(w: Node, combat: Node) -> void:
 	w.pilot.snap(pack.feather_pos+Vector3.LEFT*8.,pack.feather_pos)
 	pack.amounts[0]=24
 	for i in 30:gale.advance(1./30.)
-	check(pack.feather_drops==1 and pack.amounts[20]==0,"full bag keeps pending drop")
-	pack.take_one(0)
-	gale.advance(.05)
-	check(pack.feather_drops==0 and pack.amounts[20]==1 and not pack.can_discard(20),"magnetic collection, last feather protected")
+	check(pack.feather_drops==0 and pack.amounts[20]==1 and not pack.can_discard(20),"unlimited bag collects magnetic feather immediately even above 24 items, last feather protected")
 	w._craft(21)
 	check(not pack.wind_unlocked and pack.amounts[20]==1,"no crafting outside circle")
 	var first: Dictionary=w.shrines.metadata_list()[0]

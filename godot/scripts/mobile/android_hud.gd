@@ -1366,7 +1366,7 @@ func _refresh_stats() -> void:
 	power_label.text = ("P %d/200" if ui_theme != "wa" else "灵力 %d/200") % p
 
 func _refresh_count() -> void:
-	if is_instance_valid(bag_count): bag_count.text = "%d/24" % int(save_data.get("used",0))
+	if is_instance_valid(bag_count): bag_count.text = "×%d" % int(save_data.get("used",0))
 
 func progress(serialized: String) -> void:
 	var data: Variant = JSON.parse_string(serialized)
@@ -1424,7 +1424,7 @@ func _reset_input() -> void:
 	move_axis = Vector2.ZERO
 	_set_rise(0.0)
 
-func _reset_panel() -> void:
+func _reset_panel(animate: bool = true) -> void:
 	revivals.clear()
 	_reset_input()
 	menu_panel.hide()
@@ -1435,7 +1435,8 @@ func _reset_panel() -> void:
 	for child in bag_rows.get_children():
 		bag_rows.remove_child(child)
 		child.queue_free()
-	_animate_show(bag)
+	if animate:
+		_animate_show(bag)
 
 func _toggle_starts() -> void:
 	if bag.visible:
@@ -1453,13 +1454,23 @@ func _choose_start(id: String) -> void:
 	var config := {"device":"mobile","low":true,"scene":id,"flight_save":save_data}
 	world._command(["load",JSON.stringify(config)])
 
+var _bag_tab := "all"
+
 func _toggle_bag() -> void:
 	if bag.visible: bag.hide()
-	else: _show_bag("")
+	else: _show_bag("", true)
 
-func _show_bag(station_id: String) -> void:
-	_reset_panel()
+func _show_bag(station_id: String, animate: bool = true) -> void:
+	_reset_panel(animate)
 	var used_slots := int(save_data.get("used",0))
+	var items: Array = save_data.get("items",[])
+	var cat_counts := {"all": 0, "daily": 0, "key": 0, "consumable": 0}
+	var count_items := mini(items.size(), Inventory.ITEMS.size())
+	for ci in count_items:
+		var qty := int(items[ci])
+		if qty <= 0: continue
+		cat_counts["all"] += qty
+		cat_counts[Inventory.category_of(ci)] += qty
 	if station_id.is_empty():
 		var hero := HBoxContainer.new()
 		hero.add_theme_constant_override("separation", 14)
@@ -1484,7 +1495,7 @@ func _show_bag(station_id: String) -> void:
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 4)
 		info.add_child(_panel_label("雾雨魔理沙", 26, true))
-		info.add_child(_panel_label("普通的魔法使 · 背包 %d / 24" % used_slots, 16))
+		info.add_child(_panel_label("普通的魔法使 · ∞ 无限行囊（已收纳 %d 件）" % used_slots, 16))
 		var spells_line := "已掌握：八卦炉"
 		if world.pack.ice_unlocked: spells_line += " · 冰锥"
 		if world.pack.wind_unlocked: spells_line += " · 疾风红叶刃"
@@ -1495,26 +1506,75 @@ func _show_bag(station_id: String) -> void:
 		info.add_child(_panel_label("野外退治 %d · 蓝[点] %d" % [defeats, int(tally.get("points",0))], 15))
 		hero.add_child(info)
 	else:
-		bag_rows.add_child(_panel_label("魔理莎的背包  %d / 24" % used_slots, 28, true))
-	var items: Array = save_data.get("items",[])
+		bag_rows.add_child(_panel_label("魔理莎的背包 · ∞ 无限行囊（%d 件）" % used_slots, 26, true))
+
+	var cat_tabs := HBoxContainer.new()
+	cat_tabs.add_theme_constant_override("separation", 6)
+	bag_rows.add_child(cat_tabs)
+	for ct in [["all", "全部"], ["daily", "日常道具"], ["key", "重要线索"], ["consumable", "消耗道具"]]:
+		var cid := str(ct[0])
+		var active_tab := _bag_tab == cid
+		var ct_btn := _button(cat_tabs, "%s %s (%d)" % [("▸" if active_tab else ""), str(ct[1]), int(cat_counts[cid])], func():
+			_bag_tab = cid
+			_show_bag(station_id, false), false)
+		ct_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if active_tab:
+			ct_btn.modulate = Color(1.08, 1.04, 0.88, 1.0)
+
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("v_separation", 8)
 	bag_rows.add_child(grid)
-	for i in mini(items.size(),Inventory.ITEMS.size()):
-		if int(items[i]) <= 0: continue
-		var verb := " [投掷]" if Inventory.is_attack_potion(i) else (" [使用]" if Inventory.usable(i) else "")
-		var entry := _button(grid,"%s × %d%s" % [Inventory.ITEMS[i],int(items[i]),verb],(_use.bind(i) if Inventory.usable(i) else Callable()),false)
-		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if world.pack.seen.has(Inventory.FEATHER):
-		bag_rows.add_child(_panel_label("天狗疾风羽 · "+Inventory.FEATHER_NOTE,16))
-	if world.pack.amounts[Inventory.FEATHER]>0 and world.pack.can_discard(Inventory.FEATHER):
-		_button(bag_rows,"丢弃一枚疾风羽",func(): world._command(["discard",Inventory.FEATHER]); _show_bag(station_id),false)
+	var cat_badges := {"daily": ["日常", Color("#6dbb8d")], "key": ["线索", Color("#eab95c")], "consumable": ["消耗", Color("#dc8fc1")]}
+	var card_idx := 0
+	for i in count_items:
+		var amount := int(items[i])
+		if amount <= 0: continue
+		var cat := Inventory.category_of(i)
+		if _bag_tab != "all" and cat != _bag_tab: continue
+		var badge_info: Array = cat_badges[cat]
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var card_sb := StyleBoxFlat.new()
+		card_sb.bg_color = Color("#1e342df0")
+		card_sb.border_color = Color(badge_info[1], 0.52)
+		card_sb.set_border_width_all(1)
+		card_sb.border_width_left = 4
+		card_sb.set_corner_radius_all(8)
+		card_sb.set_content_margin_all(8)
+		card.add_theme_stylebox_override("panel", card_sb)
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		card.add_child(row)
+		row.add_child(_panel_label("[%s] %s  ×%d" % [str(badge_info[0]), Inventory.ITEMS[i], amount], 16, true))
+		if Inventory.usable(i) or world.pack.can_discard(i):
+			var act_row := HBoxContainer.new()
+			act_row.add_theme_constant_override("separation", 6)
+			row.add_child(act_row)
+			if Inventory.usable(i):
+				var verb := "投掷" if Inventory.is_attack_potion(i) else ("饮用" if (i >= 7 and i <= 9) or (i >= 17 and i <= 19) else "享用")
+				var ubtn := _button(act_row, verb, _use.bind(i), false)
+				ubtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if world.pack.can_discard(i):
+				var dbtn := _button(act_row, "丢弃", func():
+					world._command(["discard", i])
+					_show_bag(station_id, false), false)
+				dbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(card)
+		card.modulate = Color(1, 1, 1, 0)
+		var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_interval(minf(float(card_idx), 10.0) * 0.022)
+		tw.tween_property(card, "modulate:a", 1.0, 0.18)
+		card_idx += 1
+	if world.pack.seen.has(Inventory.FEATHER) and (_bag_tab == "all" or _bag_tab == "key"):
+		bag_rows.add_child(_panel_label("天狗疾风羽 · "+Inventory.FEATHER_NOTE,15))
 	if grid.get_child_count() == 0:
-		bag_rows.add_child(_panel_label("背包是空的。低空飞进魔法森林，靠近蘑菇后采集。", 17))
-	if items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0 and world.pack.can_discard(Inventory.CRYSTAL):
-		_button(bag_rows,"丢弃一颗冰晶",func(): world._command(["discard",Inventory.CRYSTAL]); _show_bag(station_id),false)
+		var empty_txt := "当前分类暂无道具。"
+		if _bag_tab == "all": empty_txt = "背包是空的。低空飞进魔法森林，靠近蘑菇或开启宝箱即可收获！"
+		elif _bag_tab == "key": empty_txt = "暂无重要线索。击败首领或开启大吉宝箱后将收录于此。"
+		elif _bag_tab == "consumable": empty_txt = "暂无消耗道具。在火锅台或炼药台制作药水与料理吧！"
+		bag_rows.add_child(_panel_label(empty_txt, 16))
 	if station_id=="alchemy":
 		bag_rows.add_child(_panel_label("实用魔药", 18, true))
 	if not station_id.is_empty():

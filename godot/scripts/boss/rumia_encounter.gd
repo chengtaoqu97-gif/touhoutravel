@@ -322,7 +322,7 @@ func step(dt: float) -> void:
 					combat._sound("pickup")
 				elif warning<=0.:
 					warning=4.
-					message("背包已满 · 宵暗结晶将留在林间")
+					message("宵暗结晶暂时留在林间")
 	var prior:=velocity
 	var pose_charge := 0.
 	if is_night and pounce_state == 0:

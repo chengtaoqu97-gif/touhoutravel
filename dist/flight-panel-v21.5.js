@@ -58,6 +58,8 @@ const FlightPanel = (() => {
  const usable=i=>(i>=4&&i<10)||i===15||(i>=17&&i<=19)||i===25||(i>=27&&i<=30);
  const food=i=>(i>=4&&i<=6)||i===15||i===25;
  const attackPotion=i=>i>=27&&i<=30;
+ const itemCat=i=>(i===10||i===11||i===20||i===26)?'key':(usable(i)?'consumable':'daily');
+ const packCats=[['all','全部','all'],['daily','日常道具','日常'],['key','重要线索','线索'],['consumable','消耗道具','消耗']];
  const species=[['fairy','妖精'],['kedama','毛玉'],['sunflower','向日葵妖精'],['phantom','幽灵']];
  const wildGlyphs={
   feather:'<path d="M2 22L15 9M5 19C3 10 11 2 21 3Q22 11 17 15L12 15L14 17Q10 20 5 19Z"/>',
@@ -67,10 +69,10 @@ const FlightPanel = (() => {
   gem:'<path d="m12 2.5 5 7-5 12-5-12Z"/><path d="M7 9.5h10"/>'
  };
  $('#symbols')?.insertAdjacentHTML('beforeend',Object.entries(wildGlyphs).map(([key,path])=>'<symbol id="i-'+key+'" viewBox="0 0 24 24">'+path+'</symbol>').join(''));
- const first=()=>({items:names.map((_,i)=>Math.max(0,Math.floor(Number(legacy?.[i])||0))),capacity:24,goals:{},destinations:{},ridge_leg:0,quest_state:{tracked:'main_anomaly_cirno',main_done:0,main_total:2,quests:[],active:null}});
+ const first=()=>({items:names.map((_,i)=>Math.max(0,Math.floor(Number(legacy?.[i])||0))),capacity:0,goals:{},destinations:{},ridge_leg:0,quest_state:{tracked:'main_anomaly_cirno',main_done:0,main_total:2,quests:[],active:null}});
  const legacy=get('bag',[]);
  let state=get('flight-save-v5',null)||first();
- let firstPerson=get('camera-v5-first',false), questFilter='all', questSelected='', activeStation='', running=false;
+ let firstPerson=get('camera-v5-first',false), questFilter='all', questSelected='', packTab='all', activeStation='', running=false;
  let chaseDistance=Math.min(8,Math.max(1.85,Number(get('chase-distance-v6',4.35))||4.35));
  const slotCount=()=>state.items.reduce((sum,n)=>sum+n,0);
  const available=i=>state.items[i]||0;
@@ -79,8 +81,11 @@ const FlightPanel = (() => {
  function bindActions(selector,action,handler){
   document.querySelectorAll(selector).forEach(el=>el.onclick=()=>handler(el.dataset[action]));
  }
- function backpack() {
-  const slots=slotCount(), cap=state.capacity;
+ function backpack(tabSwap=false) {
+  const slots=slotCount();
+  const owned=names.map((name,i)=>[name,i]).filter(([,i])=>available(i)>0);
+  const catSums={all:slots,daily:0,key:0,consumable:0};
+  for(const [,i] of owned)catSums[itemCat(i)]+=available(i);
   const tally=state.wild||{};
   const defeats=(tally.fairy||0)+(tally.kedama||0)+(tally.sunflower||0)+(tally.phantom||0);
   const spellBadges=['八卦炉',state.ice_unlocked?'冰锥攻击':'',state.moon_unlocked?'宵暗月光弹':'',state.wind_unlocked?'疾风红叶刃':''].filter(Boolean)
@@ -90,15 +95,34 @@ const FlightPanel = (() => {
    '<div class="marisa-stats"><div class="marisa-name"><b>雾雨魔理沙</b><small>普通的魔法使 · 魔法森林</small></div>'+
    '<div class="marisa-badges">'+spellBadges+'</div>'+
    '<div class="marisa-meta"><span>退治妖怪 <b>'+defeats+'</b></span><span>蓝[点] <b>'+(tally.points||0)+'</b></span><span>赛钱 <b>'+(tally.offerings||0)+'</b></span></div>'+
-   '<div class="capacity"><div><strong>'+slots+'</strong><span> / '+cap+' 件</span></div>'+
-   '<progress value="'+Math.min(slots,cap)+'" max="'+cap+'" aria-label="背包容量"></progress></div></div></div>';
-  const cards=names.map((name,i)=>[name,i]).filter(([,i])=>available(i)>0);
-  const contents=cards.length ? '<div class="book-grid flight-items">'+cards.map(([name,i])=>
-   '<article class="book-card"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+'</span>'+
-   '<div><b>'+name+'</b><small>'+kinds[i]+' · ×'+available(i)+'</small><p>'+descriptions[i]+'</p>'+
-   (inGame&&(i===20?state.wind_unlocked||available(i)>1:i<10||i>11||(i===10?state.ice_unlocked:state.moon_unlocked)||available(i)>1)?'<div class="item-actions">'+(usable(i)?menuButton(attackPotion(i)?'投掷':(food(i)?'享用':'饮用'),'use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
-   '</div></article>').join('')+'</div>' : '<p class="flight-empty">背包是空的。低空飞进魔法森林，靠近蘑菇后采集。</p>';
-  modal('backpack','BACKPACK','魔理莎的背包',hero+contents);
+   '<div class="capacity pack-unlimited"><span class="pack-cap-pill">∞ 无限行囊</span><span>已收纳 <strong>'+slots+'</strong> 件（'+owned.length+' 种）</span></div></div></div>';
+  const tabs='<div class="pack-tabs" role="tablist" aria-label="背包道具分类">'+packCats.map(([cid,label])=>
+   '<button class="pack-tab'+(packTab===cid?' active':'')+'" role="tab" aria-selected="'+(packTab===cid)+'" data-pack-tab="'+cid+'"><span>'+label+'</span><em>'+catSums[cid]+'</em></button>').join('')+'</div>';
+  const cards=owned.filter(([,i])=>packTab==='all'||itemCat(i)===packTab);
+  const catNames={daily:'日常',key:'线索',consumable:'消耗'};
+  const emptyHints={
+   all:'背包是空的。低空飞进魔法森林，采集蘑菇、开启宝箱或讨伐妖怪即可收纳。',
+   daily:'暂无日常道具。采集蘑菇、打开宝箱或击退野外妖怪即可获得素材。',
+   key:'暂无重要线索。击败区域首领或开启大吉宝箱后，信物与线索会收录于此。',
+   consumable:'暂无消耗道具。在火锅台烹制料理，或在炼药台炼制增益与攻击魔药吧。'
+  };
+  const gridBody=cards.length ? '<div class="book-grid flight-items pack-grid'+(tabSwap?' pack-panel-fade':'')+'">'+cards.map(([name,i],idx)=>{
+   const cat=itemCat(i);
+   const canDrop=inGame&&(i===20?state.wind_unlocked||available(i)>1:i<10||i>11||(i===10?state.ice_unlocked:state.moon_unlocked)||available(i)>1);
+   return '<article class="book-card" style="--i:'+idx+'"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+'</span>'+
+   '<div class="pack-card-body"><div class="pack-card-head"><b>'+name+'</b><span class="pack-qty">×'+available(i)+'</span></div>'+
+   '<div class="pack-card-meta"><span class="pack-cat-pill" data-cat="'+cat+'">'+catNames[cat]+'</span><span class="pack-cat-kind">'+kinds[i]+'</span></div>'+
+   '<p>'+descriptions[i]+'</p>'+
+   (canDrop?'<div class="item-actions">'+(usable(i)?menuButton(attackPotion(i)?'投掷':(food(i)?'享用':'饮用'),'use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
+   '</div></article>';
+  }).join('')+'</div>' : '<p class="flight-empty'+(tabSwap?' pack-panel-fade':'')+'">'+emptyHints[packTab]+'</p>';
+  if(tabSwap&&opened==='backpack'&&dlg.open){
+   const box=$('#modalContent');
+   if(box)box.innerHTML='<span class="modal-tag">BACKPACK</span><h2>魔理莎的背包</h2>'+hero+tabs+gridBody;
+  }else{
+   modal('backpack','BACKPACK','魔理莎的背包',hero+tabs+gridBody);
+  }
+  bindActions('[data-pack-tab]','packTab',cid=>{packTab=cid;backpack(true);});
   bindActions('[data-use]','use',i=>{const n=Number(i);if(attackPotion(n))close();gameBound?.('use',n);});
   bindActions('[data-discard]','discard',i=>gameBound?.('discard',Number(i)));
  }
@@ -298,7 +322,7 @@ const FlightPanel = (() => {
  function updateHud(x,z,yaw){
   const destination=target();
   const tracker=$('#flightTracker');
-  $('#packCount').textContent=slotCount()+'/'+state.capacity;
+  $('#packCount').textContent=slotCount()+' 件';
   if(typeof x==='number')observer={x,z,yaw};
   if(tracker)tracker.hidden=true;
   const qs=state.quest_state;

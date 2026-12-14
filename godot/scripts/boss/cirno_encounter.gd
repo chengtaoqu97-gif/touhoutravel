@@ -233,7 +233,7 @@ func claim(dt: float, player: Vector3) -> void:
 		announce("获得琪露诺的冰晶 · 可带到魔法森林炼药台")
 	elif notice<=0.:
 		notice = 4.
-		announce("背包已满 · 腾出一个位置即可拾取冰晶")
+		announce("冰晶暂未收入 · 请稍后再试")
 
 func step(dt: float) -> void:
 	if stage.overview or stage.cinematic>0.:return

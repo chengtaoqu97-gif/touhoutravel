@@ -102,7 +102,7 @@ func _collect(dt: float) -> void:
 				world._sync_journal()
 				if world.api:world.api.message("获得天狗疾风羽 × %d · 可在魔法阵炼制"%received)
 			if pack.feather_drops>0 and not full:
-				if world.api:world.api.message("背包已满 · 腾出位置后自动收下疾风羽")
+				if world.api:world.api.message("天狗疾风羽仍在原地 · 靠近即可收取")
 				full=true
 			if not pack.feather_drops:
 				full=false

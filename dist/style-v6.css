@@ -95,4 +95,25 @@ dialog{color:#edf0e5;background:#172a26;border:1px solid #a6b5a54d;border-radius
 .marisa-meta{display:flex;flex-wrap:wrap;gap:10px 14px;font-size:.78rem;color:#c5d2c7}
 .marisa-meta b{color:#ffdf95;font-variant-numeric:tabular-nums}
 .marisa-stats .capacity{margin:2px 0 0}
+.pack-unlimited{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 0;font-size:.82rem;color:#d6e2d0}
+.pack-cap-pill{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:700;letter-spacing:.06em;color:#272418;background:linear-gradient(120deg,#f5e3b0,#dfb96e);box-shadow:0 2px 10px #e8c77e33}
+.pack-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 14px;padding:5px;border-radius:11px;background:#12221ea8;border:1px solid #d7c79238}
+.pack-tab{display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 8px;border-radius:8px;font-size:.83rem;color:#c7d4c6;background:transparent;border:1px solid transparent;transition:transform .16s cubic-bezier(.22,1,.36,1),background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease}
+.pack-tab:hover{color:#fff3d1;background:#223a32aa;transform:translateY(-1px)}
+.pack-tab.active{color:#fff5d8;font-weight:700;background:linear-gradient(145deg,#3b4938e6,#273c33e6);border-color:#e9c77f8a;box-shadow:0 4px 14px #09171366}
+.pack-tab em{font-style:normal;font-size:.72rem;padding:1px 6px;border-radius:999px;background:#0e1d1988;color:#e7cf96;font-variant-numeric:tabular-nums}
+.pack-tab.active em{background:#e8c78133;color:#ffeab5}
+.pack-grid .book-card{position:relative;flex-direction:row;align-items:flex-start;padding:12px 13px;border-radius:10px;background:linear-gradient(155deg,#223830e6,#1a2c27e6);border:1px solid #b5c7a72e;box-shadow:0 4px 14px #07131044}
+.pack-grid .book-card:hover{border-color:#ecd08d6e;box-shadow:0 8px 20px #06110f66}
+.pack-card-body{flex:1;min-width:0}
+.pack-card-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+.pack-card-head b{font-size:.92rem;color:#fff5dc}
+.pack-qty{flex:none;padding:2px 8px;border-radius:999px;font-size:.74rem;font-weight:700;font-variant-numeric:tabular-nums;color:#ffebb8;background:#3a4a39;border:1px solid #d8be7d59}
+.pack-card-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
+.pack-cat-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:.7rem;font-weight:600;letter-spacing:.04em}
+.pack-cat-pill[data-cat=daily]{color:#bce8c9;background:#214536;border:1px solid #6dbb8d55}
+.pack-cat-pill[data-cat=key]{color:#ffe49b;background:#4a3c1f;border:1px solid #eab95c66}
+.pack-cat-pill[data-cat=consumable]{color:#f3c4e2;background:#44283b;border:1px solid #dc8fc155}
+.pack-cat-kind{font-size:.74rem;color:#b8c9bc}
+@media(max-width:540px){.pack-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.pack-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.marisa-profile{grid-template-columns:104px minmax(0,1fr);gap:12px;padding:10px}.marisa-name b{font-size:1.02rem}}

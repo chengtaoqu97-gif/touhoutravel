@@ -93,14 +93,13 @@ func run() -> void:
 	w.pack.amounts[0]=24
 	w.pilot.position=b.reward.position-Vector3.UP*.81
 	b.step(.05)
-	check(w.pack.crystal_pending and w.pack.amounts[10]==0,"full bag preserves magnetic reward")
+	check(w.pack.pending_crystals==1 and w.pack.amounts[10]==1 and b.reward.visible,"unlimited bag collects magnetic crystal even above 24 items")
 	var snap: Dictionary=w.pack.snapshot()
 	var restored:=Inv.new()
 	restored.restore(snap)
-	check(restored.pending_crystals==2 and restored.rest_seconds.cirno==600. and restored.crystal_pos==w.pack.crystal_pos,"save/load preserves pending drop")
-	w.pack.take_one(0)
+	check(restored.pending_crystals==1 and restored.rest_seconds.cirno==600. and restored.crystal_pos==w.pack.crystal_pos,"save/load preserves remaining drop")
 	b.step(.05)
-	check(w.pack.pending_crystals==1 and w.pack.amounts[10]==1 and b.reward.visible,"nearby crystal goes into available inventory slot")
+	check(w.pack.pending_crystals==0 and w.pack.amounts[10]==2 and not b.reward.visible,"second unclaimed crystal also collected seamlessly")
 	w._command(["craft",11])
 	check(w.pack.amounts[10]==1 and not w.pack.ice_unlocked,"lake cannot forge the spell remotely")
 	for place: Dictionary in w.places:

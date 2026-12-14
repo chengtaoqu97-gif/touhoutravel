@@ -1218,7 +1218,7 @@ func _interact() -> void:
 		"pick":
 			var d:=items[int(selected.index)]
 			if not pack.store_item(d.kind):
-				if api:api.message("背包已满，先使用或放下一件道具")
+				if api:api.message("未能采集 · "+Inventory.ITEMS[d.kind])
 				return
 			d.node.queue_free()
 			d.node=null
