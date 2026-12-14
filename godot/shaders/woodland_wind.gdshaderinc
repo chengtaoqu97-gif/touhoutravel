@@ -1,5 +1,7 @@
 // One flow, in metres. The phase of the gust advances downwind, across tile borders.
 global uniform vec3 genso_rider_position;
+global uniform float spark_wind_strength;
+global uniform vec3 spark_wind_dir;
 global uniform vec3 genso_takeoff_position;
 global uniform float genso_takeoff_impulse;
 global uniform float genso_takeoff_radius;
@@ -64,6 +66,13 @@ vec3 bough_motion(vec3 p, vec3 base, float height, float tip, float t, float lod
 		float flutter=sin(dot(p,vec3(2.4,1.8,2.1))-t*6.1);
 		shift += wake.xyz*(.76+.38*tip);
 		shift += vec3(.019,.039,.033)*flutter*(wind.z+.32+2.1*wake.w)*tip;
+	}
+	if(spark_wind_strength>.001){
+		vec3 r=p-genso_rider_position;
+		float pressure=spark_wind_strength*(1.-smoothstep(6.,32.,length(r)))*leverage;
+		float flurry=sin(t*19.+dot(p,vec3(1.9,2.3,.9)));
+		vec3 flow=normalize(r+vec3(.01,0.,0.))*.46+spark_wind_dir*.82;
+		shift+=pressure*(flow*(.68+.19*wave)+vec3(.21,.32,.13)*flurry*tip);
 	}
 	return shift+vec3(-.04,.041,.06)*wave*(.3+.7*tip);
 }

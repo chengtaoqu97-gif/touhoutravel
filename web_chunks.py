@@ -7,7 +7,7 @@ from pathlib import Path
 
 def split_assets(world: Path, wasm: bytes, pack: bytes) -> None:
     chunks = {}
-    included = {"game.js", "game.audio.worklet.js", "game.audio.position.worklet.js", "boot-v21.5.json"}
+    included = {"game.js", "game.audio.worklet.js", "game.audio.position.worklet.js", "boot-v22.6.json"}
     step = 4 * 1024**2
     for asset, raw in (("game.wasm", wasm), ("summer-v21.2.pck", pack)):
         parts = []
@@ -20,9 +20,9 @@ def split_assets(world: Path, wasm: bytes, pack: bytes) -> None:
             included.add(name)
             parts.append({"url": "world/"+name, "size": len(data), "plain": len(block), "hash": digest})
         chunks["world/"+asset] = parts
-    (world / "boot-v21.5.json").write_text(json.dumps(chunks, separators=(",", ":")))
+    (world / "boot-v22.6.json").write_text(json.dumps(chunks, separators=(",", ":")))
     dist = world.parent
-    manifest = "assets/resources-v21.5.json"
+    manifest = "assets/resources-v22.6.json"
     assets = sorted(p.relative_to(dist).as_posix() for p in dist.rglob("*")
                     if p.is_file() and p.name != "sw.js" and not p.name.startswith("resources-v")
                     and (p.parent != world or p.name in included))

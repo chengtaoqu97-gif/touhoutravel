@@ -1,5 +1,6 @@
 config_version=5
 [application]
+config/version="0.22.6"
 config/name="幻想乡巡游"
 config/icon.android="res://scripts/mobile/app_icon.svg"
 run/main_scene="res://world.tscn"
@@ -32,6 +33,10 @@ environment/defaults/default_clear_color=Color(0.47,0.72,0.80,1)
 driver/enable_input=false
 
 [shader_globals]
+meadow_origin={"type":"vec2","value":Vector2(0,0)}
+meadow_impact={"type":"vec3","value":Vector3(0,0,0)}
+spark_wind_strength={"type":"float","value":0.0}
+spark_wind_dir={"type":"vec3","value":Vector3(0,0,1)}
 genso_night={"type":"float","value":0.0}
 genso_dusk={"type":"float","value":0.0}
 genso_sun_direction={"type":"vec3","value":Vector3(-0.42, 0.6, -0.68)}

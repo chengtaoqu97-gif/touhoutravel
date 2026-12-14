@@ -4,6 +4,9 @@ render_mode cull_disabled, specular_disabled;
 #include "res://shaders/combat/spark_field.gdshaderinc"
 
 #include "res://shaders/woodland_wind.gdshaderinc"
+#include "res://shaders/meadow_state.gdshaderinc"
+global uniform vec3 meadow_impact;
+varying flat vec2 charring;
 uniform vec2 fade_distance = vec2(40., 56.);
 varying flat vec3 root_pigment;
 varying flat float seed;
@@ -23,6 +26,23 @@ void vertex() {
 	vec4 wake=broom_wind(root);
 	vec2 flex=wind.xy*.094 + vec2(.008,.014)*flicker + wake.xz*.64;
 	float lay=wind.z*.12+wake.w*.71;
+	vec4 state=meadow_sample(root.xz);
+	charring=state.rg;
+	float hit=state.a*sin((1.-state.a)*8.2+.85);
+	vec2 push=root.xz-meadow_impact.xz;
+	if(dot(push,push)>5.) push=fract(root.xz)-.5;
+	flex+=push/max(length(push),.05)*hit*.31;
+	lay+=max(hit,0.)*.62;
+	fade*=1.-state.b;
+	VERTEX.y*=1.-state.g*.76;
+	if(UV2.x>.45){
+		float form=floor(seed*4.);
+		// Tips open into daisies, yellow cups, lilac bells and blush stars.
+		float tip=step(.8,UV2.y);
+		VERTEX.y+=tip*(form==1.?.036:form==2.?-.048:form==3.?.018:.0);
+		if(form==3.) VERTEX.xz*=1.+.08*tip;
+		VERTEX.xz*=.82+.11*form;
+	}
 	NORMAL=normalize(NORMAL+to_branch_space(MODEL_MATRIX,vec3(-flex.x,0.,-flex.y))*UV.y*1.9);
 	spell_glow = 0.0;
 	if (genso_spell_power > .001 && spark_near_segment(root, 10.0)) {
@@ -56,11 +76,11 @@ void fragment() {
 	pigment += vec3(.06,.055,.021)*margin*blade;
 	// UV2.x assigns the cream ray petals or the small ochre centre. Flower
 	// heads share the tuft shader, wind, fog and opaque rendering path.
-	vec3 petal = mix(vec3(.792,.742,.581),vec3(.875,.858,.743),seed);
+	vec3 petal=seed<.25?vec3(.94,.89,.77):seed<.5?vec3(.97,.78,.41):seed<.75?vec3(.70,.61,.86):vec3(.95,.67,.70);
 	pigment = mix(pigment,petal,step(.45,UV2.x));
 	pigment = mix(pigment,vec3(.616,.543,.350),step(.9,UV2.x));
-	ALBEDO = pigment*(1.+(wind_bank-.5)*.16*blade);
-	EMISSION = vec3(.91, .68, .39) * (.45 + .55 * blade) * spell_glow;
+	ALBEDO = mix(pigment,vec3(.167,.145,.138),charring.y)*(1.+(wind_bank-.5)*.16*blade);
+	EMISSION = vec3(1.36,.119,.003)*charring.x*blade + vec3(.91, .68, .39) * (.45 + .55 * blade) * spell_glow;
 	ROUGHNESS = 1.0;
 }
 

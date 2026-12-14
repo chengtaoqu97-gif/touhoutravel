@@ -237,6 +237,7 @@ var clock_preview := -1
 var last_caption := ""
 var interact_button: Button
 var mount_button: Button
+var seat_button: Button
 var camera_button: Button
 var laser_button: Button
 var spark_button: Button
@@ -649,6 +650,9 @@ func _build() -> void:
 		_highlight(run_button, value))
 	mount_button = _icon_button(root,"骑扫帚","broom",func(): world._command(["mount",0]),Vector2(70,70))
 	_pin(mount_button, Vector2(1,1), Vector2(-14-70,-260-90))
+	seat_button = _button(root,"横坐",func(): world._command(["seat",0]),false)
+	_pin(seat_button,Vector2(1,1),Vector2(-164,-337))
+	seat_button.hide()
 
 	# Interact pill, toast, spell banner, flash.
 	interact_button = _button(root,"互动",func(): world._command(["interact",0]),false)
@@ -1186,7 +1190,14 @@ func touring(active: bool) -> void:
 func clockPhase(stage: int) -> void:
 	phase = ["白昼","黄昏","午夜","凌晨"][posmod(stage,4)]
 	_refresh_stats()
+func seatMode(side: bool) -> void:
+	seat_button.text = "跨坐" if side else "横坐"
+	_highlight(seat_button,side)
+	run_button.disabled = side
+
 func flightMode(mounted: bool) -> void:
+	seat_button.visible = mounted
+	seatMode(mounted and world.pilot.side_saddle)
 	mounted_now = mounted
 	mount_button.accessibility_name = "收扫帚" if mounted else "骑扫帚"
 	_highlight(mount_button, mounted)

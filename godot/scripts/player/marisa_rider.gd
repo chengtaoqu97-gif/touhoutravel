@@ -14,6 +14,8 @@ const STANDING_MODEL_OFFSET := Vector3(0, .003, 0)
 const MODE_BLEND_TIME := .20
 const HAT_CONTACT := Vector3(.199,1.425,.135)
 
+var spark_gust := 0.0
+var side_weight := 0.0
 var _casting := CastingPose.new()
 const LOCAL_GAITS := "res://rider/local_assets/gaits/"
 
@@ -31,6 +33,7 @@ var _legs: Array[PackedInt32Array] = []
 var _face_bones: PackedInt32Array
 var _chest_bones: PackedInt32Array
 var _skirts: Array[PackedInt32Array] = []
+var _hems: Array[PackedInt32Array] = []
 var _wind_bones: Array[Vector3] = []
 var _hat_bones := PackedInt32Array()
 var _hat_root := -1
@@ -62,6 +65,12 @@ var _landing_age := 1.0
 var _previous_pose: Dictionary = {}
 var _shown_pose: Dictionary = {}
 var _blend_age := MODE_BLEND_TIME
+
+func standing_knee_height() -> float:
+	if _legs.is_empty() or _legs[0][1] < 0: return .40
+	var shin := _rest_world[_legs[0][1]].origin
+	var local := (_model.global_transform.affine_inverse()*_skeleton.global_transform)*shin
+	return absf((_model.basis*local).y)+STANDING_MODEL_OFFSET.y
 
 func _enter_tree() -> void:
 	var model_path := "res://rider/local_assets/marisa.glb"
@@ -116,6 +125,10 @@ func _ready() -> void:
 		for i in range(1, 11):
 			sections.append(_skeleton.find_bone("Skirt%02d.%s" % [i, side]))
 		_skirts.append(sections)
+		var hems := PackedInt32Array()
+		for i in range(1,11):
+			hems.append(_skeleton.find_bone("Skirt%02d.005.%s" % [i,side]))
+		_hems.append(hems)
 		_prepare_hand(side)
 	for i in _skeleton.get_bone_count():
 		var label := _skeleton.get_bone_name(i)
@@ -169,6 +182,11 @@ func set_mounted(mounted: bool) -> void:
 	if _mounted == mounted:
 		return
 	_mounted = mounted
+	if not mounted:
+		side_weight = 0.
+		for hem in _hems:
+			for id in hem:
+				if id >= 0: _skeleton.set_bone_pose(id,_rest[id])
 	_previous_pose = _shown_pose.duplicate()
 	_blend_age = 0.0 if not _previous_pose.is_empty() else MODE_BLEND_TIME
 	_model.position = SEAT_MODEL_OFFSET if mounted else STANDING_MODEL_OFFSET
@@ -397,7 +415,7 @@ func _pose_ground_skirt(i: int, knee: Vector3) -> void:
 		var f := sin(_flutter_phase - section * .38 + i * 1.6)
 		_twist(id, Vector3.BACK, side * (.042 + .075 * _run_weight + .078 * flare + .046 * _air_weight + .026 * f * _gait_weight))
 		_twist(id, Vector3.RIGHT, lerpf(.082 * _run_weight, -(.58 + .16 * _air_weight) * flare, front)
-			+ .038 * f * _gait_weight + .06 * _air_weight * (1.0 - front))
+			+ .038 * f * _gait_weight + .06 * _air_weight * (1.0 - front) + spark_gust*(.15*f-.17*(1.-front)))
 
 
 func pose_summon(delta: float, phase: float, broom: Transform3D, raised: float) -> void:
@@ -456,18 +474,19 @@ func pose_flight(delta: float, bank: float, lift: float, airspeed: float, boost:
 func _build_flight_pose(broom: Transform3D, saddle_swing: float = 0.0, seat: float = 1.0) -> void:
 	_pose.clear()
 	var flutter := sin(_elapsed * 2.2)
-	var lean := .675 + .11 * _wind + .24 * _boost - .060 * _lift + .016 * flutter * (1.0-_boost)
+	var lean := lerpf(.675 + .11 * _wind + .24 * _boost - .060 * _lift,.12,side_weight) + .016 * flutter * (1.0-_boost)
 	# The supplied model faces +Z, so positive local X pitch leans it forward
 	# before the wrapper turns it to match the flight controller.
-	_twist(_body_bones[5], Vector3.RIGHT, .38 + .095 * _boost)
-	_twist(_body_bones[5], Vector3.UP, .12 * saddle_swing)
+	_twist(_body_bones[5], Vector3.RIGHT, lerpf(.38 + .095 * _boost,.08,side_weight))
+	_twist(_body_bones[5], Vector3.UP, .12 * saddle_swing + 1.32*side_weight)
 	_twist(_body_bones[0], Vector3.RIGHT, lean * .77)
 	_twist(_body_bones[1], Vector3.RIGHT, lean * .20)
 	_twist(_body_bones[2], Vector3.RIGHT, lean * .14)
 	_twist(_body_bones[2], Vector3.BACK, -.30 * _bank - .105 * saddle_swing)
 	_twist(_body_bones[3], Vector3.RIGHT, -lean * .49)
 	_twist(_body_bones[4], Vector3.RIGHT, -lean * .26 + .045 * _lift - .28 * _boost)
-	_twist(_body_bones[4], Vector3.UP, -.26 * _bank)
+	_twist(_body_bones[2], Vector3.UP, -.47*side_weight)
+	_twist(_body_bones[4], Vector3.UP, -.26 * _bank-.56*side_weight)
 	_casting.brace_torso(self)
 	for id in _face_bones:
 		_match(id, _body_bones[4])
@@ -499,17 +518,19 @@ func _pose_fingers(strength: float) -> void:
 
 
 func _spring(delta: float, target: Vector3) -> void:
-	var frequency := 10.4
+	target.x += spark_gust*.98
+	target.z += spark_gust*.42*sin(_elapsed*17.)
+	var frequency := 10.4 + spark_gust*4.
 	var displacement := _secondary - target
 	var correction := _secondary_velocity + frequency*displacement
 	var decay := exp(-frequency*maxf(delta,0.0))
 	_secondary = target + (displacement+correction*delta)*decay
 	_secondary_velocity = (_secondary_velocity-frequency*correction*delta)*decay
-	_flutter_phase = fposmod(_flutter_phase + delta * (5.1+14.1*_boost+3.3*_secondary.x),TAU*8.0)
+	_flutter_phase = fposmod(_flutter_phase + delta * (5.1+18.*spark_gust+14.1*_boost+3.3*_secondary.x),TAU*8.0)
 
 func _pose_wind() -> void:
 	var pull := _secondary.x
-	var gust := _boost * .85 + pull * .28
+	var gust := _boost * .85 + pull * .28 + spark_gust*1.28
 	for wind in _wind_bones:
 		var flap := sin(_flutter_phase + wind.z) * (.012+.044*gust)
 		_twist(int(wind.x), Vector3.RIGHT, wind.y * pull - .034*gust + flap)
@@ -545,8 +566,11 @@ func _pose_arm(i: int, broom: Transform3D) -> void:
 	var grip_basis := _grip_frames[i]
 	var sign_x := 1.0 if i == 0 else -1.0
 	var pole := Vector3(sign_x * .79,-.56,-.2)
-	if i == 0 and _boost > .001 and _hat_root >= 0:
-		var hold := smoothstep(.08,.89,_boost) * (1.0 - _casting.strength)
+	if i == 1 and side_weight>0.:
+		grip = grip.lerp(_skeleton.to_local(to_global(broom*Vector3(.008,.032,-.27))),side_weight)
+		pole = pole.lerp(Vector3(-.65,-.64,.13),side_weight)
+	if i == 0 and maxf(_boost,side_weight) > .001 and _hat_root >= 0:
+		var hold := maxf(side_weight,smoothstep(.08,.89,_boost) * (1.0 - _casting.strength))
 		var hat := _bone_world(_hat_root) * _rest_world[_hat_root].affine_inverse()
 		var rim := hat * HAT_CONTACT
 		grip = grip.lerp(rim,hold) + Vector3(.153,.018,.021) * sin(hold*PI)
@@ -579,11 +603,16 @@ func _pose_leg(i: int, saddle_swing: float, seat: float) -> void:
 		local_ankle.x += (.205 + .015*(1.0-seat)) * saddle_swing
 		local_ankle.y += .23 * saddle_swing
 		local_ankle.z += .30 * saddle_swing
+	var pendulum := sin(_elapsed*2.45+.25*i)*.023
+	var tucked := Vector3(-.266+pendulum,-.457-.008*side,.014-side*.051+pendulum*.6)
+	local_ankle = local_ankle.lerp(tucked,side_weight)
+	# A brief knee lift clears the shaft while the far leg swings across.
+	if i==1: local_ankle += Vector3(0,.21,.17)*sin(PI*side_weight)
 	var ankle := _skeleton.to_local(to_global(local_ankle))
-	_solve(leg[0], leg[1], leg[2], ankle, Vector3(-side * .50, -.34, .79))
+	_solve(leg[0], leg[1], leg[2], ankle, Vector3(-side * .50, -.34, .79).lerp(Vector3(1.,.08,.11+side*.075),side_weight))
 	if leg[3] >= 0:
 		var toward_toe := (_rest_world[leg[3]].origin - _rest_world[leg[2]].origin).normalized()
-		var foot_basis := Basis(Quaternion(toward_toe, Vector3(-side * .15, -.70, .70).normalized()))
+		var foot_basis := Basis(Quaternion(toward_toe, Vector3(-side * .15, -.70, .70).lerp(Vector3(.82,-.55,.14),side_weight).normalized()))
 		var foot_pose := _bone_world(leg[2])
 		foot_pose.basis = (foot_basis * _rest_world[leg[2]].basis).orthonormalized()
 		_set_global(leg[2], foot_pose)
@@ -600,7 +629,21 @@ func _pose_skirt(i: int, saddle_swing: float) -> void:
 		_twist(id, Vector3.BACK, sign_x * (.18 + .12 * sin(forward*PI) + .07*saddle_swing)
 			+ _secondary.y * .075 + gust*.057*_boost)
 		_twist(id, Vector3.RIGHT, lerpf(-.10-.21*pull,-.34-.10*_boost,forward)
-			+ gust * (.020+.047*_boost) + .07*_lift)
+			+ gust * (.020+.047*_boost+.088*spark_gust+.022*side_weight) + .07*_lift - .14*spark_gust*(1.-forward) - .19*side_weight*forward)
+
+		if side_weight>.0:
+			# Drape the front panels over the joined knees in saddle space.
+			var frame := _bone_world(id)
+			var panel := smoothstep(.22,.80,forward)
+			var drape := Basis(Vector3.BACK,.953*panel+.016*gust)
+			var turn := Basis(Vector3.UP,1.53)
+			var flare := Basis(Vector3.BACK,sign_x*.09)
+			var target := drape*turn*flare*_rest_world[id].basis.orthonormalized()
+			frame.basis = frame.basis.orthonormalized().slerp(target,side_weight)
+			_set_global(id,frame)
+			_twist(_hems[i][section],Vector3.BACK,-1.02*panel*side_weight)
+		elif _hems[i][section]>=0:
+			_pose[_hems[i][section]] = _rest[_hems[i][section]]
 
 func _solve(upper: int, lower: int, end: int, target: Vector3, elbow_pole: Vector3) -> void:
 	var origin := _bone_world(upper).origin

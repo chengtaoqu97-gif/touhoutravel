@@ -187,6 +187,7 @@ func _advance_blade(dt: float) -> void:
 	var end:=at-facing.z*amount
 	var solid: Dictionary=combat.terrain.solid_hit(at,end)
 	if not solid.is_empty():end=solid.position
+	world.meadow_state.gust(at,end,true)
 	_sweep(at,end)
 	travel+=amount
 	at=end

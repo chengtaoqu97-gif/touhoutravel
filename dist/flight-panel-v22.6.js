@@ -301,7 +301,16 @@ const FlightPanel = (() => {
   $('#distancePanel').hidden=!open;
   $('#distanceControl').setAttribute('aria-expanded',String(open));
  }
+ function placeSeat(){
+  const seat=$('#sideSeat'), mount=$('#mountControl');
+  if(!seat||seat.hidden)return;
+  const left=mount.offsetLeft, top=mount.offsetTop;
+  seat.style.left=(left>innerWidth/2?left-57:left)+'px';
+  seat.style.top=(left>innerWidth/2?top+(mount.offsetHeight-42)/2:top+mount.offsetHeight+5)+'px';
+ }
  function flightMode(mounted){
+  $('#sideSeat').hidden=!mounted||!$('#game').classList.contains('touch-mode');
+  if(mounted)requestAnimationFrame(placeSeat);
   const button=$('#mountControl');
   const text=mounted?'收起扫帚':'骑上扫帚';
   button.querySelector('span').textContent=text;
@@ -354,6 +363,14 @@ const FlightPanel = (() => {
  function attach(){
   $('#cameraControl').onclick=()=>gameBound?.('camera',!firstPerson);
   $('#mountControl').onclick=()=>gameBound?.('mount',0);
+  const seat=document.createElement('button');
+  seat.id='sideSeat';seat.type='button';seat.textContent='横坐';seat.hidden=true;
+  seat.setAttribute('aria-label','切换横坐，快捷键 C');
+  seat.style.cssText='position:absolute;z-index:3;min-width:52px;height:42px;color:#ffebba;border:1px solid #dab574aa;background:#14182cd9;border-radius:22px;touch-action:manipulation;font-size:13px';
+  seat.onclick=()=>gameBound?.('seat',0);
+  $('#mountControl').after(seat);
+  new ResizeObserver(placeSeat).observe($('#mountControl'));
+  window.addEventListener('resize',placeSeat);
   $('#jumpTouch').onpointerdown=e=>{e.preventDefault();gameBound?.('jump',0)};
   $('#jumpTouch').onclick=e=>{if(e.detail===0)gameBound?.('jump',0)};
   for(const control of ['#runTouch','#boostTouch']){

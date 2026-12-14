@@ -37,6 +37,8 @@ var view_pivot := Node3D.new()
 var launch_origin := Vector3.ZERO
 var launch_age := 10.0
 var launch_impact := 0.0
+var side_saddle := false
+var seat_phase := 0.0
 var boost_weight := 0.0
 var summon_smile := 0.0
 var _summon_time := SUMMON_DURATION
@@ -83,6 +85,9 @@ func _mark_rider_layers(node: Node, part_is_head: bool = false) -> void:
 
 func set_mounted(next: bool, animate: bool = false) -> void:
 	mounted = next
+	side_saddle = false
+	seat_phase = 0.
+	if rider_visual: rider_visual.side_weight = 0.
 	grounded = not next
 	velocity = Vector3.ZERO
 	bank = 0.0
@@ -231,6 +236,10 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 		return
 	launch_age += delta
 	launch_impact = 1.0 - smoothstep(.04,.82,launch_age)
+	seat_phase = move_toward(seat_phase,1. if side_saddle else 0.,delta/.58)
+	var ease := smoothstep(0.,1.,seat_phase)
+	if rider_visual: rider_visual.side_weight = ease
+	if side_saddle: boost = false
 	var speed: float = float(SPEEDS[speed_mode])
 	if boost:
 		speed = maxf(52.5, speed * 1.42)
@@ -243,14 +252,19 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	var pitch_drive := look_pitch * (1.0 - smoothstep(.02,.7,absf(lift)))
 	var movement := heading * Vector3(axes.x * .84, -sin(pitch_drive) * axes.y * .56, cos(pitch_drive) * axes.y)
 	var target := movement * speed + Vector3.UP * lift * rise
+	var cap := minf(float(SPEEDS[speed_mode]),float(SPEEDS[1]))*.4*haste
+	target = target.lerp(target.limit_length(cap),ease)
 	var horizontal := Vector2(velocity.x, velocity.z)
 	var target_horizontal := Vector2(target.x, target.z)
 	var response := lerpf(6.7,3.65,maxf(float(speed_mode)*.5,.64 if boost else 0.0)) if axes.length_squared() > .001 else 8.4
+	response = lerpf(response,2.75,ease)
 	horizontal = horizontal.lerp(target_horizontal, 1.0 - exp(-response * delta))
-	var up_speed := lerpf(velocity.y, target.y, 1.0 - exp(-delta * 5.6))
+	var up_speed := lerpf(velocity.y, target.y, 1.0 - exp(-delta * lerpf(5.6,2.8,ease)))
 	velocity = Vector3(horizontal.x, up_speed, horizontal.y)
+	if side_saddle:
+		velocity = velocity.limit_length(lerpf(velocity.length(),minf(velocity.length(),cap),ease))
 	position += velocity * delta
-	var sprinting := (boost or speed_mode == 2) and axes.length_squared() > .20
+	var sprinting := not side_saddle and (boost or speed_mode == 2) and axes.length_squared() > .20
 	boost_weight = lerpf(boost_weight,smoothstep(3.0,15.0,velocity.length()) if sprinting else 0.0,1.0-exp(-delta*5.1))
 	_flight_pose(delta, axes, lift)
 

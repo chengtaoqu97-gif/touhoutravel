@@ -1,51 +1,144 @@
-extends RefCounted
+extends Node3D
 ## Deterministic near-field grass. Each patch is one bounded opaque draw.
 
 const Geography = preload("res://scripts/env/landscape.gd")
 const GRASS_SHADER := preload("res://shaders/flight_grass.gdshader")
 const PATCH_LENGTH := 18.0
-const FOREST_PATCHES := 11
+const TILE := 14.0
 const SHORE_PATCHES := 13
 const BRUSH_FIELD := preload("res://atlas_brush.png")
 
 
-static func attach(parent: Node3D, geography: Geography, compact: bool) -> void:
-	var grass := Node3D.new()
-	grass.name = "DynamicGrass"
-	parent.add_child(grass)
-	var material := ShaderMaterial.new()
+var material := ShaderMaterial.new()
+var mesh: ArrayMesh
+var blooms: ArrayMesh
+var brush: Image
+var geography: Geography
+var compact: bool
+var reach: float
+var knee: float
+var home := Vector2i(9999,9999)
+var live := {}
+var queue: Array[Vector2i] = []
+
+func setup(geo: Geography, lite: bool, knee_height: float) -> void:
+	geography = geo
+	compact = lite
+	knee = knee_height
+	name = "DynamicGrass"
 	material.shader = GRASS_SHADER
 	var fade := Vector2(24.0, 38.0) if compact else Vector2(40.0, 56.0)
 	material.set_shader_parameter("fade_distance", fade)
-	var mesh := _blade_tuft(3 if compact else 4)
+	reach = fade.y
+	mesh = _blade_tuft(3 if compact else 4)
 	mesh.surface_set_material(0, material)
-	var blooms := _daisies(2 if compact else 3)
+	blooms = _daisies(1 if compact else 2)
 	blooms.surface_set_material(0, material)
 	# Read the shared brush field once at build time. No extra shader
 	# texture read is needed per vertex or pixel on a phone.
-	var brush := BRUSH_FIELD.get_image()
+	brush = BRUSH_FIELD.get_image()
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 872119
 	var clusters := FastNoiseLite.new()
 	clusters.seed = 872119
 	clusters.frequency = .19
-	for index in FOREST_PATCHES:
-		var distance := (float(index) + .5) * PATCH_LENGTH
-		var center := geography.trail.sample_baked(distance)
-		var heading := (geography.trail.sample_baked(distance + 2.0) - center).normalized()
-		for side: float in [-1.0, 1.0]:
-			var lateral := Vector2(-heading.y, heading.x) * side
-			_patch(grass, geography, mesh, blooms, brush, rng, clusters, center + lateral * 8.9,
-				heading, Vector2(PATCH_LENGTH, 13.0), 360 if compact else 650, fade.y, false)
-
 	for index in SHORE_PATCHES:
 		var x := -127.0 + PATCH_LENGTH * float(index)
 		var center := Vector2(x, geography.shore_z(x) + 10.6)
 		var heading := Vector2(8.0, geography.shore_z(x + 4.0) - geography.shore_z(x - 4.0)).normalized()
-		_patch(grass, geography, mesh, blooms, brush, rng, clusters, center, heading, Vector2(PATCH_LENGTH, 18.0),
+		_patch(self, geography, mesh, blooms, brush, rng, clusters, center, heading, Vector2(PATCH_LENGTH, 18.0),
 			420 if compact else 760, fade.y, true)
 
+
+func prime(at: Vector3) -> void:
+	stream(at)
+	while live.size()<9 and not queue.is_empty():
+		_grow_tile(queue.pop_back())
+
+func stream(player: Vector3) -> void:
+	var xz := Vector2(player.x,player.z)
+	var key := Vector2i((xz/TILE).floor())
+	if home != key:
+		home = key
+		queue.clear()
+		var rings := ceili(reach/TILE)+1
+		for tile: Vector2i in live.keys():
+			if Vector2(home-tile).length()*TILE > reach+TILE*2.:
+				live[tile].queue_free()
+				live.erase(tile)
+		if geography.forest_weight(xz)>.001:
+			for z in range(-rings,rings+1):
+				for x in range(-rings,rings+1):
+					var tile := home+Vector2i(x,z)
+					if not live.has(tile) and Vector2(x,z).length()*TILE < reach+TILE*1.5:
+						queue.append(tile)
+			queue.sort_custom(func(a: Vector2i,b: Vector2i)->bool: return a.distance_squared_to(home)>b.distance_squared_to(home))
+	if queue.is_empty() or player.y-geography.height(xz)>reach+8.: return
+	# Keep work bounded on teleport. Build the tile underfoot before its neighbours.
+	var until := Time.get_ticks_usec() + (1550 if compact else 2350)
+	while not queue.is_empty() and Time.get_ticks_usec()<until:
+		_grow_tile(queue.pop_back())
+
+class Layout:
+	var origin: Vector3
+	var bounds := AABB()
+	var grass: Array[Transform3D] = []
+	var flowers: Array[Transform3D] = []
+	var tint := PackedColorArray()
+	var petals := PackedColorArray()
+
+func _grow_tile(tile: Vector2i) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	live[tile] = root
+	var data := layout(tile)
+	if data.flowers.is_empty(): return
+	_batch(root,mesh,data.grass,data.tint,data.bounds,data.origin,reach+15.,"ForestGrassPatch")
+	_batch(root,blooms,data.flowers,data.petals,data.bounds,data.origin,reach+15.,"ForestFlowers")
+
+func layout(tile: Vector2i) -> Layout:
+	var data := Layout.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(tile)^872119
+	var corner := Vector2(tile)*TILE
+	var origin := geography.point(corner+Vector2.ONE*TILE*.5)
+	data.origin = origin
+	var grid := 20 if compact else 28
+	var total := 0
+	var max_y := mesh.get_aabb().end.y
+	for i in grid*grid:
+		var pos := corner + (Vector2(i%grid,floori(float(i)/grid))+Vector2(rng.randf_range(.09,.91),rng.randf_range(.09,.91)))*TILE/grid
+		var forest := geography.forest_weight(pos)
+		if forest<.12: continue
+		var path := geography.road_clearance(pos)
+		if path<4.35 or rng.randf()>smoothstep(4.35,5.65,path): continue
+		var point := geography.point(pos)
+		if point.y<.16: continue
+		var uv := pos / 209.0 + Vector2(.27,.38)
+		var sample := brush.get_pixel(int(fposmod(uv.x,1.)*brush.get_width()),int(fposmod(uv.y,1.)*brush.get_height()))
+		var pigment := Color(rng.randf(),rng.randf(),sample.r*.48+sample.g*.52,forest)
+		var axes := Basis(Vector3.UP,rng.randf_range(0.,TAU))
+		var step := total%5
+		var height := (knee+.014)/max_y if step%2==1 else rng.randf_range(.69,1.06)
+		var scale_xz := rng.randf_range(.83,1.17)
+		if step==4:
+			height = rng.randf_range(1.1,1.56)
+			pigment.r = fposmod(.5+.24*sin(pos.x*1.7)+.24*sin(pos.y*1.3)+.13*pigment.r,1.)
+		var at := point-origin-Vector3.UP*.014
+		var t := Transform3D(axes.scaled(Vector3(scale_xz,height,scale_xz)),at)
+		data.bounds = data.bounds.expand(at)
+		if step==4:
+			data.flowers.append(t)
+			data.petals.append(pigment)
+		else:
+			data.grass.append(t)
+			data.tint.append(pigment)
+		total += 1
+	# Trim the last incomplete group so every occupied tile is exactly 2:2:1.
+	data.grass.resize(data.flowers.size()*4)
+	data.tint.resize(data.grass.size())
+	return data
 
 static func _patch(parent: Node3D, geography: Geography, mesh: ArrayMesh, blooms: ArrayMesh,
 		brush: Image, rng: RandomNumberGenerator,
@@ -63,7 +156,7 @@ static func _patch(parent: Node3D, geography: Geography, mesh: ArrayMesh, blooms
 		var position := center + heading * rng.randf_range(-.5, .5) * size.x
 		position += side * rng.randf_range(-.5, .5) * size.y
 		var point := geography.point(position)
-		var edge := smoothstep(2.5, 6.4, geography.path_distance(position))
+		var edge := smoothstep(4.35, 6.4, geography.road_clearance(position))
 		var patch := smoothstep(-.44, .44, clusters.get_noise_2d(position.x, position.y))
 		var density := edge * lerpf(.29, .98, patch)
 		if shore:
@@ -163,7 +256,7 @@ static func _daisies(count: int) -> ArrayMesh:
 			var left := centre + radial*.031 - tangent*.016
 			var right := centre + radial*.034 + tangent*.016
 			_triangle(surface,centre,left,tip,.65,1.0,1.0)
-			_triangle(surface,centre,tip,right,.65,1.0,1.0)
+			_triangle(surface,centre,right,tip,.65,1.0,1.0)
 			var next := phi+TAU/5.0
 			var pivot := centre + Vector3.UP*.005
 			_triangle(surface,pivot,pivot+radial*.015,pivot+Vector3(cos(next),0,sin(next))*.015,1.0,1.0,1.0)
@@ -177,5 +270,5 @@ static func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, 
 	for index in 3:
 		surface.set_normal(Vector3.UP)
 		surface.set_uv(Vector2(.5, base_flex if index < 2 else tip_flex))
-		surface.set_uv2(Vector2(part,0))
+		surface.set_uv2(Vector2(part,1. if index==2 and part>.45 and part<.9 else 0.))
 		surface.add_vertex(points[index])

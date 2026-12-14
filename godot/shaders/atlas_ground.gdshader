@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 #include "res://shaders/meadow_pigment.gdshaderinc"
+#include "res://shaders/meadow_state.gdshaderinc"
 
 #include "res://shaders/rider_contact.gdshaderinc"
 #include "res://shaders/hemisphere.gdshaderinc"
@@ -293,6 +294,12 @@ void fragment() {
 		float relief = (grain.b-.5)*grain_distance;
 		cover *= 1. + relief*mix(.39,.20,wet);
 		cover += vec3(.038,.029,.014)*max(0.,relief);
+	}
+	if (biome.y>.01 && eye_dist<170.) {
+		vec4 ground=meadow_sample(p);
+		float wear=max(ground.g*.68,ground.b)*(1.-path);
+		cover=mix(cover,vec3(.125,.091,.073)*(.74+.51*wash.r+.28*brush.g),wear);
+		cover+=vec3(.35,.065,.012)*ground.r;
 	}
 	vec3 valley_haze = mix(vec3(.192,.288,.354),vec3(.341,.392,.434),regions.r);
 	cover = mix(cover,valley_haze,off_atlas);

@@ -7,6 +7,7 @@ const FOREST := Vector2(-3200,1100)
 const SHRINE := Vector2(2040,630)
 const SAMPLES := 2049
 const HEIGHT_STEP := 2048.0 / 65535.0
+var road_mask: Image = preload("res://atlas_slopes.png").get_image()
 var trail := Curve2D.new()
 var data:Dictionary
 var pixels:PackedByteArray
@@ -52,6 +53,18 @@ func path_distance(p:Vector2)->float:
 	var i:=(z*SAMPLES+x)*3+2
 	var row:=i+3*SAMPLES
 	return lerpf(lerpf(pixels[i],pixels[i+3],grid.x-x),lerpf(pixels[row],pixels[row+3],grid.x-x),grid.y-z)*(12./255.)
+
+# Sample the same signed, bilinear road band as atlas_ground, including curves
+# where the coarser unsigned height atlas overestimates distance to the road.
+func road_clearance(p: Vector2) -> float:
+	var coarse := path_distance(p)
+	if coarse>=11.95: return coarse
+	var uv := _sample_indices(p)*.5
+	var x := mini(int(uv.x),1023)
+	var z := mini(int(uv.y),1023)
+	var a := lerpf(road_mask.get_pixel(x,z).b,road_mask.get_pixel(x+1,z).b,uv.x-x)
+	var b := lerpf(road_mask.get_pixel(x,z+1).b,road_mask.get_pixel(x+1,z+1).b,uv.x-x)
+	return minf(coarse,absf(lerpf(a,b,uv.y-z)-.5)*80.)
 
 func forest_weight(p:Vector2)->float:
 	return 1.0-smoothstep(.53,1.18,((p-FOREST)/Vector2(1700,1150)).length())

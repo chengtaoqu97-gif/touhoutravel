@@ -11,10 +11,12 @@ const WORLD_NW := Vector2(-8500, -5700)
 const WATER_LAYER := 2
 
 var mirror: Mirror
+var water_material: ShaderMaterial
 
 func configure(camera: Camera3D, _geography: RefCounted, low: bool, center: Vector2,
 		radius: Vector2, level: float, main_lake: bool) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
+	water_material = mat
 	mat.shader = preload("res://shaders/mobile_water.gdshader") if low else preload("res://shaders/water.gdshader")
 	mat.set_shader_parameter("center", center)
 	mat.set_shader_parameter("radius", radius)

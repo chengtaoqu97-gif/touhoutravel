@@ -28,7 +28,7 @@ void fragment() {
 	float terrain_depth = water_baked_depth(p);
 	vec3 wake = water_flight_wake(p, footprint, terrain_depth);
 	vec4 spell = spark_water_wave(surface_world, footprint, terrain_depth);
-	vec2 slope = water_slope(p - center, footprint) + wake.xy + spell.xy;
+	vec2 slope = water_slope(p, footprint) + wake.xy + spell.xy;
 	vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 	vec3 ray = reflect(-eye, normal);
 	float open_sky;
@@ -59,8 +59,7 @@ void fragment() {
 	float accept = submerged * agreement * smoothstep(.035,.32,depth);
 	vec3 bed = texture(scene_color, mix(SCREEN_UV, uv, accept)).rgb;
 	vec3 transmission = water_transmission(depth, refracted_ray);
-	vec2 caustic_position = mix(bottom.xz, candidate.xz, accept);
-	float caustic = water_caustic(caustic_position, depth, footprint) * genso_daylight;
+	float caustic = water_caustic(p, depth, footprint) * genso_daylight;
 	vec3 dry_edge=bed;
 	bed += vec3(.16,.18,.15) * caustic;
 	vec3 body = bed * transmission + water_volume(p, depth) * (1.0 - transmission);

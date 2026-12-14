@@ -47,6 +47,7 @@ var _needs_aim := true
 var _enabled := true
 var _rng := RandomNumberGenerator.new()
 var _q_since := -1
+var wind_strength := 0.0
 var fov_kick := 0.0
 var _shoulder := 0.0
 const FLASH := preload("res://shaders/combat/hit_flash.gdshader")
@@ -259,6 +260,7 @@ func cancel() -> void:
 	pending_shot = false
 	_q_since = -1
 	if mode == "laser":
+		if is_instance_valid(stage): stage.meadow_state.stop_laser()
 		laser_cd = 7.0
 	mode = "idle"
 	age = 0.0
@@ -390,6 +392,7 @@ func _start(next: String) -> void:
 
 func _end_spell() -> void:
 	if mode == "laser":
+		if is_instance_valid(stage): stage.meadow_state.stop_laser()
 		laser_cd = 7.0
 	mode = "idle"
 	age = 0.0
@@ -537,6 +540,11 @@ func _refresh_muzzle(dt: float) -> void:
 	muzzle = Transform3D(Basis.looking_at(direction,up),palm+direction*0.115)
 
 func trace_shot(a: Vector3,b: Vector3) -> Dictionary:
+	var result := _trace_segment(a,b)
+	stage.meadow_state.gust(a,result.get("position",b))
+	return result
+
+func _trace_segment(a: Vector3,b: Vector3) -> Dictionary:
 	var solid := terrain.solid_hit(a,b)
 	var end: Vector3 = solid.get("position",b)
 	var best := 1.0
@@ -701,6 +709,7 @@ func _beam_tick(dt: float) -> void:
 	var hit := terrain.solid_hit(muzzle.origin,muzzle.origin+direction*RANGE)
 	beam_end = hit.get("position",muzzle.origin+direction*RANGE)
 	var spark := mode == "spark"
+	stage.meadow_state.beam(muzzle.origin,beam_end,spark,dt)
 	_damage_clock -= dt
 	while _damage_clock <= -EPS:
 		_damage_clock += 0.10
@@ -740,10 +749,18 @@ func _beam_tick(dt: float) -> void:
 
 func _set_field(active: bool) -> void:
 	if active:
+		wind_strength = (.89+.11*sin(age*27.))*smoothstep(0.,.12,age+.03)*(1.-smoothstep(2.95,3.2,age))
+		RenderingServer.global_shader_parameter_set("spark_wind_dir",-direction.normalized())
+		RenderingServer.global_shader_parameter_set("spark_wind_strength",wind_strength)
+		stage.pilot.rider_visual.spark_gust = wind_strength
 		RenderingServer.global_shader_parameter_set("genso_spell_start",muzzle.origin)
 		RenderingServer.global_shader_parameter_set("genso_spell_end",beam_end)
 		RenderingServer.global_shader_parameter_set("genso_spell_power",1.0)
 	elif _field_live:
+		wind_strength = 0.
+		RenderingServer.global_shader_parameter_set("spark_wind_strength",0.)
+		if is_instance_valid(stage) and is_instance_valid(stage.pilot.rider_visual):
+			stage.pilot.rider_visual.spark_gust = 0.
 		RenderingServer.global_shader_parameter_set("genso_spell_power",0.0)
 	_field_live = active
 

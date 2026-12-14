@@ -112,6 +112,10 @@ var _perf_dt_avg := 0.016
 var _over_budget := 0.0
 var _headroom := 0.0
 var _lake_surface: Water
+const CloudBanks = preload("res://scripts/env/cloud_banks.gd")
+var clouds: CloudBanks
+var meadow: FlightGrass
+var meadow_state := preload("res://scripts/env/meadow_state.gd").new()
 var _perf_tier := 0
 var _native_ui := OS.has_feature("android") or "--native-ui" in OS.get_cmdline_user_args()
 var mats := {}
@@ -359,6 +363,7 @@ func _command(args: Array) -> void:
 			pilot.chase_distance=clampf(float(args[1]),1.85,8.0)
 			_update_pilot_camera()
 		"mount": _toggle_mount()
+		"seat": _side_seat(not pilot.side_saddle)
 		"jump": _ask_jump()
 		"run": running_touch=bool(args[1])
 		"craft": _craft(int(args[1]))
@@ -401,6 +406,7 @@ func _build(id:String) -> void:
 	overview=false
 	cinematic=0
 	pilot.snap(seat,target)
+	if id=="forest": meadow.prime(seat)
 	_clear_flight_effects()
 	jump_requested=false
 	running_touch=false
@@ -468,7 +474,15 @@ func _prepare_land() -> Array[Dictionary]:
 
 func _finish_land(old_slots: Array[Dictionary]) -> void:
 	nature.finish(geo)
-	FlightGrass.attach(land, geo, low)
+	clouds = CloudBanks.new()
+	land.add_child(clouds)
+	clouds.setup(mobile or low, cam.far, world_time)
+	meadow = FlightGrass.new()
+	land.add_child(meadow)
+	meadow.setup(geo, mobile or low, pilot.rider_visual.standing_knee_height())
+	meadow_state.bind(land,geo,meadow.material,terrain_tiles._material,mobile or low)
+	if _lake_surface:
+		preload("res://scripts/env/field_warmup.gd").draw(land,_lake_surface.water_material,meadow.mesh,meadow_state.fx)
 	preload("res://scripts/env/distant_birds.gd").attach(land, geo, low)
 	chests.setup(self)
 	_airlight()
@@ -632,15 +646,6 @@ func _forest() -> void:
 		if i%10==0:nature.add_rock(p,Vector3(1.58,.72,1.26)*rng.randf_range(.4,1.65))
 		elif i%3==0:_plant("add_fern",p,rng.randf_range(.65,1.15))
 		else:_plant("add_shrub",p,rng.randf_range(.59,1.50))
-	# Hydrangeas and pale woodland flowers cluster in clearings off the damp path.
-	for marker:float in [14.,30.,54.,78.]:
-		var mid:=geo.trail.sample_baked(marker)
-		var heading:=(geo.trail.sample_baked(marker+2.)-mid).normalized()
-		var side:=Vector2(-heading.y,heading.x)
-		for i in (14 if low else 28):
-			var uv:=mid+side*float(-1 if int(marker)%4==2 else 1)*rng.randf_range(2.8,5.9)
-			uv+=heading*rng.randf_range(-4.7,4.7)
-			nature.add_flower(geo.point(uv),rng.randf_range(.81,1.73),Nature.FLOWER_LILAC)
 	var count:=69
 	for i in count:
 		var at:=drops_rng.randf_range(13,130)
@@ -664,6 +669,7 @@ func _trail_flora() -> void:
 			var edge:=uv+side*direction*rng.randf_range(2.35,9.4)
 			var sr:=edge-Geography.SHRINE
 			if absf(sr.x)<8 and sr.y<53 and sr.y>-12:continue
+			if geo.forest_weight(edge)>.12 or geo.road_clearance(edge)<5.7:continue
 			var p:=geo.point(edge)
 			var scatter:=rng.randf()
 			if scatter<.08:_plant("add_shrub",p,rng.randf_range(.72,1.48))
@@ -1278,6 +1284,7 @@ func _input(e:InputEvent) -> void:
 			KEY_E:_interact()
 			KEY_R:_toggle_mount()
 			KEY_SPACE:_ask_jump()
+			KEY_C: _side_seat(not pilot.side_saddle)
 			KEY_V:_set_perspective(not pilot.first_person)
 			KEY_L:
 				if not api:
@@ -1314,6 +1321,7 @@ func _process(dt:float) -> void:
 	combat.set_enabled(not overview and cinematic <= 0.0 and not pilot.is_summoning())
 	combat.prepare_pose()
 	world_time=fposmod(world_time+dt,Lighting.Clock.SECONDS)
+	if clouds: clouds.advance(world_time, dt)
 	if not pack.rest_seconds.is_empty():
 		var returned := pack.advance_rest(dt)
 		if "rumia" in returned:combat.rumia.revive()
@@ -1335,6 +1343,9 @@ func _process(dt:float) -> void:
 	else:
 		_move_player(dt)
 	combat.advance(dt)
+	if meadow:
+		meadow.stream(pilot.position)
+		meadow_state.advance(dt,pilot.position,combat.wind_strength)
 	shrines.step(dt, pilot.position)
 	chests.step(dt, pilot.position)
 	aya_story.step(dt, pilot.position, paused or suspended or dialogue_active or overview or cinematic > 0.0 or combat.current_boss().active or rhythm != null or chests.is_locking_player())
@@ -1485,6 +1496,12 @@ func limit_rider_motion(start: Vector3) -> void:
 	pilot.position.y=maxf(floor_y,pos.y)
 	if not pilot.mounted and pilot.grounded: pilot.position.y=floor_y
 
+func _side_seat(value: bool) -> void:
+	if value and (not pilot.mounted or pilot.is_summoning() or combat.mode in ["charge","spark","laser"]
+			or paused or suspended or dialogue_active or combat.is_frozen() or chests.is_locking_player()): return
+	pilot.side_saddle = value
+	if api: api.seatMode(value)
+
 func _fly(dt:float, axes:Vector2, up:float) -> void:
 	var old:=pilot.position
 	var old_floor:=_camera_floor(old)
@@ -1496,6 +1513,7 @@ func _fly(dt:float, axes:Vector2, up:float) -> void:
 		if buff in [8,9]:buoyancy=1.45
 		elif buff in [4,5,6,Inventory.NECTAR]:buoyancy=1.10
 	var boost := running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
+	if pilot.side_saddle and combat.mode in ["charge","spark","laser"]: _side_seat(false)
 	pilot.step(dt, axes, up, speed_mode, boost, haste, buoyancy)
 	if pilot.is_summoning():
 		return
@@ -1534,6 +1552,7 @@ func _toggle_mount() -> void:
 	_update_pilot_camera()
 
 func _set_mount(mounted: bool, animate: bool = false) -> void:
+	if pilot.side_saddle: _side_seat(false)
 	pilot.set_mounted(mounted, animate)
 	running_touch=false
 	jump_requested=false

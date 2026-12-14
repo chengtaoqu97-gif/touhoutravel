@@ -114,7 +114,7 @@ vec3 water_wake_color(vec3 color, float foam) {
 	return mix(color, spray, foam * .92);
 }
 
-// Use the same artistic sky palette and actual cloud motion as Sky, then
+// Use the same artistic sky palette and mountain hues as Sky, then
 // mask it with the baked nearby/far ridge envelopes when no mirror is drawn.
 vec3 water_sky_reflection(vec3 ray, vec2 p, float seconds, out float clear_horizon) {
 	vec3 lifted = normalize(vec3(ray.x, max(.003, ray.y), ray.z));
@@ -145,11 +145,11 @@ vec3 water_sky_reflection(vec3 ray, vec2 p, float seconds, out float clear_horiz
 
 vec3 water_reflection(vec3 surface, vec3 eye, vec3 ray, out float open_sky) {
 	if (mirror_strength > .001) {
-		vec4 clip = mirror_projection * vec4(surface,1.0);
+		// Project a small tangent-plane offset in metres, never an unscaled NDC delta.
 		vec3 flat_ray = reflect(-eye,vec3(0.0,1.0,0.0));
-		vec4 change = mirror_projection * vec4(ray-flat_ray,0.0);
+		vec3 shift = clamp(ray-flat_ray,vec3(-.09),vec3(.09));
+		vec4 clip = mirror_projection * vec4(surface + shift * 2.1,1.0);
 		vec2 ndc = clip.xy / max(clip.w,.001);
-		ndc += (change.xy - ndc*change.w)*.23;
 		vec2 uv = ndc*vec2(.5,-.5)+.5;
 		vec2 edge = min(uv,1.0-uv);
 		float visibility = mirror_strength*smoothstep(0.0,.025,min(edge.x,edge.y))*step(.001,clip.w);
