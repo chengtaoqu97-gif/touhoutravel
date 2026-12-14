@@ -6,9 +6,10 @@ window.CombatHUD = (() => {
   const MAX_P = 200;
   const SPELL_COST = 100;
   const HEAL_COST = 50;
-  const names = {press: '射击', laser: '激光', spark: '极限火花', ice: '冰锥', moon: '宵暗月光弹'};
-  const keys = {press: '左键', laser: '右键 / E', spark: '轻点 Q', ice: 'F', moon: 'G'};
+  const names = {press: '射击', laser: '激光', spark: '极限火花', ice: '冰锥', moon: '宵暗月光弹', wind: '疾风刃'};
+  const keys = {press: '左键', laser: '右键 / E', spark: '轻点 Q', ice: 'F', moon: 'G', wind: 'X'};
   const tips = {
+    wind: 'X · 风符「疾风红叶刃」 · 贯穿敌人，冷却 4 秒',
     moon: '释放追踪月光弹，冷却 4 秒',
     ice: '扇形齐射五枚冰锥，冷却 3.5 秒',
     press: '点按射击，长按连射',
@@ -16,6 +17,7 @@ window.CombatHUD = (() => {
     spark: '轻点 Q 释放恋符，长按 Q 骑扫帚下降。消耗 100 P'
   };
   const icons = {
+    wind: '<path d="M2 16Q12 19 22 4Q18 21 2 16ZM9 7l3-5 1 5 4-1-4 6-6-1-2-5Z"/>',
     moon: '<path d="M18 3a9 9 0 1 0 3 13A9 9 0 0 1 18 3Z"/>',
     ice: '<path d="m18 2 2 5-14 14 5-13zM12 8l6-6M6 21 16 7"/>',
     press: '<path d="M3 21l6-4m-2 6 5-6"/><path d="m16.8 4 1.1 4.1L22 9.2l-4.1 1.1-1.1 4.2-1.2-4.2-4.1-1.1 4.1-1.1z"/><circle cx="10.2" cy="14.5" r="2.2"/>',
@@ -334,8 +336,10 @@ window.CombatHUD = (() => {
     }
   }
 
-  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true, hp = undefined, hpMax = undefined, autoFire = undefined, lockedName = '', freezeLeft = 0) {
+  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true, hp = undefined, hpMax = undefined, autoFire = undefined, lockedName = '', freezeLeft = 0, windOn = false, windCd = 0) {
     if (!root) return;
+    controls.wind.hidden = !windOn;
+    setAction(controls.wind, windCd, 4, '疾风刃', !windOn || windCd>.001 || newMode!=='idle' || freezeLeft>0, false);
     amount = clamp(power, MAX_P);
     laserCD = Math.max(0, Number(laserCooldown) || 0);
     sparkCD = Math.max(0, Number(sparkCooldown) || 0);
@@ -418,6 +422,9 @@ window.CombatHUD = (() => {
     } else if (e.type === 'keydown' && e.code === 'KeyH') {
       e.preventDefault();
       if (!e.repeat) aimInput('heal');
+    } else if (e.type === 'keydown' && e.code === 'KeyX' && !controls.wind.hidden) {
+      e.preventDefault();
+      if (!e.repeat) aimInput('wind');
     } else if (e.type === 'keydown' && e.code === 'KeyG' && !controls.moon.hidden) {
       e.preventDefault();
       if (!e.repeat) aimInput('moon');
@@ -483,7 +490,7 @@ window.CombatHUD = (() => {
       '<div class="combat-declare" role="status" hidden><span>恋符</span><strong>「极限火花」</strong></div>';
     $('game').appendChild(root);
     controls = Object.fromEntries([...root.querySelectorAll('[data-cast]')].map(b => [b.dataset.cast, b]));
-    controls.ice.hidden = controls.moon.hidden = true;
+    controls.wind.hidden = controls.ice.hidden = controls.moon.hidden = true;
     bossBar = document.createElement('section');
     bossBar.className = 'cirno-hud';
     bossBar.hidden = true;

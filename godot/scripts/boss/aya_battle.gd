@@ -139,6 +139,8 @@ func damage(amount: int) -> void:
 	var at := story.position
 	_end()
 	combat.pool.burst(at,true,true)
+	# Save before opening the epilogue. The world stays paused throughout it.
+	combat.gale.drop(at)
 	stage.pack.begin_rest("aya")
 	stage.pack.mark_quest_flag("aya_defeated")
 	stage.quests.on_flag_changed("aya_defeated")

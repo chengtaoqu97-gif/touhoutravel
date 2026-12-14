@@ -223,6 +223,7 @@ var spell: Label
 var flash: ColorRect
 var revivals: Dictionary = {}
 var moon_button: Button
+var wind_button: Button
 var stick: TextureRect
 var knob: TextureRect
 var last_photo := ""
@@ -611,6 +612,12 @@ func _build() -> void:
 		_place(moon_button,12,152)
 	ice_button.hide()
 	moon_button.hide()
+	wind_button = _icon_button(cluster,"风符「疾风红叶刃」","wind",func(): world._command(["combat","wind"]),Vector2(65,65))
+	if ui_theme=="wa":
+		_place(wind_button,200,171)
+	else:
+		_place(wind_button,167,160)
+	wind_button.hide()
 
 	# Movement column left of the cluster.
 	var motion := Control.new()
@@ -924,7 +931,7 @@ func _icon_button(parent: Control, title: String, icon: String, action: Callable
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.texture = _tex(icon)
+	art.texture = preload("res://scripts/mobile/wind.svg") if icon=="wind" else _tex(icon)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var seal := ShaderMaterial.new()
 	seal.shader = SEAL
@@ -1191,7 +1198,7 @@ func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String 
 	current_speed = roundi(speed*3.6)
 	wild_status = extra
 	_refresh_stats()
-func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3,auto_fire: bool = true,locked_name: String = "",freeze_left: float = 0.0) -> void:
+func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3,auto_fire: bool = true,locked_name: String = "",freeze_left: float = 0.0, wind_on: bool = false, wind_cd: float = 0.0) -> void:
 	var dirty := false
 	if absf(pmeter.power - power) > 0.2:
 		pmeter.power = power
@@ -1224,6 +1231,9 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 		_refresh_stats()
 	var laser_eq: bool = world.pack.is_skill_equipped("laser") if world != null else true
 	var spark_eq: bool = world.pack.is_skill_equipped("spark") if world != null else true
+	wind_button.visible = wind_on
+	wind_button.disabled = not enabled or mode!="idle" or wind_cd>.001 or freeze_left>0.
+	_seal(wind_button,wind_cd/4.)
 	laser_button.visible = laser_eq
 	laser_button.disabled = not enabled or not laser_eq or (mode!="laser" and laser_wait>0.01)
 	_highlight(laser_button, mode == "laser")
@@ -1379,7 +1389,7 @@ func _show_settings() -> void:
 		var pick := _button(picks, ("✓ " if id == ui_theme else "") + THEME_NAMES[id], save_theme.bind(id), false)
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag_rows.add_child(_panel_label("妖精与首领战败后休养一个昼夜\n游玩 10 分钟后，便会重返原地。", 16))
-	for id: String in ["cirno","rumia"]:
+	for id: String in ["cirno","rumia","aya"]:
 		revivals[id]=_button(bag_rows,"",_revive.bind(id),false)
 	_refresh_revival()
 	_button(bag_rows,"重温序幕漫画剧情",_open_prologue,false)
@@ -1395,6 +1405,9 @@ func _refresh_revival() -> void:
 		var seconds:=ceili(float(world.pack.rest_seconds.get(id,0.)))
 		var who:="露米娅" if id=="rumia" else "琪露诺"
 		var site: String=" · "+world.combat.rumia.whereabouts() if id=="rumia" else " · 已在雾之湖"
+		if id=="aya":
+			who="射命丸文"
+			site=" · 已在妖怪之山北岭"
 		button.disabled=seconds<=0
 		button.text=who+(" · 立即复活（%d:%02d）" % [floori(seconds/60.),seconds%60] if seconds>0 else site)
 
@@ -1465,6 +1478,7 @@ func _show_bag(station_id: String) -> void:
 		info.add_child(_panel_label("普通的魔法使 · 背包 %d / 24" % used_slots, 16))
 		var spells_line := "已掌握：八卦炉"
 		if world.pack.ice_unlocked: spells_line += " · 冰锥"
+		if world.pack.wind_unlocked: spells_line += " · 疾风红叶刃"
 		if world.pack.moon_unlocked: spells_line += " · 宵暗月光弹"
 		info.add_child(_panel_label(spells_line, 15))
 		var tally: Dictionary = save_data.get("wild", {})
@@ -1483,6 +1497,10 @@ func _show_bag(station_id: String) -> void:
 		if int(items[i]) <= 0: continue
 		var entry := _button(grid,"%s × %d" % [Inventory.ITEMS[i],int(items[i])],(_use.bind(i) if Inventory.usable(i) else Callable()),false)
 		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if world.pack.seen.has(Inventory.FEATHER):
+		bag_rows.add_child(_panel_label("天狗疾风羽 · "+Inventory.FEATHER_NOTE,16))
+	if world.pack.amounts[Inventory.FEATHER]>0 and world.pack.can_discard(Inventory.FEATHER):
+		_button(bag_rows,"丢弃一枚疾风羽",func(): world._command(["discard",Inventory.FEATHER]); _show_bag(station_id),false)
 	if grid.get_child_count() == 0:
 		bag_rows.add_child(_panel_label("背包是空的。低空飞进魔法森林，靠近蘑菇后采集。", 17))
 	if items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0 and world.pack.can_discard(Inventory.CRYSTAL):
@@ -1497,8 +1515,11 @@ func _show_bag(station_id: String) -> void:
 					parts.append("%s×%d" % [Inventory.ITEMS[part],int(Inventory.RECIPES[recipe].parts[part])])
 				_button(bag_rows,"制作 %s（%s）" % [Inventory.ITEMS[recipe],"、".join(parts)],_craft.bind(recipe,station_id),false)
 	var spells: bool = station_id=="alchemy" and ((not world.pack.ice_unlocked and items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0) or (not world.pack.moon_unlocked and items.size()>Inventory.DUSK and int(items[Inventory.DUSK])>0))
-	if spells:
+	var learn_wind: bool=station_id=="alchemy" and not world.pack.wind_unlocked and world.pack.amounts[Inventory.FEATHER]>0
+	if spells or learn_wind:
 		bag_rows.add_child(_panel_label("永久魔法", 18, true))
+	if learn_wind:
+		_button(bag_rows,"天狗疾风羽 × 1 · 炼制风符「疾风红叶刃」",_craft.bind(Inventory.WIND_RECIPE,station_id),false)
 	if station_id=="alchemy" and not world.pack.ice_unlocked and items.size()>Inventory.CRYSTAL and int(items[Inventory.CRYSTAL])>0:
 		_button(bag_rows,"用冰晶炼制冰锥魔法",_craft.bind(Inventory.ICE_RECIPE,station_id),false)
 	if station_id=="alchemy" and not world.pack.moon_unlocked and items.size()>Inventory.DUSK and int(items[Inventory.DUSK])>0:
@@ -1522,7 +1543,7 @@ func _show_circle(cid: String) -> void:
 	skill_grid.add_theme_constant_override("h_separation", 8)
 	skill_grid.add_theme_constant_override("v_separation", 6)
 	bag_rows.add_child(skill_grid)
-	var skills := [["laser", "激光魔法", true], ["spark", "恋符「极限火花」", true], ["ice", "冰锥攻击", world.pack.ice_unlocked], ["moon", "宵暗月光弹", world.pack.moon_unlocked]]
+	var skills := [["laser", "激光魔法", true], ["spark", "恋符「极限火花」", true], ["ice", "冰锥攻击", world.pack.ice_unlocked], ["moon", "宵暗月光弹", world.pack.moon_unlocked], ["wind","疾风红叶刃",world.pack.wind_unlocked]]
 	for sk in skills:
 		var sid: String = str(sk[0])
 		var sname: String = str(sk[1])
@@ -1671,6 +1692,9 @@ func _show_quests(filter_cat: String = "all", selected_id: String = "") -> void:
 	if shown == 0:
 		bag_rows.add_child(_panel_label("暂无支线委托 · 后续版本将在幻想乡各地陆续开放更多主线章节与支线任务！", 16))
 
+	if world.pack.seen.has(Inventory.FEATHER):
+		bag_rows.add_child(_panel_label("天狗疾风羽",19,true))
+		bag_rows.add_child(_panel_label(Inventory.FEATHER_NOTE,16))
 	# Compact wild encounter tally at the bottom
 	var tally: Dictionary = save_data.get("wild", {})
 	bag_rows.add_child(_panel_label("野外见闻  蓝点 %d · 妖精 %d · 毛玉 %d · 向日葵妖精 %d · 幽灵 %d" % [

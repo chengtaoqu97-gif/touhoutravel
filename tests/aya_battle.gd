@@ -81,8 +81,57 @@ func run() -> void:
 	fight.immune=0.
 	fight.strike()
 	check(not fight.active and combat.hp==3 and w.pilot.position.distance_to(home)>40.,"defeat, last circle and reset")
+	check_gale(w,combat)
 	print("Peak ",peak,", failures ",failures)
 	for frame in 3: await process_frame
 	w.queue_free()
 	for frame in 5: await process_frame
 	quit(1 if failures else 0)
+
+func check_gale(w: Node, combat: Node) -> void:
+	var pack: RefCounted=w.pack
+	var gale: Node=combat.gale
+	check(pack.feather_drops==1 and pack.amounts[20]==0,"saved feather after outro")
+	var old:=preload("res://scripts/player/flight_inventory.gd").new()
+	old.restore({"quest_flags":{"aya_defeated":true}})
+	old.restore(JSON.parse_string(JSON.stringify(old.snapshot())))
+	check(old.amounts[20]==1 and old.seen.has(20),"step 3 migration exactly once")
+	w.pilot.snap(pack.feather_pos+Vector3.LEFT*8.,pack.feather_pos)
+	pack.amounts[0]=24
+	for i in 30:gale.advance(1./30.)
+	check(pack.feather_drops==1 and pack.amounts[20]==0,"full bag keeps pending drop")
+	pack.take_one(0)
+	gale.advance(.05)
+	check(pack.feather_drops==0 and pack.amounts[20]==1 and not pack.can_discard(20),"magnetic collection, last feather protected")
+	w._craft(21)
+	check(not pack.wind_unlocked and pack.amounts[20]==1,"no crafting outside circle")
+	var first: Dictionary=w.shrines.metadata_list()[0]
+	var loc: Vector3=w.shrines.get_circle(str(first.id)).pos
+	w.pilot.snap(loc+Vector3.UP*.2,loc+Vector3.FORWARD*6.)
+	w.shrines.begin_activation(str(first.id))
+	for step in 22:w.shrines.step(.10,w.pilot.position)
+	check(w.shrines.near_activated(w.pilot.position),"real activation completed")
+	w._craft(21)
+	check(pack.wind_unlocked and pack.amounts[20]==0 and pack.seen.has(20),"activated circle consumes exactly one feather")
+	w._command(["toggle_skill","wind"])
+	old.restore(JSON.parse_string(JSON.stringify(pack.snapshot())))
+	check(not gale.ready_to_cast() and old.wind_unlocked and not old.is_skill_equipped("wind"),"unequip and save round trip")
+	w._command(["toggle_skill","wind"])
+	check(gale.ready_to_cast(),"re-equip")
+	w._update_pilot_camera()
+	combat.power=0.
+	combat.set_enabled(true)
+	combat.command("wind")
+	check(gale.cooldown==4. and combat.power==0. and gale.active,"no P cost, 4s cooldown")
+	var from: Vector3=loc+Vector3.UP*55.
+	gale.at=from
+	gale.facing=Basis.IDENTITY
+	for i in 2:
+		combat.targets[i].global_position=from+Vector3.FORWARD*(4.+5.*i)+Vector3.UP*.4
+	gale.prior.clear()
+	gale.advance(.17)
+	check(gale.struck.size()==2,"one swept blade pierces two targets")
+	gale.advance(3.80)
+	check(not gale.ready_to_cast(),"cooldown blocks recast before 4s")
+	gale.advance(.035)
+	check(gale.ready_to_cast(),"ready after 4s")

@@ -295,9 +295,10 @@ func _command(args: Array) -> void:
 			_teleport_to_circle(str(args[1]))
 		"revive":
 			var id := str(args[1])
-			if id in ["cirno","rumia"] and pack.rest_seconds.erase(id):
+			if id in ["cirno","rumia","aya"] and pack.rest_seconds.erase(id):
 				if id=="cirno":combat.encounter.return_to_lake()
-				else:combat.rumia.revive()
+				elif id=="rumia":combat.rumia.revive()
+				else:aya_story.configure(self)
 				_sync_journal()
 		"save_rest":
 			if not pack.rest_seconds.is_empty(): _sync_journal()
@@ -896,9 +897,19 @@ func _craft(item: int) -> void:
 			break
 	if station.is_empty() and shrines.near_activated(pilot.position):
 		station = "alchemy"
+	if item==Inventory.WIND_RECIPE:
+		if not shrines.near_activated(pilot.position):
+			if api:api.message("请在已激活的魔法阵炼制疾风红叶刃")
+			return
+		station="alchemy"
 	if pack.craft(item,station):
 		_sync_journal()
-		if item in [Inventory.ICE_RECIPE,Inventory.MOON_RECIPE]:
+		if item==Inventory.WIND_RECIPE:
+			combat.pool.burst(pilot.position+Vector3.UP,true,true)
+			combat._sound("pickup")
+			combat._notify()
+			if api:api.message("已领悟并装备风符「疾风红叶刃」")
+		elif item in [Inventory.ICE_RECIPE,Inventory.MOON_RECIPE]:
 			for place in places:
 				if place.action=="alchemy":
 					combat.pool.burst(place.pos+Vector3.UP,true,true)
@@ -1158,7 +1169,7 @@ func _finish_dialogue(id: String) -> void:
 		aya_story.fight.begin()
 	elif id == "aya_outro":
 		if api:
-			api.message("天狗风壁已散 · 射命丸文退治成功")
+			api.message("天狗风壁已散 · 靠近黑羽拾取天狗疾风羽")
 
 func _interact() -> void:
 	if paused or suspended or dialogue_active or cinematic>0 or overview:return

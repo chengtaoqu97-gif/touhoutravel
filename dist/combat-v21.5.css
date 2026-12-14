@@ -315,3 +315,13 @@
   transform-origin:left;
   transition:transform .08s linear;
 }
+
+/* Fifth slot stays outside the shooting arc. Use the same seal as native. */
+.combat-actions .combat-action[hidden] {display:none !important}
+.touch-mode .combat-action.combat-wind {--emblem:url(assets/wind.svg)}
+:root:not([data-ui=classic]) .touch-mode .combat-action.combat-wind {
+ right:124px;bottom:122px;width:48px;height:48px;min-width:48px;min-height:48px;
+}
+:root[data-ui=wa] .touch-mode .combat-action.combat-wind {
+ right:149px;bottom:129px;width:46px;height:46px;min-width:46px;min-height:46px;
+}

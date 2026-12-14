@@ -41,6 +41,7 @@ var muzzle := Transform3D.IDENTITY
 var _damage_clock := 0.0
 var _hud_clock := 0.0
 var _previous_hud: Array = []
+var gale := preload("res://scripts/combat/maple_gale.gd").new()
 var _field_live := false
 var _needs_aim := true
 var _enabled := true
@@ -69,6 +70,7 @@ var _ice_cage_shake := 0.0
 func _ready() -> void:
 	_flash_material.shader = FLASH
 	add_child(pool)
+	add_child(gale)
 	add_child(art)
 	add_child(_waist_markers)
 	add_child(encounter)
@@ -96,6 +98,7 @@ func _ready() -> void:
 func configure(world: Node) -> void:
 	stage = world
 	terrain.configure(world)
+	gale.configure(self)
 	_previous_hud.clear()
 	cancel()
 	pool.clear()
@@ -140,10 +143,11 @@ func configure(world: Node) -> void:
 func _notify() -> void:
 	if not stage.api: return
 	var remaining := maxf(0.,5.0-age) if mode=="laser" else 0.
-	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP,auto_fire,locked_name,ceili(freeze_left*10)]
+	var wind_on: bool = stage.pack.wind_unlocked and stage.pack.is_skill_equipped("wind")
+	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP,auto_fire,locked_name,ceili(freeze_left*10),wind_on,ceili(gale.cooldown*10)]
 	if state != _previous_hud:
 		_previous_hud = state
-		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP,auto_fire,locked_name,freeze_left)
+		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP,auto_fire,locked_name,freeze_left,wind_on,gale.cooldown)
 
 func is_frozen() -> bool:
 	return freeze_left > 0.001
@@ -274,6 +278,15 @@ func command(action: String) -> void:
 	if stage.tour_running:
 		stage._set_tour(false)
 	match action:
+		"wind":
+			if mode!="idle" or is_frozen() or not gale.ready_to_cast():return
+			_refresh_muzzle(0.)
+			gale.cast(muzzle.origin,direction)
+			peaceful=0.
+			pulse=1.
+			presence=1.
+			_sound("ice")
+			_notify()
 		"moon":
 			if stage.pack.moon_unlocked and stage.pack.is_skill_equipped("moon") and rumia.moon_cd<=EPS and mode=="idle":
 				_refresh_muzzle(0.)
@@ -367,6 +380,7 @@ func native_input(event: InputEvent) -> void:
 			struggle_freeze()
 			return
 		if event.keycode == KEY_T and event.pressed: command("autofire")
+		if event.keycode == KEY_X and event.pressed and not event.echo: command("wind")
 		if event.keycode == KEY_G and event.pressed: command("moon")
 		if event.keycode == KEY_F and event.pressed: command("ice")
 		if event.keycode == KEY_H and event.pressed: command("heal")
@@ -686,6 +700,7 @@ func advance(dt: float) -> void:
 	rumia.step(dt)
 	encounter.step(dt)
 	wild.step(dt)
+	gale.advance(dt)
 	var boss := current_boss()
 	var wild_fight := wild.engaged_any() or wild.field.enemy.count > 0
 	_waist_markers.update_marker(stage.cam, encounter.core(), boss.active or wild_fight, boss.field.nearby_fire or wild.field.nearby_fire, dt)

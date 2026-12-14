@@ -15,8 +15,11 @@ const ECTOPLASM := 16
 const STAR_TONIC := 17
 const GALE_TONIC := 18
 const SUNSHADE_TONIC := 19
+const FEATHER := 20
+const WIND_RECIPE := 21
+const FEATHER_NOTE := "幻想乡最快鸦天狗掉下的黑羽，拿在手里都感觉轻飘飘的，炼成魔法肯定快得离谱！"
 const ITEMS := ["米色普通蘑菇", "红色帽蘑菇", "蓝色帽蘑菇", "彩虹色奇幻蘑菇", "苹果", "梨", "蘑菇火锅", "疾风药", "浮空药", "虹彩药", "琪露诺的冰晶","宵暗结晶",
-	"自然灵露", "亮晶晶的文钱", "软绵魔力绒球", "日向花蜜", "冰冷灵质", "星辉回灵药", "疾风轻身药", "日影护身药"]
+	"自然灵露", "亮晶晶的文钱", "软绵魔力绒球", "日向花蜜", "冰冷灵质", "星辉回灵药", "疾风轻身药", "日影护身药", "天狗疾风羽"]
 const RECIPES := {
 	6: {"station": "hotpot", "parts": {0: 3}},
 	7: {"station": "alchemy", "parts": {1: 2}},
@@ -39,6 +42,9 @@ var crystal_pending: bool:
 var crystal_pos := Vector3.ZERO
 var dusk_drops := 0
 var dusk_pos := Vector3.ZERO
+var wind_unlocked := false
+var feather_drops := 0
+var feather_pos := Vector3.ZERO
 var moon_unlocked := false
 var ice_unlocked := false
 ## Rumia night-battle prerequisite: must talk to Rumia by Misty Lake during daytime first.
@@ -47,7 +53,7 @@ var rumia_met_day := false
 var activated_circles: Dictionary = {}
 var last_circle := ""
 ## Equipped combat skills & spellcards (can be toggled at any activated magic circle).
-var equipped_skills: Dictionary = {"laser": true, "spark": true, "ice": true, "moon": true}
+var equipped_skills: Dictionary = {"laser": true, "spark": true, "ice": true, "moon": true, "wind": true}
 ## Extensible quest progress flags and currently tracked quest id.
 var quest_flags: Dictionary = {}
 var tracked_quest := "main_anomaly_cirno"
@@ -73,6 +79,12 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 		for i in mini(source.size(), ITEMS.size()):
 			if source[i] is float or source[i] is int:
 				amounts[i] = clampi(int(source[i]), 0, 10000)
+	wind_unlocked = data.get("wind_unlocked",false)==true
+	feather_drops = clampi(int(data.get("feather_drops",0)),0,10000)
+	feather_pos = Vector3.ZERO
+	var fp: Variant = data.get("feather_pos",[])
+	if fp is Array and fp.size()==3:
+		feather_pos = Vector3(float(fp[0]),float(fp[1]),float(fp[2]))
 	moon_unlocked = data.get("moon_unlocked",false)==true
 	rumia_met_day = data.get("rumia_met_day",false)==true
 	dusk_drops=maxi(0,int(data.get("dusk_drops",0)))
@@ -114,7 +126,7 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 				activated_circles[cid] = true
 	last_circle = str(data.get("last_circle", ""))
 	var eq_raw: Variant = data.get("equipped_skills", {})
-	for sk: String in ["laser", "spark", "ice", "moon"]:
+	for sk: String in ["laser", "spark", "ice", "moon", "wind"]:
 		equipped_skills[sk] = (eq_raw.get(sk, true) == true) if eq_raw is Dictionary else true
 	quest_flags.clear()
 	var qf_raw: Variant = data.get("quest_flags", {})
@@ -127,6 +139,11 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 		quest_flags["cirno_defeated"] = true
 	if moon_unlocked or amounts[DUSK] > 0 or rest_seconds.has("rumia"):
 		quest_flags["rumia_defeated"] = true
+	# Step 3 saves already earned a feather. Migrate once, even if the bag is full.
+	if quest_flags.has("aya_defeated") and not quest_flags.has("aya_rewarded"):
+		if feather_drops==0 and not wind_unlocked and amounts[FEATHER]==0:
+			if not store_item(FEATHER): feather_drops=1
+		mark_quest_flag("aya_rewarded")
 	tracked_quest = str(data.get("tracked_quest", "main_anomaly_cirno"))
 	if tracked_quest.is_empty():
 		tracked_quest = "main_anomaly_cirno"
@@ -139,7 +156,7 @@ func activate_circle(id: String) -> void:
 	last_circle = id
 
 func set_skill_equipped(skill_id: String, equipped: bool) -> void:
-	if skill_id in ["laser", "spark", "ice", "moon"]:
+	if skill_id in ["laser", "spark", "ice", "moon", "wind"]:
 		equipped_skills[skill_id] = equipped
 
 func is_skill_equipped(skill_id: String) -> bool:
@@ -160,6 +177,7 @@ func advance_rest(dt: float) -> Array[String]:
 	return returned
 
 func can_discard(item: int) -> bool:
+	if item==FEATHER:return wind_unlocked or amounts[FEATHER]>1
 	if item==DUSK:return moon_unlocked or amounts[DUSK]>1
 	return item != CRYSTAL or ice_unlocked or amounts[CRYSTAL] > 1
 
@@ -183,6 +201,11 @@ func add_points(amount: int) -> void:
 	wild["points"] = int(wild.get("points", 0)) + amount
 
 func craft(item: int, station: String) -> bool:
+	if item==WIND_RECIPE:
+		if station!="alchemy" or wind_unlocked or not take_one(FEATHER):return false
+		wind_unlocked=true
+		set_skill_equipped("wind", true)
+		return true
 	if item==MOON_RECIPE:
 		if station!="alchemy" or moon_unlocked or not take_one(DUSK):return false
 		moon_unlocked=true
@@ -209,4 +232,6 @@ func take_one(item: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate(), "quest_flags": quest_flags.duplicate(), "tracked_quest": tracked_quest}
+	return {"wind_unlocked":wind_unlocked, "feather_drops":feather_drops,
+		"feather_pos":[feather_pos.x,feather_pos.y,feather_pos.z],
+		"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate(), "quest_flags": quest_flags.duplicate(), "tracked_quest": tracked_quest}
