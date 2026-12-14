@@ -159,6 +159,12 @@ class MiniMap extends Control:
 				])
 				draw_colored_polygon(star, Color("#ffdf59"))
 				draw_polyline(star + PackedVector2Array([star[0]]), Color("#3a2204"), 1.3, true)
+			elif kind == 6:
+				var dr := 4.4
+				draw_circle(pos, dr + 2.0, Color(1.0, 0.85, 0.30, 0.28))
+				var ch := PackedVector2Array([pos + Vector2(0, -dr), pos + Vector2(dr, 0), pos + Vector2(0, dr), pos + Vector2(-dr, 0)])
+				draw_colored_polygon(ch, Color("#ffd54a"))
+				draw_polyline(ch + PackedVector2Array([ch[0]]), Color("#3a2204"), 1.2, true)
 			elif kind == 3 or kind == 4:
 				var cr := 6.0 if kind == 4 else 4.8
 				var col := Color("#ffd966") if kind == 4 else Color("#5ad6ff")
@@ -1198,7 +1204,7 @@ func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String 
 	current_speed = roundi(speed*3.6)
 	wild_status = extra
 	_refresh_stats()
-func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3,auto_fire: bool = true,locked_name: String = "",freeze_left: float = 0.0, wind_on: bool = false, wind_cd: float = 0.0) -> void:
+func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3,auto_fire: bool = true,locked_name: String = "",freeze_left: float = 0.0, wind_on: bool = false, wind_cd: float = 0.0, mimic_progress: float = -1.0) -> void:
 	var dirty := false
 	if absf(pmeter.power - power) > 0.2:
 		pmeter.power = power
@@ -1223,9 +1229,12 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 			lock_label.text = "◎ 锁定 · " + locked_name
 	if is_instance_valid(freeze_overlay) and is_instance_valid(freeze_button):
 		var frozen := enabled and freeze_left > 0.02
+		var mimic_trapped := enabled and mimic_progress >= 0.0
 		freeze_overlay.visible = frozen
-		freeze_button.visible = frozen
-		if frozen:
+		freeze_button.visible = frozen or mimic_trapped
+		if mimic_trapped:
+			freeze_button.text = "💢 被宝箱怪咬住了 (%d%%) · 狂点加速挣脱！" % roundi(clampf(mimic_progress, 0.0, 1.0) * 100.0)
+		elif frozen:
 			freeze_button.text = "❄ 已被冰冻 (%.1fs) · 狂点加速挣脱！" % freeze_left
 	if dirty:
 		_refresh_stats()
@@ -1495,7 +1504,8 @@ func _show_bag(station_id: String) -> void:
 	bag_rows.add_child(grid)
 	for i in mini(items.size(),Inventory.ITEMS.size()):
 		if int(items[i]) <= 0: continue
-		var entry := _button(grid,"%s × %d" % [Inventory.ITEMS[i],int(items[i])],(_use.bind(i) if Inventory.usable(i) else Callable()),false)
+		var verb := " [投掷]" if Inventory.is_attack_potion(i) else (" [使用]" if Inventory.usable(i) else "")
+		var entry := _button(grid,"%s × %d%s" % [Inventory.ITEMS[i],int(items[i]),verb],(_use.bind(i) if Inventory.usable(i) else Callable()),false)
 		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if world.pack.seen.has(Inventory.FEATHER):
 		bag_rows.add_child(_panel_label("天狗疾风羽 · "+Inventory.FEATHER_NOTE,16))
@@ -1571,7 +1581,10 @@ func _show_circle(cid: String) -> void:
 
 func _use(id: int) -> void:
 	world._command(["use",id])
-	_show_bag("")
+	if Inventory.is_attack_potion(id):
+		bag.hide()
+	else:
+		_show_bag("")
 
 func _craft(id: int,station_id: String) -> void:
 	world._command(["craft",id])
@@ -1697,6 +1710,11 @@ func _show_quests(filter_cat: String = "all", selected_id: String = "") -> void:
 		bag_rows.add_child(_panel_label(Inventory.FEATHER_NOTE,16))
 	# Compact wild encounter tally at the bottom
 	var tally: Dictionary = save_data.get("wild", {})
+	var cs: Dictionary = save_data.get("chest_stats", {})
+	bag_rows.add_child(_panel_label("寻宝见闻  宝箱 %d/%d（森%d · 湖%d · 山%d · 假箱%d）" % [
+		int(cs.get("opened_total", 0)), int(cs.get("total", 150)),
+		int(cs.get("forest_opened", 0)), int(cs.get("lake_opened", 0)), int(cs.get("mountain_opened", 0)),
+		int(cs.get("mimics_opened", 0))], 14))
 	bag_rows.add_child(_panel_label("野外见闻  蓝点 %d · 妖精 %d · 毛玉 %d · 向日葵妖精 %d · 幽灵 %d" % [
 		int(tally.get("points", 0)), int(tally.get("fairy", 0)), int(tally.get("kedama", 0)),
 		int(tally.get("sunflower", 0)), int(tally.get("phantom", 0))], 14))

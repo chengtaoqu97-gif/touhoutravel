@@ -286,7 +286,26 @@ window.MiniMapHUD = (() => {
       }
       const ex = cx + rx, ey = cy + ry;
       const kind = e[2];
-      if (kind === 5) {
+      if (kind === 6) {
+        // World chest marker (mimics disguised identically until opened)
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 224, 92, 0.25)';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffd54a';
+        ctx.strokeStyle = '#382204';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(ex, ey - 4.8);
+        ctx.lineTo(ex + 4.8, ey);
+        ctx.lineTo(ex, ey + 4.8);
+        ctx.lineTo(ex - 4.8, ey);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (kind === 5) {
         // Tracked quest golden star beacon
         const qr = 10.5 + pulse * 2.4;
         ctx.save();

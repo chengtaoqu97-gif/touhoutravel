@@ -18,8 +18,21 @@ const SUNSHADE_TONIC := 19
 const FEATHER := 20
 const WIND_RECIPE := 21
 const FEATHER_NOTE := "幻想乡最快鸦天狗掉下的黑羽，拿在手里都感觉轻飘飘的，炼成魔法肯定快得离谱！"
+# Chest treasure materials (21-26) & craftable offensive attack potions (27-30)
+const STAR_DUST := 21
+const SCARLET_PEPPER := 22
+const FROST_ESSENCE := 23
+const TENGU_SPARK := 24
+const HOURAI_DEW := 25
+const PHANTASM_CORE := 26
+const POTION_STARBOMB := 27
+const POTION_FROSTBOMB := 28
+const POTION_THUNDER := 29
+const POTION_METEOR := 30
 const ITEMS := ["米色普通蘑菇", "红色帽蘑菇", "蓝色帽蘑菇", "彩虹色奇幻蘑菇", "苹果", "梨", "蘑菇火锅", "疾风药", "浮空药", "虹彩药", "琪露诺的冰晶","宵暗结晶",
-	"自然灵露", "亮晶晶的文钱", "软绵魔力绒球", "日向花蜜", "冰冷灵质", "星辉回灵药", "疾风轻身药", "日影护身药", "天狗疾风羽"]
+	"自然灵露", "亮晶晶的文钱", "软绵魔力绒球", "日向花蜜", "冰冷灵质", "星辉回灵药", "疾风轻身药", "日影护身药", "天狗疾风羽",
+	"星屑矿砂", "红魔胡椒粉", "霜华冰魄", "天狗雷羽屑", "蓬莱玉露珠", "幻想星辉核",
+	"爆裂星火药", "极寒冰爆瓶", "疾雷连锁瓶", "八卦星陨瓶"]
 const RECIPES := {
 	6: {"station": "hotpot", "parts": {0: 3}},
 	7: {"station": "alchemy", "parts": {1: 2}},
@@ -28,6 +41,10 @@ const RECIPES := {
 	17: {"station": "alchemy", "parts": {12: 1, 2: 1}},
 	18: {"station": "alchemy", "parts": {14: 1, 1: 1}},
 	19: {"station": "alchemy", "parts": {15: 1, 16: 1, 3: 1}},
+	27: {"station": "alchemy", "parts": {21: 2, 22: 1}},
+	28: {"station": "alchemy", "parts": {23: 2, 12: 1}},
+	29: {"station": "alchemy", "parts": {24: 2, 14: 1}},
+	30: {"station": "alchemy", "parts": {26: 1, 25: 1, 22: 1}},
 }
 const WILD_KEYS := ["points", "fairy", "kedama", "sunflower", "phantom", "offerings"]
 const GOALS := ["hotpot", "alchemy", "ridge", "visit"]
@@ -57,6 +74,9 @@ var equipped_skills: Dictionary = {"laser": true, "spark": true, "ice": true, "m
 ## Extensible quest progress flags and currently tracked quest id.
 var quest_flags: Dictionary = {}
 var tracked_quest := "main_anomaly_cirno"
+## Opened and unsealed world treasure chests / mimics.
+var opened_chests: Dictionary = {}
+var unsealed_chests: Dictionary = {}
 ## Journal statistics for the wild ecology: blue points, defeats per species, shrine offerings.
 var wild := {}
 ## Item indices Marisa has ever held, for the journal's field notes.
@@ -69,9 +89,12 @@ func _init() -> void:
 	for key: String in WILD_KEYS:
 		wild[key] = 0
 
-## Items that can be eaten or drunk from the bag.
+## Items that can be eaten, drunk, or thrown as attack potions from the bag.
 static func usable(item: int) -> bool:
-	return (item >= 4 and item < CRYSTAL) or item == NECTAR or (item >= STAR_TONIC and item <= SUNSHADE_TONIC)
+	return (item >= 4 and item < CRYSTAL) or item == NECTAR or (item >= STAR_TONIC and item <= SUNSHADE_TONIC) or item == HOURAI_DEW or (item >= POTION_STARBOMB and item <= POTION_METEOR)
+
+static func is_attack_potion(item: int) -> bool:
+	return item >= POTION_STARBOMB and item <= POTION_METEOR
 
 func restore(data: Dictionary, legacy: Variant = null) -> void:
 	var source: Variant = data.get("items", legacy)
@@ -147,6 +170,24 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 	tracked_quest = str(data.get("tracked_quest", "main_anomaly_cirno"))
 	if tracked_quest.is_empty():
 		tracked_quest = "main_anomaly_cirno"
+	opened_chests.clear()
+	var oc_raw: Variant = data.get("opened_chests", {})
+	if oc_raw is Dictionary:
+		for k: String in oc_raw:
+			if oc_raw[k] == true:
+				opened_chests[k] = true
+	unsealed_chests.clear()
+	var uc_raw: Variant = data.get("unsealed_chests", {})
+	if uc_raw is Dictionary:
+		for k: String in uc_raw:
+			if uc_raw[k] == true:
+				unsealed_chests[k] = true
+
+func mark_chest_opened(id: String) -> void:
+	opened_chests[id] = true
+
+func mark_chest_unsealed(id: String) -> void:
+	unsealed_chests[id] = true
 
 func mark_quest_flag(flag: String) -> void:
 	quest_flags[flag] = true
@@ -194,6 +235,13 @@ func store_item(item: int) -> bool:
 	seen[item] = true
 	return true
 
+func store_item_overflow(item: int, count: int = 1) -> bool:
+	if item < 0 or item >= ITEMS.size() or count <= 0:
+		return false
+	amounts[item] = mini(10000, amounts[item] + count)
+	seen[item] = true
+	return true
+
 func record_defeat(species: String) -> void:
 	wild[species] = int(wild.get(species, 0)) + 1
 
@@ -234,4 +282,4 @@ func take_one(item: int) -> bool:
 func snapshot() -> Dictionary:
 	return {"wind_unlocked":wind_unlocked, "feather_drops":feather_drops,
 		"feather_pos":[feather_pos.x,feather_pos.y,feather_pos.z],
-		"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate(), "quest_flags": quest_flags.duplicate(), "tracked_quest": tracked_quest}
+		"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate(), "quest_flags": quest_flags.duplicate(), "tracked_quest": tracked_quest, "opened_chests": opened_chests.duplicate(), "unsealed_chests": unsealed_chests.duplicate()}

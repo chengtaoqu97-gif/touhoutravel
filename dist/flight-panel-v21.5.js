@@ -5,12 +5,18 @@ const FlightPanel = (() => {
  const names=[
   '米色普通蘑菇','红色帽蘑菇','蓝色帽蘑菇','彩虹色奇幻蘑菇','苹果','梨',
   '蘑菇火锅','疾风药','浮空药','虹彩药','琪露诺的冰晶','宵暗结晶',
-  '自然灵露','亮晶晶的文钱','软绵魔力绒球','日向花蜜','冰冷灵质','星辉回灵药','疾风轻身药','日影护身药','天狗疾风羽'
+  '自然灵露','亮晶晶的文钱','软绵魔力绒球','日向花蜜','冰冷灵质','星辉回灵药','疾风轻身药','日影护身药','天狗疾风羽',
+  '星屑矿砂','红魔胡椒粉','霜华冰魄','天狗雷羽屑','蓬莱玉露珠','幻想星辉核',
+  '爆裂星火药','极寒冰爆瓶','疾雷连锁瓶','八卦星陨瓶'
  ];
  const kinds=['食材','炼药材料','炼药材料','稀有炼药材料','果实','果实','料理','药剂','药剂','药剂','魔法材料','魔法材料',
-  '炼药材料','稀有珍品','炼药材料','食材 · 炼药材料','炼药材料','实用魔药','实用魔药','实用魔药','魔法材料'];
+  '炼药材料','稀有珍品','炼药材料','食材 · 炼药材料','炼药材料','实用魔药','实用魔药','实用魔药','魔法材料',
+  '宝箱原材','宝箱原材','宝箱原材','宝箱原材','珍稀灵材','核心灵材',
+  '攻击魔药','攻击魔药','攻击魔药','攻击魔药'];
  const tints=['#decba1','#ed8b70','#8fc7ec','#c4a6e5','#e99b88','#c3d17f','#ffbc74','#e98b74','#80c9df','#c5a9f1','#b7edff','#bd9ce4',
-  '#8fe3a8','#d9a36b','#f2e6d2','#f2b44b','#a8dcef','#9fc0ff','#9fe0c0','#f5c97a','#79e9d2'];
+  '#8fe3a8','#d9a36b','#f2e6d2','#f2b44b','#a8dcef','#9fc0ff','#9fe0c0','#f5c97a','#79e9d2',
+  '#f6d878','#ff6658','#7ce8ff','#ffe252','#86ffcf','#ff88ea',
+  '#ff7a48','#5ee2ff','#ffea4a','#ff6ee0'];
  const descriptions=[
   '健康鲜美，适合炖火锅。','两朵可炼成一瓶疾风药。','两朵可炼成一瓶浮空药。',
   '一朵可炼成一瓶虹彩药。','吃下后恢复 1 点生命，并使短时间内升降更轻盈。','吃下后恢复 1 点生命，并使短时间内升降更轻盈。',
@@ -25,7 +31,17 @@ const FlightPanel = (() => {
   '自然灵露加蓝蘑菇。30 秒内每秒回复 5 P（共 150 P），喝起来像星星在舌头上蹦。',
   '绒球加红蘑菇。45 秒内扫帚最高航速 +25%，转向也更灵敏。小心别一头撞上鸟居。',
   '花蜜、灵质和彩虹蘑菇。立刻恢复 2 点生命，30 秒内还能挡下一次被弹。这瓶我可舍不得随便喝。',
-  '幻想乡最快鸦天狗掉下的黑羽，拿在手里都感觉轻飘飘的，炼成魔法肯定快得离谱！'
+  '幻想乡最快鸦天狗掉下的黑羽，拿在手里都感觉轻飘飘的，炼成魔法肯定快得离谱！',
+  '从末吉与中吉宝箱里摸出的发光星砂，轻轻摇晃会发出星铃声，是炼制攻击魔药的基础原料。',
+  '辛辣扑鼻的赤红香料，哪怕只是洒进坩埚一撮，也能让药水沸腾爆炸。宝箱怪身上也常粘着它。',
+  '雾之湖严冬凝结的六角霜核，冰凉沉手，可把极寒之力封入投掷玻璃瓶中。',
+  '妖怪之山雷云与鸦羽摩擦脱落的晶粉，碰一下手指就会噼啪作响。',
+  '中吉与大吉宝箱才偶见的莹绿宝珠，含一口可恢复 1 点生命并回复 50 点灵力，亦是顶阶魔药主材。',
+  '被红魔妖精严密守护的大吉结晶核，内蕴浓缩星辉，可炼出连发八卦星陨瓶。',
+  '【攻击魔药 · Z 键快捷投掷】爆裂星火范围轰击，对 10.5 米内敌人造成 65 点高额伤害。',
+  '【攻击魔药 · Z 键快捷投掷】极寒冰爆对 11.5 米内敌人造成 55 点伤害，清散 12 米弹幕并震慑周围小怪 4 秒！',
+  '【攻击魔药 · Z 键快捷投掷】引动最多 4 道 75 伤金青连锁天雷跳劈敌群，同时回复 15 点灵力！',
+  '【攻击魔药 · Z 键快捷投掷】大吉珍藏！连续引爆 3 波八卦星陨冲击（合计 180 伤），清场弹幕并回复 30 点灵力！'
  ];
  const spells={
   11:['冰锥攻击','从八卦炉扇射五枚冰锥。','#b7edff'],
@@ -36,10 +52,12 @@ const FlightPanel = (() => {
   hotpot:[{item:6,parts:[[0,3]]}],
   alchemy:[{item:7,parts:[[1,2]]},{item:8,parts:[[2,2]]},{item:9,parts:[[3,1]]},
    {item:17,parts:[[12,1],[2,1]]},{item:18,parts:[[14,1],[1,1]]},{item:19,parts:[[15,1],[16,1],[3,1]]}],
+  attack_potions:[{item:27,parts:[[21,2],[22,1]]},{item:28,parts:[[23,2],[12,1]]},{item:29,parts:[[24,2],[14,1]]},{item:30,parts:[[26,1],[25,1],[22,1]]}],
   spells:[{item:11,parts:[[10,1]]},{item:12,parts:[[11,1]]},{item:21,parts:[[20,1]]}]
  };
- const usable=i=>(i>=4&&i<10)||i===15||(i>=17&&i<=19);
- const food=i=>(i>=4&&i<=6)||i===15;
+ const usable=i=>(i>=4&&i<10)||i===15||(i>=17&&i<=19)||i===25||(i>=27&&i<=30);
+ const food=i=>(i>=4&&i<=6)||i===15||i===25;
+ const attackPotion=i=>i>=27&&i<=30;
  const species=[['fairy','妖精'],['kedama','毛玉'],['sunflower','向日葵妖精'],['phantom','幽灵']];
  const wildGlyphs={
   feather:'<path d="M2 22L15 9M5 19C3 10 11 2 21 3Q22 11 17 15L12 15L14 17Q10 20 5 19Z"/>',
@@ -56,7 +74,7 @@ const FlightPanel = (() => {
  let chaseDistance=Math.min(8,Math.max(1.85,Number(get('chase-distance-v6',4.35))||4.35));
  const slotCount=()=>state.items.reduce((sum,n)=>sum+n,0);
  const available=i=>state.items[i]||0;
- const itemIcon=i=>icon(i===20?'feather':i<4?'mushroom':i<6?'apple':i===6?'pot':i===12||i===15?'drop':i===13?'coin':i===14?'fluff':i===16?'gem':'vial');
+ const itemIcon=i=>icon(i===20?'feather':i<4?'mushroom':i<6?'apple':i===6?'pot':i===12||i===15||i===25?'drop':i===13?'coin':i===14||i===24?'fluff':i===16||i===23||i===26?'gem':'vial');
  const menuButton=(label,action,i,disabled=false)=>'<button class="small-btn" data-'+action+'="'+i+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
  function bindActions(selector,action,handler){
   document.querySelectorAll(selector).forEach(el=>el.onclick=()=>handler(el.dataset[action]));
@@ -78,10 +96,10 @@ const FlightPanel = (() => {
   const contents=cards.length ? '<div class="book-grid flight-items">'+cards.map(([name,i])=>
    '<article class="book-card"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+'</span>'+
    '<div><b>'+name+'</b><small>'+kinds[i]+' · ×'+available(i)+'</small><p>'+descriptions[i]+'</p>'+
-   (inGame&&(i===20?state.wind_unlocked||available(i)>1:i<10||i>11||(i===10?state.ice_unlocked:state.moon_unlocked)||available(i)>1)?'<div class="item-actions">'+(usable(i)?menuButton(food(i)?'享用':'饮用','use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
+   (inGame&&(i===20?state.wind_unlocked||available(i)>1:i<10||i>11||(i===10?state.ice_unlocked:state.moon_unlocked)||available(i)>1)?'<div class="item-actions">'+(usable(i)?menuButton(attackPotion(i)?'投掷':(food(i)?'享用':'饮用'),'use',i):'')+menuButton('丢弃一件','discard',i)+'</div>':'')+
    '</div></article>').join('')+'</div>' : '<p class="flight-empty">背包是空的。低空飞进魔法森林，靠近蘑菇后采集。</p>';
   modal('backpack','BACKPACK','魔理莎的背包',hero+contents);
-  bindActions('[data-use]','use',i=>gameBound?.('use',Number(i)));
+  bindActions('[data-use]','use',i=>{const n=Number(i);if(attackPotion(n))close();gameBound?.('use',n);});
   bindActions('[data-discard]','discard',i=>gameBound?.('discard',Number(i)));
  }
  function recipeCard({item,parts},verb,spell){
@@ -145,21 +163,24 @@ const FlightPanel = (() => {
   const verb=hotpot?'炖制':'炼制';
   const learnable=hotpot?[]:recipeList.spells.filter(r=>!(r.item===21?state.wind_unlocked:r.item===11?state.ice_unlocked:state.moon_unlocked)&&available(r.parts[0][0])>0);
   modal('flightcraft',hotpot?'CAMP COOKING':'ALCHEMY',hotpot?'松柴火锅':'炼药台',
-   '<p>'+ (hotpot?'米色蘑菇可以炖成一份火锅，装进背包带走。':'蘑菇和野外妖怪的掉落物可炼成实用魔药；首领材料用于永久领悟魔法。') +'</p>'+
+   '<p>'+ (hotpot?'米色蘑菇可以炖成一份火锅，装进背包带走。':'蘑菇、野外掉落物与大世界宝箱材料可炼成增益/攻击魔药；首领材料用于永久领悟魔法。') +'</p>'+
    (hotpot?'':'<h3>实用魔药</h3>')+
    '<div class="flight-recipes">'+recipeList[which].map(r=>recipeCard(r,verb,false)).join('')+'</div>'+
+   (hotpot?'':'<h3>攻击魔药 · 宝箱炼金（快捷键 Z 快捷投掷）</h3><div class="flight-recipes">'+recipeList.attack_potions.map(r=>recipeCard(r,'炼制',false)).join('')+'</div>')+
    (learnable.length?'<h3>永久魔法 · 首领材料</h3><div class="flight-recipes">'+learnable.map(r=>recipeCard(r,'领悟',true)).join('')+'</div>':''));
   bindActions('[data-craft]','craft',i=>gameBound?.('craft',Number(i)));
  }
  function fieldNotes(){
   const tally=state.wild||{};
+  const cs=state.chest_stats||{};
   const seen=new Set(state.seen||[]);
-  const notes=[20,12,13,14,15,16,17,18,19].filter(i=>seen.has(i)||available(i)>0);
-  return '<h3>野外见闻</h3><p>蓝色[点] '+(tally.points||0)+' 枚 · '+species.map(([key,label])=>label+' '+(tally[key]||0)).join(' · ')+
+  const notes=[20,...Array.from({length:19},(_,k)=>k+12).filter(i=>i!==20)].filter(i=>seen.has(i)||available(i)>0);
+  const chestLine='<h3>幻想乡寻宝记录</h3><p>已开启宝箱 <b>'+(cs.opened_total||0)+' / '+(cs.total||150)+'</b>（魔法森林 '+(cs.forest_opened||0)+'/50 · 雾之湖 '+(cs.lake_opened||0)+'/50 · 妖怪之山 '+(cs.mountain_opened||0)+'/50 · 识破宝箱怪 '+(cs.mimics_opened||0)+'/15）</p>';
+  return chestLine+'<h3>野外与宝箱见闻</h3><p>蓝色[点] '+(tally.points||0)+' 枚 · '+species.map(([key,label])=>label+' '+(tally[key]||0)).join(' · ')+
    ' · 赛钱 '+(tally.offerings||0)+' 次</p>'+
    (notes.length?'<div class="book-grid flight-items">'+notes.map(i=>'<article class="book-card"><span class="book-icon" style="--tint:'+tints[i]+'">'+itemIcon(i)+
     '</span><div><b>'+names[i]+'</b><small>'+kinds[i]+'</small><p>'+descriptions[i]+'</p></div></article>').join('')+'</div>':
-    '<p class="flight-empty">妖精、毛玉、向日葵妖精和幽灵偶尔会在森林、湖边和神社外围出没。击退它们，记下掉落的东西。</p>');
+    '<p class="flight-empty">妖精、毛玉、向日葵妖精、幽灵与各地宝箱都藏着奇特素材。击退或寻宝即可记入手记。</p>');
  }
  function bearingInfo(tgt){
   if(!Array.isArray(tgt)||tgt.length<3||!observer)return '';

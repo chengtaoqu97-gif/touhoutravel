@@ -151,11 +151,27 @@ func step(dt: float, player_pos: Vector3, busy: bool) -> void:
 		_cooldown = TRIGGER_COOLDOWN
 		trigger_intro()
 
+func _with_mimic_easter_egg(base: Array, is_intro: bool) -> Array:
+	var lines: Array = base.duplicate()
+	if stage == null or stage.pack == null:
+		return lines
+	if stage.pack.quest_flags.get("mimic_bitten", false) == true and stage.pack.quest_flags.get("aya_mimic_told", false) != true:
+		stage.pack.mark_quest_flag("aya_mimic_told")
+		var q_line := {"side": "left", "char": "marisa", "name": "雾雨魔理莎", "expr": "speechless", "text": "对了文，我刚才在路上还被一个会咬人的假宝箱坑了一把，你知道是谁干的吗？"}
+		var a_line := {"side": "right", "char": "aya", "name": "射命丸文", "expr": "smile", "text": "好像是三只调皮活泼的小妖精做的。"}
+		if is_intro and lines.size() >= 2:
+			lines.insert(lines.size() - 1, q_line)
+			lines.insert(lines.size() - 1, a_line)
+		else:
+			lines.append(q_line)
+			lines.append(a_line)
+	return lines
+
 func trigger_intro() -> void:
 	if is_instance_valid(actor):
 		actor.trigger_camera_snap()
 	if stage != null:
-		stage.start_dialogue("aya_intro", INTRO_LINES)
+		stage.start_dialogue("aya_intro", _with_mimic_easter_egg(INTRO_LINES, true))
 
 func play_preview_action(kind: String) -> void:
 	if not is_instance_valid(actor):
@@ -167,7 +183,7 @@ func play_preview_action(kind: String) -> void:
 
 func trigger_outro() -> void:
 	if stage != null:
-		stage.start_dialogue("aya_outro", OUTRO_LINES)
+		stage.start_dialogue("aya_outro", _with_mimic_easter_egg(OUTRO_LINES, false))
 
 func radar_entries(player_pos: Vector3) -> Array:
 	if stage != null and stage.pack.rest_seconds.has("aya"):

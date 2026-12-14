@@ -649,3 +649,124 @@ func _bone_world(id: int) -> Transform3D:
 
 func _set_global(id: int, value: Transform3D) -> void:
 	_pose[id] = _bone_world(_parents[id]).affine_inverse() * value
+
+
+## Crouches down smoothly and lifts the chest lid from bottom to top without clipping.
+func pose_chest_open(delta: float, phase: float, chest_scale: float = 1.0) -> void:
+	if not _ready_to_pose:
+		return
+	if _mounted:
+		set_mounted(false)
+	var dt := maxf(delta, 0.0)
+	_elapsed += dt
+	var crouch := smoothstep(0.0, 0.30, phase) * (1.0 - smoothstep(0.76, 1.0, phase))
+	var lift_u := smoothstep(0.32, 0.78, phase)
+	var reach := smoothstep(0.18, 0.34, phase) * (1.0 - smoothstep(0.74, 0.96, phase))
+	_pose.clear()
+	var root_bone := _body_bones[5]
+	var pelvis := _rest_world[root_bone]
+	var drop := lerpf(0.24, 0.09, lift_u) * crouch
+	pelvis.origin += Vector3(0.0, -drop, -0.05 * crouch)
+	pelvis.basis = Basis(Vector3.RIGHT, 0.16 * crouch) * pelvis.basis
+	_set_global(root_bone, pelvis)
+
+	var torso_lean := 0.34 * crouch - 0.14 * lift_u
+	_twist(_body_bones[0], Vector3.RIGHT, torso_lean * 0.48)
+	_twist(_body_bones[1], Vector3.RIGHT, torso_lean * 0.32)
+	_twist(_body_bones[2], Vector3.RIGHT, torso_lean * 0.22)
+	var head_pitch := lerpf(-0.18, -0.44, lift_u) * crouch
+	_twist(_body_bones[3], Vector3.RIGHT, head_pitch * 0.45)
+	_twist(_body_bones[4], Vector3.RIGHT, head_pitch * 0.55)
+	for id in _face_bones:
+		_match(id, _body_bones[4])
+	for id in _chest_bones:
+		_match(id, _body_bones[2])
+
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var leg := _legs[i]
+		_match(leg[0], root_bone)
+		var ankle_rest := _rest_world[leg[2]].origin
+		var foot_at := Vector3(ankle_rest.x + side * 0.045 * crouch, ankle_rest.y, ankle_rest.z - 0.06 * crouch)
+		_solve(leg[0], leg[1], leg[2], foot_at, Vector3(side * 0.46, -0.05, 1.0))
+		var planted := _bone_world(leg[2])
+		planted.basis = _rest_world[leg[2]].basis
+		_set_global(leg[2], planted)
+		_pose_ground_skirt(i, _bone_world(leg[1]).origin)
+
+		var arm := _arms[i]
+		_match(arm[7], _body_bones[2])
+		_match(arm[0], arm[7])
+		var shoulder := _bone_world(arm[0]).origin
+		var relaxed := Vector3(side * 0.18, shoulder.y - 0.34, shoulder.z + 0.06)
+		var lid_y := lerpf(0.34, 0.88, lift_u) * chest_scale
+		var lid_z := lerpf(0.47, 0.34, lift_u)
+		var open_wrist := Vector3(side * 0.15 * clampf(chest_scale, 0.9, 1.25), lid_y, lid_z)
+		var wrist := relaxed.lerp(open_wrist, reach)
+		_solve(arm[0], arm[1], arm[2], wrist, Vector3(side * 0.52, -0.35, -0.45))
+		var hand := _bone_world(arm[2])
+		var forearm := _bone_world(arm[1]).origin
+		var desired := (hand.origin - forearm).normalized()
+		var palm_axis := (_rest_world[arm[5]].origin - _rest_world[arm[2]].origin).normalized()
+		var across := (_rest_world[arm[4]].origin - _rest_world[arm[6]].origin).normalized()
+		hand.basis = (_hand_frame(desired, Vector3.UP) * _hand_frame(palm_axis, across).inverse() * _rest_world[arm[2]].basis).orthonormalized()
+		_set_global(arm[2], hand)
+		_match(arm[3], arm[2])
+
+	_pose_fingers(0.45 + 0.40 * reach)
+	_spring(dt, Vector3(0.18 * crouch, 0.0, 0.0))
+	_pose_wind()
+	_present_pose(dt)
+
+
+## Upper body trapped in mimic jaws while legs flail and kick rapidly to break free.
+func pose_mimic_struggle(delta: float, clock: float, kick_boost: float = 0.0) -> void:
+	if not _ready_to_pose:
+		return
+	if _mounted:
+		set_mounted(false)
+	var dt := maxf(delta, 0.0)
+	_elapsed += dt
+	_pose.clear()
+	var root_bone := _body_bones[5]
+	var pelvis := _rest_world[root_bone]
+	var bounce := 0.03 * sin(clock * 15.0)
+	pelvis.origin += Vector3(0.02 * sin(clock * 11.0), -0.34 + bounce, 0.14)
+	pelvis.basis = Basis(Vector3.RIGHT, 1.32 + 0.06 * sin(clock * 13.0)) * Basis(Vector3.UP, 0.07 * sin(clock * 9.5)) * pelvis.basis
+	_set_global(root_bone, pelvis)
+
+	_twist(_body_bones[0], Vector3.RIGHT, 0.14)
+	_twist(_body_bones[1], Vector3.RIGHT, 0.10)
+	_twist(_body_bones[2], Vector3.RIGHT, 0.08)
+	_twist(_body_bones[3], Vector3.RIGHT, -0.15)
+	_twist(_body_bones[4], Vector3.RIGHT, -0.10)
+	for id in _face_bones:
+		_match(id, _body_bones[4])
+	for id in _chest_bones:
+		_match(id, _body_bones[2])
+
+	var amp := 1.0 + 0.45 * kick_boost
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var leg := _legs[i]
+		_match(leg[0], root_bone)
+		var k := sin(clock * 17.5 + float(i) * PI)
+		var lift := cos(clock * 17.5 + float(i) * PI)
+		var ankle_target := pelvis.origin + Vector3(side * (0.14 + 0.04 * lift), 0.18 + 0.22 * k * amp, -0.58 - 0.16 * lift * amp)
+		_solve(leg[0], leg[1], leg[2], ankle_target, Vector3(side * 0.24, 0.85, 0.25))
+		var foot := _bone_world(leg[2])
+		foot.basis = Basis(Vector3.RIGHT, -0.45 + 0.32 * k) * _rest_world[leg[2]].basis
+		_set_global(leg[2], foot)
+		_pose_ground_skirt(i, _bone_world(leg[1]).origin)
+
+		var arm := _arms[i]
+		_match(arm[7], _body_bones[2])
+		_match(arm[0], arm[7])
+		var push_at := pelvis.origin + Vector3(side * 0.28, -0.04 + 0.04 * k, 0.22)
+		_solve(arm[0], arm[1], arm[2], push_at, Vector3(side * 0.72, 0.40, -0.30))
+		_match(arm[3], arm[2])
+
+	_pose_fingers(0.25)
+	_spring(dt, Vector3(0.45 + 0.25 * kick_boost, 0.28 * sin(clock * 12.0), 0.35))
+	_pose_wind()
+	_present_pose(dt)

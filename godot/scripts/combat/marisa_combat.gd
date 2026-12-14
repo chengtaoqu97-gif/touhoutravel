@@ -66,6 +66,11 @@ var freeze_left := 0.0
 var freeze_grace := 0.0
 var _ice_cage := MeshInstance3D.new()
 var _ice_cage_shake := 0.0
+var _potions: Array[Dictionary] = []
+var _potion_arcs: Array[Dictionary] = []
+var _delayed_meteors: Array[Dictionary] = []
+var _potion_mesh: SphereMesh
+var _arc_mesh: CylinderMesh
 
 func _ready() -> void:
 	_flash_material.shader = FLASH
@@ -93,6 +98,16 @@ func _ready() -> void:
 	_ice_cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ice_cage.hide()
 	add_child(_ice_cage)
+	_potion_mesh = SphereMesh.new()
+	_potion_mesh.radius = 0.22
+	_potion_mesh.height = 0.50
+	_potion_mesh.radial_segments = 10
+	_potion_mesh.rings = 5
+	_arc_mesh = CylinderMesh.new()
+	_arc_mesh.top_radius = 0.09
+	_arc_mesh.bottom_radius = 0.09
+	_arc_mesh.height = 1.0
+	_arc_mesh.radial_segments = 6
 	_rng.randomize()
 
 func configure(world: Node) -> void:
@@ -144,10 +159,11 @@ func _notify() -> void:
 	if not stage.api: return
 	var remaining := maxf(0.,5.0-age) if mode=="laser" else 0.
 	var wind_on: bool = stage.pack.wind_unlocked and stage.pack.is_skill_equipped("wind")
-	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP,auto_fire,locked_name,ceili(freeze_left*10),wind_on,ceili(gale.cooldown*10)]
+	var mimic_prog: float = stage.chests.mimic_progress() if stage.get("chests") != null else -1.0
+	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP,auto_fire,locked_name,ceili(freeze_left*10),wind_on,ceili(gale.cooldown*10),ceili(mimic_prog*100)]
 	if state != _previous_hud:
 		_previous_hud = state
-		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP,auto_fire,locked_name,freeze_left,wind_on,gale.cooldown)
+		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP,auto_fire,locked_name,freeze_left,wind_on,gale.cooldown,mimic_prog)
 
 func is_frozen() -> bool:
 	return freeze_left > 0.001
@@ -275,6 +291,8 @@ func command(action: String) -> void:
 		return
 	if not _enabled or stage.paused or stage.suspended or stage.overview or stage.cinematic>0 or stage.pilot.is_summoning():
 		return
+	if stage.get("chests") != null and stage.chests.is_locking_player() and action != "struggle":
+		return
 	if stage.tour_running:
 		stage._set_tour(false)
 	match action:
@@ -338,7 +356,16 @@ func command(action: String) -> void:
 			if stage.api:
 				stage.api.message("自动瞄准射击已" + ("开启" if auto_fire else "关闭"))
 		"struggle":
-			struggle_freeze()
+			if stage and stage.get("chests") != null and stage.chests.is_mimic_trapped():
+				stage.chests.struggle_mimic()
+			else:
+				struggle_freeze()
+		"potion":
+			for pid: int in [Inventory.POTION_METEOR, Inventory.POTION_THUNDER, Inventory.POTION_FROSTBOMB, Inventory.POTION_STARBOMB]:
+				if stage.pack.amounts[pid] > 0 and stage.pack.take_one(pid):
+					throw_attack_potion(pid)
+					stage._sync_journal()
+					break
 		"heal":
 			if hp < MAX_HP and power + EPS >= HEAL_COST:
 				power = maxf(0.0, power - HEAL_COST)
@@ -384,6 +411,7 @@ func native_input(event: InputEvent) -> void:
 		if event.keycode == KEY_G and event.pressed: command("moon")
 		if event.keycode == KEY_F and event.pressed: command("ice")
 		if event.keycode == KEY_H and event.pressed: command("heal")
+		if event.keycode == KEY_Z and event.pressed and not event.echo: command("potion")
 		if event.keycode == KEY_E and event.pressed and stage.selected.is_empty():
 			command("laser")
 		if event.keycode == KEY_Q:
@@ -415,6 +443,8 @@ func ice_targets() -> Array[Node3D]:
 	if _available(boss):
 		live.append(boss.actor)
 	live.append_array(wild.live_targets())
+	if stage != null and stage.get("chests") != null:
+		live.append_array(stage.chests.live_targets())
 	return live
 
 func _update_lock_target() -> void:
@@ -450,6 +480,9 @@ func _update_lock_target() -> void:
 			elif target is Target:
 				best_label = "毛玉"
 				best_vel = Vector3.ZERO
+			elif target.get("chest_id") != null:
+				best_label = "守护妖精" if target.get("orbit_radius") != null else "阴阳靶"
+				best_vel = target.velocity if target.get("velocity") != null else Vector3.ZERO
 			else:
 				best_label = "野外妖怪"
 				best_vel = Vector3.ZERO
@@ -518,10 +551,17 @@ func trace_shot(a: Vector3,b: Vector3) -> Dictionary:
 	if not foe.is_empty():
 		best = foe.t
 		nearest = null
+	var chest_hit: Dictionary = stage.chests.trace(a, end - a, best) if (stage != null and stage.get("chests") != null) else {}
+	if not chest_hit.is_empty():
+		best = chest_hit.t
+		nearest = null
+		foe = {}
 	var boss := current_boss()
 	if _available(boss):
 		var t := Trace.ellipsoid_fraction(a,end-a,boss.actor.global_position,Vector3.ONE / (.78 if boss==stage.aya_story.fight else 1.28))
 		if t < best:return {"position":a.lerp(end,t),"water":false,"boss":true}
+	if not chest_hit.is_empty():
+		return {"position":a.lerp(end,best),"water":false,"chest_target":chest_hit.chest_target}
 	if not foe.is_empty():
 		return {"position":a.lerp(end,best),"water":false,"wild":foe.foe}
 	if nearest != null:
@@ -604,6 +644,14 @@ func _hit(impact: Dictionary, damage: int) -> void:
 		_impact_flare(impact.get("position", foe.global_position), damage >= 12)
 		if not wild.damage(foe, damage): _sound("hit")
 		return
+	var ct: Node3D = impact.get("chest_target")
+	if ct != null and is_instance_valid(ct):
+		add_power(0.65)
+		peaceful = 0.0
+		_impact_flare(impact.get("position", ct.global_position), damage >= 12)
+		if stage != null and stage.get("chests") != null and not stage.chests.damage(ct, damage):
+			_sound("hit")
+		return
 	var target := impact.get("target") as Target
 	if target == null or not target.active(): return
 	add_power(0.70 * minf(damage, 8.0) / 7.0)
@@ -669,6 +717,11 @@ func _beam_tick(dt: float) -> void:
 			if Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,foe.global_position,Vector3.ONE/reach)<=1.0:
 				_hit({"wild":foe},12 if spark else 4)
 				pool.burst(foe.global_position,false)
+		if stage != null and stage.get("chests") != null:
+			for ct in stage.chests.live_targets():
+				if Trace.ellipsoid_fraction(muzzle.origin, beam_end - muzzle.origin, ct.global_position, Vector3.ONE / (2.55 if spark else 0.85)) <= 1.0:
+					_hit({"chest_target": ct}, 12 if spark else 4)
+					pool.burst(ct.global_position, false)
 		if not hit.is_empty():
 			pool.burst(beam_end,hit.water,spark)
 			if hit.water: _sound("water")
@@ -723,13 +776,14 @@ func advance(dt: float) -> void:
 	else:
 		_ice_cage.hide()
 	_update_lock_target()
-	var auto_shooting: bool = auto_fire and locked_target != null and not is_frozen() and (bool(boss.active) or wild.engaged_any() or locked_name == "毛玉")
+	var chest_locked: bool = stage != null and stage.get("chests") != null and stage.chests.is_locking_player()
+	var auto_shooting: bool = not chest_locked and auto_fire and locked_target != null and not is_frozen() and (bool(boss.active) or wild.engaged_any() or locked_name == "毛玉" or locked_name in ["守护妖精", "阴阳靶"])
 	pulse = move_toward(pulse,0.0,dt*7.5)
 	# Clear previous camera shake before deriving the next frame's centre ray.
 	stage.cam.h_offset = 0.0
 	stage.cam.v_offset = 0.0
 	_frame_spell(dt)
-	var drawing: bool = mode != "idle" or pending_shot or held or auto_shooting
+	var drawing: bool = not chest_locked and (mode != "idle" or pending_shot or held or auto_shooting)
 	if drawing:
 		_refresh_muzzle(dt)
 		beam_end = muzzle.origin + direction * RANGE
@@ -743,7 +797,7 @@ func advance(dt: float) -> void:
 		spark_cd = maxf(0.,spark_cd-segment)
 		laser_cd = maxf(0.,laser_cd-segment)
 		if mode == "idle":
-			if (held or pending_shot or auto_shooting) and not is_frozen():
+			if not chest_locked and (held or pending_shot or auto_shooting) and not is_frozen():
 				var next_shot := shot_wait
 				while next_shot < segment + EPS:
 					_shoot()
@@ -789,7 +843,189 @@ func advance(dt: float) -> void:
 		stage.cam.h_offset += _shake * sin(_shake_clock * 61.0) * (0.6 + 0.4 * sin(_shake_clock * 13.0))
 		stage.cam.v_offset += _shake * 0.8 * sin(_shake_clock * 53.0 + 1.3)
 	pool.advance(dt,stage.pilot.global_position+Vector3.UP*0.78,trace_shot,_hit,_pickup,terrain.surface)
+	_step_potions(dt)
 	_hud_clock -= dt
 	if _hud_clock<=0.0:
 		_hud_clock = 0.08
 		_notify()
+
+
+## Throws an original attack potion flask brewed from chest treasures.
+func throw_attack_potion(item: int) -> void:
+	_refresh_muzzle(0.0)
+	var flask := MeshInstance3D.new()
+	flask.mesh = _potion_mesh
+	var tints := {
+		Inventory.POTION_STARBOMB: Color("#ff8844"),
+		Inventory.POTION_FROSTBOMB: Color("#66e3ff"),
+		Inventory.POTION_THUNDER: Color("#ffe855"),
+		Inventory.POTION_METEOR: Color("#ff68d8"),
+	}
+	var c: Color = tints.get(item, Color("#ffaa44"))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = c
+	mat.emission_enabled = true
+	mat.emission = c
+	mat.emission_energy_multiplier = 2.0
+	flask.material_override = mat
+	flask.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flask.position = muzzle.origin
+	add_child(flask)
+	_potions.append({
+		"item": item,
+		"node": flask,
+		"pos": muzzle.origin,
+		"vel": direction * 34.0 + Vector3.UP * 5.2,
+		"age": 0.0,
+		"color": c,
+	})
+	_sound("ice")
+	if stage.api:
+		stage.api.message("✦ 投出魔药 · %s！" % Inventory.ITEMS[item])
+
+func _step_potions(dt: float) -> void:
+	for i in range(_potions.size() - 1, -1, -1):
+		var p: Dictionary = _potions[i]
+		p.age += dt
+		if locked_target != null and is_instance_valid(locked_target):
+			var to_t := (locked_target.global_position - (p.pos as Vector3)).normalized()
+			p.vel = (p.vel as Vector3).lerp(to_t * 36.0, 1.0 - exp(-dt * 4.5))
+		else:
+			p.vel += Vector3(0.0, -13.5 * dt, 0.0)
+		var next_pos: Vector3 = p.pos + p.vel * dt
+		var floor_y: float = terrain.surface(next_pos)
+		var explode := float(p.age) >= 1.35 or next_pos.y <= floor_y + 0.25
+		if not explode:
+			for t in ice_targets():
+				if is_instance_valid(t) and t.global_position.distance_squared_to(next_pos) <= 2.4 * 2.4:
+					explode = true
+					break
+		p.pos = next_pos
+		if is_instance_valid(p.node):
+			p.node.position = next_pos
+			p.node.rotation += Vector3(dt * 8.0, dt * 6.0, 0.0)
+		if explode:
+			var at := Vector3(next_pos.x, maxf(next_pos.y, floor_y + 0.35), next_pos.z)
+			_detonate_potion(int(p.item), at)
+			if is_instance_valid(p.node):
+				p.node.queue_free()
+			_potions.remove_at(i)
+
+	for i in range(_delayed_meteors.size() - 1, -1, -1):
+		var m: Dictionary = _delayed_meteors[i]
+		m.wait -= dt
+		if float(m.wait) <= 0.0:
+			_apply_aoe_damage(m.pos, 14.0, 60)
+			_clear_bullets_in_radius(m.pos, 15.0)
+			pool.burst(m.pos, false, true)
+			pool.flare(m.pos, Pool.Flare.BREAK, 8.5, 0.65)
+			shake(0.18, 4.5)
+			_sound("break")
+			_delayed_meteors.remove_at(i)
+
+	for i in range(_potion_arcs.size() - 1, -1, -1):
+		var a: Dictionary = _potion_arcs[i]
+		a.age += dt
+		if float(a.age) >= 0.32:
+			if is_instance_valid(a.node):
+				a.node.queue_free()
+			_potion_arcs.remove_at(i)
+
+func _detonate_potion(item: int, at: Vector3) -> void:
+	pool.burst(at, item == Inventory.POTION_FROSTBOMB, true)
+	match item:
+		Inventory.POTION_STARBOMB:
+			_apply_aoe_damage(at, 10.5, 65)
+			pool.flare(at, Pool.Flare.BREAK, 7.2, 0.55)
+			shake(0.18, 5.0)
+			_sound("break")
+		Inventory.POTION_FROSTBOMB:
+			_apply_aoe_damage(at, 11.5, 55)
+			_clear_bullets_in_radius(at, 12.0)
+			wild.calm = maxf(wild.calm, 4.0)
+			pool.flare(at, Pool.Flare.CANCEL, 11.0, 0.65)
+			shake(0.16, 5.5)
+			_sound("ice")
+			if stage.api: stage.api.message("❄ 极寒冰爆清散周边弹幕并冻慑妖精 4 秒！")
+		Inventory.POTION_THUNDER:
+			var candidates := ice_targets()
+			var picked: Array[Node3D] = []
+			for _k in 4:
+				var best_d := 16.0 * 16.0
+				var best_n: Node3D = null
+				var origin := at if picked.is_empty() else picked[-1].global_position
+				for t in candidates:
+					if t in picked or not is_instance_valid(t): continue
+					var d2 := t.global_position.distance_squared_to(origin)
+					if d2 <= best_d:
+						best_d = d2
+						best_n = t
+				if best_n == null:
+					break
+				_spawn_lightning_arc(origin, best_n.global_position)
+				picked.append(best_n)
+				_damage_node_directly(best_n, 75)
+			add_power(15.0)
+			pool.flare(at, Pool.Flare.BREAK, 5.8, 0.45)
+			shake(0.16, 6.0)
+			_sound("shatter")
+		Inventory.POTION_METEOR:
+			_apply_aoe_damage(at, 14.0, 60)
+			_clear_bullets_in_radius(at, 15.0)
+			add_power(30.0)
+			pool.flare(at, Pool.Flare.BREAK, 9.5, 0.7)
+			shake(0.22, 4.0)
+			_sound("spark")
+			_delayed_meteors.append({"pos": at + Vector3(1.8, 0.3, -1.2), "wait": 0.18})
+			_delayed_meteors.append({"pos": at + Vector3(-1.8, 0.4, 1.4), "wait": 0.36})
+
+func _apply_aoe_damage(center: Vector3, radius: float, dmg: int) -> void:
+	var r2 := radius * radius
+	for t in ice_targets():
+		if not is_instance_valid(t): continue
+		if t.global_position.distance_squared_to(center) <= r2:
+			_damage_node_directly(t, dmg)
+
+func _damage_node_directly(node: Node3D, dmg: int) -> void:
+	var boss := current_boss()
+	if _available(boss) and node == boss.actor:
+		_hit({"boss": true, "position": node.global_position}, mini(dmg, 48))
+	elif node is Target:
+		_hit({"target": node, "position": node.global_position}, dmg)
+	elif node.get("chest_id") != null:
+		_hit({"chest_target": node, "position": node.global_position}, dmg)
+	else:
+		_hit({"wild": node, "position": node.global_position}, dmg)
+
+func _clear_bullets_in_radius(center: Vector3, radius: float) -> void:
+	encounter.field.request_cancel(center, radius)
+	rumia.field.request_cancel(center, radius)
+	wild.field.request_cancel(center, radius)
+
+func _spawn_lightning_arc(a: Vector3, b: Vector3) -> void:
+	var delta := b - a
+	var dist := delta.length()
+	if dist < 0.05:
+		return
+	var beam := MeshInstance3D.new()
+	beam.mesh = _arc_mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(0.95, 0.92, 0.35, 0.92)
+	mat.emission_enabled = true
+	mat.emission = Color("#ffe855")
+	mat.emission_energy_multiplier = 2.4
+	beam.material_override = mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mid := (a + b) * 0.5
+	var dir := delta / dist
+	var up := dir
+	var side := Vector3.RIGHT if absf(up.y) > 0.9 else Vector3.UP
+	var x := up.cross(side).normalized()
+	var z := x.cross(up).normalized()
+	beam.global_transform = Transform3D(Basis(x, up, z).scaled(Vector3(1.0, dist, 1.0)), mid)
+	add_child(beam)
+	_potion_arcs.append({"node": beam, "age": 0.0})

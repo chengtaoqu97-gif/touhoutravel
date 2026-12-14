@@ -23,6 +23,7 @@ const FlightGrass = preload("res://scripts/env/flight_grass.gd")
 const FlightSpray = preload("res://scripts/env/flight_spray.gd")
 const TeleportShrines = preload("res://scripts/env/teleport_shrines.gd")
 const AyaStory = preload("res://scripts/boss/aya_story.gd")
+const WorldChests = preload("res://scripts/env/world_chests.gd")
 const SummerMusic = preload("res://audio/summer_music.gd")
 const RhythmMode = preload("res://scripts/rhythm/mode.gd")
 const RIDGE_GATES := [
@@ -91,6 +92,7 @@ var gold_trail := GoldTrail.new()
 var flight_spray := FlightSpray.new()
 var shrines := TeleportShrines.new()
 var aya_story := AyaStory.new()
+var chests := WorldChests.new()
 var quests := preload("res://scripts/player/quest_system.gd").new()
 var music := SummerMusic.new()
 var web_boss_music := false
@@ -123,6 +125,7 @@ func _ready() -> void:
 	add_child(flight_spray)
 	add_child(shrines)
 	add_child(aya_story)
+	add_child(chests)
 	add_child(quests)
 	quests.configure(self)
 	add_child(music)
@@ -208,6 +211,7 @@ func _configure(options: Dictionary) -> void:
 	pilot.chase_distance=clampf(float(options.get("chase_distance",4.35)),1.85,8.0)
 	_build(str(options.get("scene","forest")))
 	shrines.sync_visuals()
+	chests.sync_from_pack()
 	_sync_journal()
 	_sync_music()
 
@@ -278,6 +282,8 @@ func _command(args: Array) -> void:
 				api.spellCutin("aya", str(args[1]) if args.size() > 1 else "旋符「红叶扇风」")
 		"aya_action":
 			aya_story.play_preview_action(str(args[1]) if args.size() > 1 else "spell")
+		"chest_demo":
+			chests.prepare_demo(str(args[1]) if args.size() > 1 else "daikichi")
 		"circle_rest":
 			var healed := combat.heal_player(combat.MAX_HP)
 			combat.pool.burst(pilot.rider_visual.waist_position(), false, true)
@@ -464,6 +470,7 @@ func _finish_land(old_slots: Array[Dictionary]) -> void:
 	nature.finish(geo)
 	FlightGrass.attach(land, geo, low)
 	preload("res://scripts/env/distant_birds.gd").attach(land, geo, low)
+	chests.setup(self)
 	_airlight()
 	_dust()
 	for i in mini(old_slots.size(),items.size()):
@@ -845,6 +852,7 @@ func _sync_journal() -> void:
 		data["destinations"]=destinations
 		data["circles"]=shrines.metadata_list()
 		data["quest_state"]=quests.snapshot()
+		data["chest_stats"]=chests.stats()
 		api.progress(JSON.stringify(data))
 
 func _teleport_to_circle(id: String) -> void:
@@ -927,6 +935,13 @@ func _use_item(item: int) -> void:
 	if item in [Inventory.STAR_TONIC,Inventory.SUNSHADE_TONIC]:
 		combat.use_tonic(item)
 		if item == Inventory.SUNSHADE_TONIC: healed = 2
+	elif Inventory.is_attack_potion(item):
+		_sync_journal()
+		combat.throw_attack_potion(item)
+		return
+	elif item == Inventory.HOURAI_DEW:
+		healed = combat.heal_player(1)
+		combat.add_power(50.0)
 	else:
 		buff=item
 		buff_until=elapsed+(70.0 if item in [4,5,6,Inventory.NECTAR] else 45.0)
@@ -937,6 +952,7 @@ func _use_item(item: int) -> void:
 	_sync_journal()
 	if api:
 		var suffix := (" · 恢复 %d 点生命（%d/%d）" % [healed, combat.hp, combat.MAX_HP]) if healed > 0 else ""
+		if item == Inventory.HOURAI_DEW: suffix += " · 灵力+50"
 		api.message("已使用 · "+Inventory.ITEMS[item]+suffix)
 
 ## Gale tonic: quicker broom turns while it lasts.
@@ -976,6 +992,10 @@ func _set_perspective(first:bool) -> void:
 
 func _update_pilot_camera() -> void:
 	if overview or cinematic>0:return
+	if chests.is_locking_player():
+		pilot.view_pivot.visible=true
+		chests.update_camera(cam)
+		return
 	pilot.view_pivot.visible=true
 	pilot.camera_transform(cam,_camera_floor,_solid_scenery)
 	if pilot.first_person:cam.near=.065
@@ -1125,6 +1145,10 @@ func _nearby() -> void:
 		var cid := str(near_circle.id)
 		var label := ("进入 · " + str(near_circle.name)) if shrines.is_activated(cid) else ("激活 · " + str(near_circle.name))
 		selected = {"action": "circle", "id": cid, "text": label}
+	else:
+		var near_chest := chests.nearest_interactable(pilot.position)
+		if not near_chest.is_empty():
+			selected = near_chest
 	if selected.get("action","")=="offer" and pack.amounts[Inventory.COIN]>0:
 		_set_hint("摇响铃绳，投入亮晶晶的文钱")
 		return
@@ -1172,10 +1196,14 @@ func _finish_dialogue(id: String) -> void:
 			api.message("天狗风壁已散 · 靠近黑羽拾取天狗疾风羽")
 
 func _interact() -> void:
-	if paused or suspended or dialogue_active or cinematic>0 or overview:return
+	if paused or suspended or dialogue_active or cinematic>0 or overview or chests.is_locking_player():return
 	_nearby()
 	if selected.is_empty():return
 	match selected.action:
+		"chest", "chest_lantern":
+			_set_tour(false)
+			chests.interact(selected)
+			return
 		"rhythm":
 			_open_rhythm()
 			return
@@ -1233,6 +1261,10 @@ func _interact() -> void:
 
 func _input(e:InputEvent) -> void:
 	if paused or suspended or dialogue_active:return
+	if chests.is_mimic_trapped():
+		if (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed):
+			chests.struggle_mimic()
+			return
 	if combat.is_frozen():
 		if (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed):
 			combat.struggle_freeze()
@@ -1304,7 +1336,8 @@ func _process(dt:float) -> void:
 		_move_player(dt)
 	combat.advance(dt)
 	shrines.step(dt, pilot.position)
-	aya_story.step(dt, pilot.position, paused or suspended or dialogue_active or overview or cinematic > 0.0 or combat.current_boss().active or rhythm != null)
+	chests.step(dt, pilot.position)
+	aya_story.step(dt, pilot.position, paused or suspended or dialogue_active or overview or cinematic > 0.0 or combat.current_boss().active or rhythm != null or chests.is_locking_player())
 	quests.step(dt, pilot.position, combat.current_boss().active)
 	_step_perf_governor(dt)
 	_lighting(dt)
@@ -1391,6 +1424,9 @@ func _step_perf_governor(dt: float) -> void:
 		_apply_tier(_perf_tier - 1)
 
 func _move_player(dt:float) -> void:
+	if chests.is_locking_player():
+		_update_pilot_camera()
+		return
 	if combat.is_frozen():
 		pilot.velocity = pilot.velocity.lerp(Vector3.ZERO, 1.0 - exp(-dt * 14.0))
 		jump_requested = false
@@ -1566,6 +1602,7 @@ func _update_position() -> void:
 		if api.has_method("radar") or OS.has_feature("web"):
 			var pts: Array = combat.radar_points(pilot.position)
 			pts.append_array(shrines.radar_entries(pilot.position))
+			pts.append_array(chests.radar_entries(pilot.position))
 			pts.append_array(aya_story.radar_entries(pilot.position))
 			pts.append_array(quests.radar_entry())
 			api.radar(JSON.stringify(pts))
