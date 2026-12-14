@@ -7,7 +7,7 @@
 - `cloud_banks.gd` 与同名 Shader 用 4 种分层立体云团替换平面云。世界时间每 600 秒跨日重抽，低于 0.12 时平滑转晴。原有星空和日月色温保留。
 - `flight_grass.gd` 按 14 m 分块加载，读取 `landscape.gd` 道路双掩码和模型膝高。森林每组短草、长草、花簇各 2、2、1。`meadow_state.gd` 用米级稀疏单元和 256² 滑动纹理记录热量、灰烬、裸土、冲击。离开视野及重建地块保留，退出游戏不存档。连续灼烧 5 秒引燃，2.5 秒后只蔓延一圈，各燃烧 10 秒。极限火花立即清除，满一日恢复，最后 48 秒渐显。
 - `marisa_combat.gd`、`maple_gale.gd` 传递弹道和持续时间。`spark_wind_strength`、`spark_wind_dir` 驱动树冠与落叶，角色使用同一力度。火星、扬尘、落叶共用一个 MultiMesh。
-- `broom_flight.gd`、`marisa_rider.gd` 通过 C 或触控「横坐」切换，0.58 秒平滑过渡，速度封顶同档 40%（最高按巡航计算），禁迅飞，激光和符卡自动跨坐。Web 入口 `app-v22.6.js`、`flight-panel-v22.6.js`，缓存与分片清单 v22.6。安卓导出版本码 226，网站保留已发布的 v0.22.5 安卓安装包。
+- `broom_flight.gd`、`marisa_rider.gd` 通过 C 或触控「横坐」切换，0.58 秒平滑过渡，速度封顶同档 40%（最高按巡航计算），禁迅飞，激光和符卡自动跨坐。Web 入口 `app-v22.6.js`、`flight-panel-v22.6.js`，缓存与分片清单 v22.6。安卓导出版本码 226，发布 v0.22.6 Android Parallel，沿用 v0.21.5 并行版签名，和 v0.22.5 正式版独立存档。
 - 自检用 `godot --path godot --rendering-driver opengl3_es --audio-driver Dummy --script ../tests/field_rules.gd`。16 项通过，包含 2,715 簇路面排除和配比、跨日、燃烧及限速。另已核对 GLES 场景、相机变焦、触控切换和 Chromium WebGL 2 加载。网页导出共 20 个分片，未测手机真机帧率。
 
 ## v0.22.5 · 自然走跑步态重制与无限分类行囊

@@ -4,14 +4,14 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.21.5 · 天狗疾风羽**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=215) · [下载安卓并行版](https://chengtaoqu97-gif.github.io/touhoutravel/downloads/TouhouTravel-v0.21.5-Parallel.apk) · [实机截图](docs/aya-step4/)
+**v0.22.6 · 云上横坐与林间风火**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=226) · [下载安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.22.6/TouhouTravel-v0.22.6-Parallel.apk) · [发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.22.6)
 
 从妖怪之山北岭魔法阵向东南骑扫帚飞约 60 米，挑战射命丸文。战后靠近黑羽，回到已激活的魔法阵选择「炼药」。习得风符「疾风红叶刃」后按 **X** 或点触红叶图标释放，可在「整备」中卸下。
 
-安卓并行版可以覆盖 v0.21.3 并行版。正式版使用不同包名和存档，请保留原应用。
+本次新增可燃草花、动态云团与横坐慢飞。骑乘时按 C 或点「横坐」。安卓沿用 v0.21.5 并行版签名，与 v0.22.5 正式版独立存档，请保留原应用。
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
-- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）并支持 OpenGL ES 3.0。原生 APK 自带关卡资源，安装后可离线玩，支持从 v0.17.0～v0.21.0 直接覆盖升级并保留存档。[下载正式版 APK (v0.21.1)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.21.1/TouhouTravel-v0.21.1.apk) · [查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.1)
+- **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）和 OpenGL ES 3.0。原生 APK 自带关卡资源，可离线玩。
 - **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.2.1)
 - **寻找露米娅**　白天到雾之湖南岸，在观蛙告示牌东侧的水边与她交谈。午夜从魔法森林起点面向小径抬头，她会在半径 5.5 米内绕圈飞行，向她靠近即可挑战。湖边可直接与她交谈。[新版实机截图](docs/rumia-moto.webp)
 
