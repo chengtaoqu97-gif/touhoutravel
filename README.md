@@ -4,7 +4,7 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.22.6 · 云上横坐与林间风火**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=226) · [下载安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.22.6/TouhouTravel-v0.22.6-Parallel.apk) · [发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.22.6)
+**v0.22.6 · 云上横坐与林间风火**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=226) · [下载安卓并行版 APK](https://raw.githubusercontent.com/chengtaoqu97-gif/touhoutravel/main/downloads/TouhouTravel-v0.22.6-Parallel.apk) · [发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.22.6)
 
 从妖怪之山北岭魔法阵向东南骑扫帚飞约 60 米，挑战射命丸文。战后靠近黑羽，回到已激活的魔法阵选择「炼药」。习得风符「疾风红叶刃」后按 **X** 或点触红叶图标释放，可在「整备」中卸下。
 
