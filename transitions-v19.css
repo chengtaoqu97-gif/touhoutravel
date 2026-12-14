@@ -26,7 +26,22 @@
 }
 .book-card:hover {
   border-color:rgba(235, 205, 132, 0.52);
-  transform:translateY(-1px);
+  transform:translateY(-2px);
+}
+.pack-grid .book-card {
+  animation: pack-card-in .26s cubic-bezier(.22, 1, .36, 1) backwards;
+  animation-delay: calc(min(var(--i, 0), 12) * 22ms);
+}
+@keyframes pack-card-in {
+  from { opacity:0; transform:translateY(8px) scale(.975); }
+  to { opacity:1; transform:translateY(0) scale(1); }
+}
+.pack-panel-fade {
+  animation: pack-panel-fade .20s cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes pack-panel-fade {
+  from { opacity:.42; transform:translateY(5px); }
+  to { opacity:1; transform:translateY(0); }
 }
 #toast {
   transition:transform .24s cubic-bezier(.22, 1, .36, 1), opacity .22s ease;
@@ -49,5 +64,5 @@
   to { opacity:1; transform:translate(-50%, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  #modal[open], #modal[open]::backdrop, #interact:not([hidden]), .cirno-hud:not([hidden]) { animation:none !important; }
+  #modal[open], #modal[open]::backdrop, #interact:not([hidden]), .cirno-hud:not([hidden]), .pack-grid .book-card, .pack-panel-fade { animation:none !important; }
 }

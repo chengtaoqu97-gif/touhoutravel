@@ -100,7 +100,7 @@ function tone(freq,dur,volume,bird=false){if(!audioCtx||!soundOn)return;const t=
 $('#sound').onclick=setAudio;
 refreshSoundButton();
 $('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('当前浏览器未开放全屏显示')}};
-const cacheName='gensokyo-summer-v22.4';
+const cacheName='gensokyo-summer-v22.5';
 const safeBoot=new URLSearchParams(location.search).get('safe')==='1';
 const bootPath='world/boot-v21.5.json';
 let partsPromise,inflatePromise,bootFailure,bootTimer,prologueDone=false;
