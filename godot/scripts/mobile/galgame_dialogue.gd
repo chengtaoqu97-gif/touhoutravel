@@ -4,8 +4,10 @@ signal dialogue_finished(id: String)
 
 const BODY_FONT := preload("res://scripts/mobile/NativeHud.otf")
 const BRUSH_FONT := preload("res://ui/themes/fonts/ui-Brush.ttf")
+const GATE_FONT := preload("res://scripts/mobile/GateUI.otf")
+const GATE_POSES := {"sad":"speechless", "serious":"angry", "talk":"normal"}
 const EXPR_LABELS := {
-	"normal": "平常", "talk": "说话", "blush": "脸红",
+	"normal": "平常", "talk": "说话", "blush": "脸红", "sleep":"闭眼", "serious":"认真",
 	"angry": "生气", "sad": "悲伤", "speechless": "无语", "smile": "笑"
 }
 const CHAR_COLORS := {
@@ -13,12 +15,14 @@ const CHAR_COLORS := {
 	"cirno": Color("#7ce2ff"),
 	"rumia": Color("#f06c9b"),
 	"aya": Color("#ff6b4a"),
+	"meiling": Color("#8af4c4"),
 }
 const CHAR_NAMES := {
 	"marisa": "雾雨魔理莎",
 	"cirno": "琪露诺",
 	"rumia": "露米娅",
 	"aya": "射命丸文",
+	"meiling": "红美铃",
 }
 
 var _dlg_root: Control
@@ -32,6 +36,10 @@ var _expr_label: Label
 var _text_label: Label
 var _hint_label: Label
 var _skip_btn: Button
+var _choices: Array[Dictionary] = []
+var _choice_menu: VBoxContainer
+var _closing := false
+var _silent: ShaderMaterial
 var _shutter_flash: ColorRect
 var _shutter_sfx: AudioStreamPlayer
 var _shutter_tween: Tween
@@ -194,6 +202,24 @@ func _build_dialogue() -> void:
 	_hint_label.text = "轻触画面继续 ▼"
 	v.add_child(_hint_label)
 
+	_choice_menu = VBoxContainer.new()
+	_choice_menu.set_anchors_preset(Control.PRESET_CENTER)
+	_choice_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_choice_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_choice_menu.add_theme_constant_override("separation",12)
+	_choice_menu.hide()
+	_dlg_root.add_child(_choice_menu)
+
+	_silent = ShaderMaterial.new()
+	_silent.shader = Shader.new()
+	_silent.shader.code = """
+shader_type canvas_item;
+void fragment() {
+	float y = dot(COLOR.rgb, vec3(0.2126, 0.7152, 0.0722));
+	COLOR = vec4(vec3(y), COLOR.a);
+}
+"""
+
 	_shutter_flash = ColorRect.new()
 	_shutter_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shutter_flash.color = Color(1.0, 1.0, 1.0, 0.0)
@@ -295,6 +321,12 @@ func is_open() -> bool:
 
 func _input(event: InputEvent) -> void:
 	if not _active: return
+	if _closing:
+		get_viewport().set_input_as_handled()
+		return
+	if _choice_menu.visible:
+		_choice_input(event)
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			var pos: Vector2 = event.position
@@ -319,6 +351,15 @@ func open_dialogue(payload_json: String) -> void:
 		return
 	var data: Dictionary = parsed
 	_dlg_id = str(data.get("id", ""))
+	_closing = false
+	_choices.clear()
+	_choice_menu.hide()
+	_skip_btn.show()
+	var raw_choices: Variant = data.get("choices",[])
+	if raw_choices is Array:
+		for option: Variant in raw_choices:
+			if option is Dictionary and not str(option.get("id","")).is_empty() and not str(option.get("text","")).is_empty():
+				_choices.append(option)
 	var raw_lines: Variant = data.get("lines", [])
 	_lines = raw_lines if raw_lines is Array else []
 	if _lines.is_empty():
@@ -333,6 +374,12 @@ func open_dialogue(payload_json: String) -> void:
 			var cid: String = str(item.get("char", "marisa"))
 			if side == "left" and _left_char.is_empty(): _left_char = cid
 			elif side == "right" and _right_char.is_empty(): _right_char = cid
+	if _dlg_id == "meiling_decline": _left_char = "marisa"
+	var gate := _right_char == "meiling"
+	_name_label.add_theme_font_override("font", GATE_FONT if gate else BRUSH_FONT)
+	_text_label.add_theme_font_override("font", GATE_FONT if gate else BODY_FONT)
+	_expr_label.add_theme_font_override("font", GATE_FONT if gate else BODY_FONT)
+	_hint_label.add_theme_font_override("font", GATE_FONT if gate else BODY_FONT)
 	_left_card.visible = not _left_char.is_empty()
 	_right_card.visible = not _right_char.is_empty()
 	if not _left_char.is_empty():
@@ -349,7 +396,11 @@ func _load_portrait(card: PanelContainer, rect: TextureRect, char_id: String, ex
 	var png_path := "res://ui/portraits/%s/%s.png" % [char_id, expr]
 	var jpg_path := "res://ui/portraits/%s/%s.jpg" % [char_id, expr]
 	var is_cutout := false
-	if ResourceLoader.exists(png_path):
+	if char_id == "meiling":
+		var path := "res://ui/portraits/meiling/%s.webp" % GATE_POSES.get(expr,expr)
+		rect.texture = load(path if ResourceLoader.exists(path) else "res://ui/portraits/meiling/normal.webp")
+		is_cutout = true
+	elif ResourceLoader.exists(png_path):
 		rect.texture = load(png_path)
 		is_cutout = true
 	elif ResourceLoader.exists(jpg_path):
@@ -390,6 +441,8 @@ func _show_line(index: int) -> void:
 	_name_label.add_theme_color_override("font_color", accent)
 	_expr_label.text = "· %s" % str(line.get("expr_label", EXPR_LABELS.get(expr, "平常")))
 	_hint_label.text = "轻触开始 / 结束对话 ▶" if index == _lines.size() - 1 else "轻触继续 ▼"
+	if not _choices.is_empty() and index == _lines.size()-1:
+		_hint_label.text = "轻触选择回答 ▼"
 
 	if side == "left":
 		_load_portrait(_left_card, _left_img, cid, expr)
@@ -399,6 +452,8 @@ func _show_line(index: int) -> void:
 	# Highlight active speaker, dim & gray out silent character
 	var active_mod := Color(1.0, 1.0, 1.0, 1.0)
 	var dim_mod := Color(0.38, 0.40, 0.46, 0.90)
+	_left_img.material = _silent if _right_char=="meiling" and side=="right" else null
+	_right_img.material = _silent if _right_char=="meiling" and side=="left" else null
 	if _left_card.visible:
 		_left_card.pivot_offset = _left_card.size * 0.5
 		var tw_l := create_tween().set_parallel(true)
@@ -455,7 +510,7 @@ func _process(dt: float) -> void:
 		_text_label.text = _full_text.substr(0, int(_shown))
 
 func _advance() -> void:
-	if not _active: return
+	if not _active or _choice_menu.visible or _closing: return
 	if int(_shown) < _full_text.length():
 		_shown = float(_full_text.length())
 		_text_label.text = _full_text
@@ -465,8 +520,78 @@ func _advance() -> void:
 	else:
 		_finish()
 
+func _show_choices() -> void:
+	# Skip jumps to the decision, never straight into a fight.
+	if _idx != _lines.size()-1: _show_line(_lines.size()-1)
+	_shown = float(_full_text.length())
+	_text_label.text = _full_text
+	_hint_label.text = "轻触选项或按数字键选择"
+	_skip_btn.hide()
+	for child in _choice_menu.get_children():
+		_choice_menu.remove_child(child)
+		child.queue_free()
+	for i in _choices.size():
+		var button := Button.new()
+		button.text = "%d   %s" % [i+1, _choices[i].text]
+		button.custom_minimum_size = Vector2(272,57)
+		button.add_theme_font_override("font",GATE_FONT)
+		button.add_theme_font_size_override("font_size",21)
+		var style := StyleBoxFlat.new()
+		style.set_corner_radius_all(8)
+		style.set_border_width_all(2)
+		style.border_color = Color("#f7d393")
+		style.bg_color = Color("#642337f5") if i==0 else Color("#102536f5")
+		button.add_theme_stylebox_override("normal",style)
+		var lit := style.duplicate() as StyleBoxFlat
+		lit.bg_color = style.bg_color.lightened(.18)
+		lit.border_color = Color("#fff5d0")
+		for state in ["hover","pressed","focus"]:
+			button.add_theme_stylebox_override(state,lit)
+		button.pressed.connect(_choose.bind(i))
+		_choice_menu.add_child(button)
+	_choice_menu.show()
+	_choice_menu.reset_size()
+	_choice_menu.position = _dlg_root.size * Vector2(.5,.36) - _choice_menu.size*.5
+	(_choice_menu.get_child(0) as Button).grab_focus()
+
+func _choice_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled:
+			for i in _choices.size():
+				var button := _choice_menu.get_child(i) as Button
+				if button.get_global_rect().has_point(event.position):
+					_choose(i)
+					break
+	elif event is InputEventKey:
+		if event.pressed and not event.echo:
+			if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+				_choose(event.keycode-KEY_1)
+			elif event.keycode == KEY_ESCAPE:
+				_choose(_choices.size()-1)
+			else:
+				# Let the focused buttons handle arrows, Tab and Enter.
+				return
+		else:
+			return
+	elif not event is InputEventScreenDrag:
+		return
+	get_viewport().set_input_as_handled()
+
+func _choose(index: int) -> void:
+	if not _choice_menu.visible or index<0 or index>=_choices.size(): return
+	_choice_menu.hide()
+	_dlg_id = str(_choices[index].id)
+	_choices.clear()
+	_finish()
+
 func _finish() -> void:
-	if not _active: return
+	if not _active or _closing: return
+	if not _choices.is_empty():
+		if not _choice_menu.visible: _show_choices()
+		return
+	if _dlg_id=="meiling_decline":
+		_closing = true
+		await create_tween().tween_property(_dlg_root,"modulate:a",0.,.17).finished
 	_active = false
 	var done_id := _dlg_id
 	_dlg_root.hide()
@@ -474,16 +599,21 @@ func _finish() -> void:
 
 func show_cutin(char_id: String, spell_name: String) -> void:
 	var path := "res://ui/portraits/%s/serious_full.jpg" % char_id
+	var gate := char_id=="meiling"
+	if gate: path = "res://ui/portraits/meiling/serious_full.webp"
+	_cutin_spell.add_theme_font_override("font",GATE_FONT if gate else BRUSH_FONT)
+	_cutin_who.add_theme_font_override("font",GATE_FONT if gate else BODY_FONT)
 	if ResourceLoader.exists(path):
 		_cutin_img.texture = load(path)
-	var is_full_action := char_id == "aya"
+	var is_full_action := char_id == "aya" or gate
 	_cutin_band.set_anchor(SIDE_TOP, 0.19 if is_full_action else 0.27)
 	_cutin_band.set_anchor(SIDE_BOTTOM, 0.65 if is_full_action else 0.56)
-	_cutin_img.set_anchor(SIDE_LEFT, 0.24 if is_full_action else 0.0)
+	_cutin_img.set_anchor(SIDE_LEFT, 0.55 if gate else (0.24 if is_full_action else 0.0))
 	_cutin_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if is_full_action else TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	var cst := _cutin_band.get_theme_stylebox("panel") as StyleBoxFlat
 	if cst:
 		cst.bg_color = Color("#132533f2") if is_full_action else Color("#0c1124eb")
+		if gate: cst.bg_color = Color("#102c36ef")
 		cst.border_color = Color(CHAR_COLORS.get(char_id, Color("#ffe082")), 0.93)
 	var accent: Color = CHAR_COLORS.get(char_id, Color("#ffe082"))
 	_cutin_who.text = "SPELL CARD // " + str(CHAR_NAMES.get(char_id, char_id))

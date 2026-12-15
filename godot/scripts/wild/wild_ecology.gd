@@ -183,7 +183,8 @@ func step(dt: float) -> void:
 			stage._sync_journal()
 
 func boss_lock() -> bool:
-	return combat.rumia.active or combat.encounter.active or combat.rumia.level > .01 or combat.encounter.barrier.level > .01
+	var gate: Node = stage.get("meiling_story") if stage else null
+	return (is_instance_valid(gate) and gate.fight.active) or combat.rumia.active or combat.encounter.active or combat.rumia.level > .01 or combat.encounter.barrier.level > .01
 
 func clock_time() -> float:
 	return combat.rumia.clock_time()

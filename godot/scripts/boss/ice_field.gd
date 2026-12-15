@@ -154,7 +154,7 @@ func step_friendly(dt: float, combat: Node) -> void:
 		var closest := .90
 		var steer := velocity.normalized()
 		for target in combat.ice_targets():
-			var offset: Vector3 = target.global_position-start
+			var offset: Vector3 = combat.target_point(target)-start
 			if offset.length_squared() > 55.*55.: continue
 			var alignment := velocity.normalized().dot(offset.normalized())
 			if alignment > closest:

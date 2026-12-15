@@ -61,6 +61,7 @@ var crystal_pos := Vector3.ZERO
 var dusk_drops := 0
 var dusk_pos := Vector3.ZERO
 var wind_unlocked := false
+var rainbow_unlocked := false
 var feather_drops := 0
 var feather_pos := Vector3.ZERO
 var camera_drop := Vector3.ZERO
@@ -72,7 +73,7 @@ var rumia_met_day := false
 var activated_circles: Dictionary = {}
 var last_circle := ""
 ## Equipped combat skills & spellcards (can be toggled at any activated magic circle).
-var equipped_skills: Dictionary = {"laser": true, "spark": true, "ice": true, "moon": true, "wind": true}
+var equipped_skills: Dictionary = {"laser": true, "spark": true, "ice": true, "moon": true, "wind": true, "rainbow": true}
 ## Extensible quest progress flags and currently tracked quest id.
 var quest_flags: Dictionary = {}
 var tracked_quest := "main_anomaly_cirno"
@@ -110,6 +111,7 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 	if cp is Array and cp.size() == 3 and amounts[TENGU_CAMERA] == 0:
 		camera_drop = Vector3(float(cp[0]), float(cp[1]), float(cp[2]))
 	wind_unlocked = data.get("wind_unlocked",false)==true
+	rainbow_unlocked = data.get("rainbow_unlocked", false) == true
 	feather_drops = clampi(int(data.get("feather_drops",0)),0,10000)
 	feather_pos = Vector3.ZERO
 	var fp: Variant = data.get("feather_pos",[])
@@ -156,7 +158,7 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 				activated_circles[cid] = true
 	last_circle = str(data.get("last_circle", ""))
 	var eq_raw: Variant = data.get("equipped_skills", {})
-	for sk: String in ["laser", "spark", "ice", "moon", "wind"]:
+	for sk: String in ["laser", "spark", "ice", "moon", "wind", "rainbow"]:
 		equipped_skills[sk] = (eq_raw.get(sk, true) == true) if eq_raw is Dictionary else true
 	quest_flags.clear()
 	var qf_raw: Variant = data.get("quest_flags", {})
@@ -203,8 +205,16 @@ func activate_circle(id: String) -> void:
 	activated_circles[id] = true
 	last_circle = id
 
+## First reward only. Rematches must not override a player's loadout.
+func unlock_rainbow() -> bool:
+	if rainbow_unlocked:
+		return false
+	rainbow_unlocked = true
+	set_skill_equipped("rainbow", true)
+	return true
+
 func set_skill_equipped(skill_id: String, equipped: bool) -> void:
-	if skill_id in ["laser", "spark", "ice", "moon", "wind"]:
+	if skill_id in ["laser", "spark", "ice", "moon", "wind", "rainbow"]:
 		equipped_skills[skill_id] = equipped
 
 func is_skill_equipped(skill_id: String) -> bool:
@@ -295,6 +305,6 @@ static func category_of(item: int) -> String:
 	return "daily"
 
 func snapshot() -> Dictionary:
-	return {"camera_drop":[camera_drop.x,camera_drop.y,camera_drop.z], "wind_unlocked":wind_unlocked, "feather_drops":feather_drops,
+	return {"camera_drop":[camera_drop.x,camera_drop.y,camera_drop.z], "wind_unlocked":wind_unlocked, "rainbow_unlocked":rainbow_unlocked, "feather_drops":feather_drops,
 		"feather_pos":[feather_pos.x,feather_pos.y,feather_pos.z],
 		"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate(), "quest_flags": quest_flags.duplicate(), "tracked_quest": tracked_quest, "opened_chests": opened_chests.duplicate(), "unsealed_chests": unsealed_chests.duplicate()}

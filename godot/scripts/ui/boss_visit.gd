@@ -2,14 +2,16 @@ extends ColorRect
 ## Shared rematch menu for Web, keyboard and touch. Chat reuses the galgame overlay.
 signal chosen(action: String, tier: int)
 const UI = preload("res://scripts/ui/journey_style.gd")
-const NAMES := {"cirno":"琪露诺", "rumia":"露米娅", "aya":"射命丸文"}
-const PLACES := {"cirno":"雾之湖", "rumia":"暮色巡游", "aya":"妖怪之山"}
+const GATE_FONT := preload("res://scripts/mobile/GateUI.otf")
+const NAMES := {"cirno":"琪露诺", "rumia":"露米娅", "aya":"射命丸文", "meiling":"红美铃"}
+const PLACES := {"cirno":"雾之湖", "rumia":"暮色巡游", "aya":"妖怪之山", "meiling":"红魔馆正门"}
 const INVITES := {
 	"cirno":"要和最强的我比一场吗？这次才不会输呢！",
 	"rumia":"你又路过啦。今天想说说话，还是玩弹幕？",
-	"aya":"哎呀呀，又见面了。这次写新闻，还是写战报？"
+	"aya":"哎呀呀，又见面了。这次写新闻，还是写战报？",
+	"meiling":"是魔理莎呀。规规矩矩切磋可以，借书还是得先问帕秋莉大人。"
 }
-const MOODS := {"cirno":Color("#91dcff"), "rumia":Color("#eab3fb"), "aya":Color("#ffaf8d")}
+const MOODS := {"cirno":Color("#91dcff"), "rumia":Color("#eab3fb"), "aya":Color("#ffaf8d"), "meiling":Color("#a5efd2")}
 const CHAT := {
 	"cirno":[
 		[
@@ -46,6 +48,18 @@ const CHAT := {
 			["marisa","smile","原来你也有追不上的东西啊。"],
 			["aya","smile","我追得上云。截稿日会不会追得上我，就不好说了。"]
 		]
+	],
+	"meiling":[
+		[
+			["meiling","normal","练站桩最怕心急。你先试试，把脚下的地面当成不会飞的扫帚。"],
+			["marisa","smile","不会飞？那就更得练到它飞起来了，Daze！"],
+			["meiling","smile","那你可别把红砖也带上天，维修的活儿最后还得落到我头上。"]
+		],
+		[
+			["meiling","blush","我今天可是从早到晚都睁着眼值岗。……咲夜小姐没在你后面吧？"],
+			["marisa","smile","没呢。不过你刚刚又把帽子压到了眼睛上。"],
+			["meiling","speechless","那是用听觉巡逻！门番也是会换着法子修行的。"]
+		]
 	]
 }
 
@@ -70,9 +84,13 @@ func _ready() -> void:
 	center.add_child(frame)
 	card = UI.column(frame,8)
 	card.custom_minimum_size.x = 334
-	UI.label(card,PLACES[boss_id]+"   ／   相遇",15,accent)
+	var place := UI.label(card,PLACES[boss_id]+"   ／   相遇",15,accent)
 	heading = UI.label(card,NAMES[boss_id],37,UI.CREAM,true)
 	intro = UI.label(card,"",17)
+	if boss_id=="meiling":
+		place.add_theme_font_override("font",GATE_FONT)
+		intro.add_theme_font_override("font",GATE_FONT)
+		heading.add_theme_font_override("font",GATE_FONT)
 	intro.custom_minimum_size.x = 334
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	actions = UI.column(card,9)

@@ -6,9 +6,10 @@ window.CombatHUD = (() => {
   const MAX_P = 200;
   const SPELL_COST = 100;
   const HEAL_COST = 50;
-  const names = {press: '射击', laser: '激光', spark: '极限火花', ice: '冰锥', moon: '宵暗月光弹', wind: '疾风刃'};
-  const keys = {press: '左键', laser: '右键 / E', spark: '轻点 Q', ice: 'F', moon: 'G', wind: 'X'};
+  const names = {press: '射击', laser: '激光', spark: '极限火花', ice: '冰锥', moon: '宵暗月光弹', wind: '疾风刃', rainbow:'华彩乱战'};
+  const keys = {press: '左键', laser: '右键 / E', spark: '轻点 Q', ice: 'F', moon: 'G', wind: 'X', rainbow:'N'};
   const tips = {
+    rainbow: 'N · 华彩乱战 · 0 P 扇形七彩星弹，冷却 4.5 秒',
     wind: 'X · 风符「疾风红叶刃」 · 贯穿敌人，冷却 4 秒',
     moon: '释放追踪月光弹，冷却 4 秒',
     ice: '扇形齐射五枚冰锥，冷却 3.5 秒',
@@ -17,6 +18,7 @@ window.CombatHUD = (() => {
     spark: '轻点 Q 释放恋符，长按 Q 骑扫帚下降。消耗 100 P'
   };
   const icons = {
+    rainbow: '<image href="assets/rainbow.svg" width="24" height="24"/>',
     wind: '<path d="M2 16Q12 19 22 4Q18 21 2 16ZM9 7l3-5 1 5 4-1-4 6-6-1-2-5Z"/>',
     moon: '<path d="M18 3a9 9 0 1 0 3 13A9 9 0 0 1 18 3Z"/>',
     ice: '<path d="m18 2 2 5-14 14 5-13zM12 8l6-6M6 21 16 7"/>',
@@ -336,8 +338,10 @@ window.CombatHUD = (() => {
     }
   }
 
-  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true, hp = undefined, hpMax = undefined, autoFire = undefined, lockedName = '', freezeLeft = 0, windOn = false, windCd = 0, mimicProgress = -1) {
+  function state(power, laserRemaining, laserCooldown, sparkCooldown, newMode, on = true, hp = undefined, hpMax = undefined, autoFire = undefined, lockedName = '', freezeLeft = 0, windOn = false, windCd = 0, mimicProgress = -1, rainbowOn = false, rainbowCd = 0) {
     if (!root) return;
+    controls.rainbow.hidden = !rainbowOn;
+    if (rainbowOn) setAction(controls.rainbow, rainbowCd, 4.5, '华彩乱战', rainbowCd>.001 || newMode!=='idle' || freezeLeft>0 || mimicProgress>=0, false);
     controls.wind.hidden = !windOn;
     setAction(controls.wind, windCd, 4, '疾风刃', !windOn || windCd>.001 || newMode!=='idle' || freezeLeft>0, false);
     amount = clamp(power, MAX_P);
@@ -433,6 +437,9 @@ window.CombatHUD = (() => {
     } else if (e.type === 'keydown' && e.code === 'KeyH') {
       e.preventDefault();
       if (!e.repeat) aimInput('heal');
+    } else if (e.type === 'keydown' && e.code === 'KeyN' && !controls.rainbow.hidden) {
+      e.preventDefault();
+      if (!e.repeat && !controls.rainbow.disabled) aimInput('rainbow');
     } else if (e.type === 'keydown' && e.code === 'KeyX' && !controls.wind.hidden) {
       e.preventDefault();
       if (!e.repeat) aimInput('wind');
@@ -442,6 +449,11 @@ window.CombatHUD = (() => {
     } else if (e.type === 'keydown' && e.code === 'KeyF' && !controls.ice.hidden) {
       e.preventDefault();
       if (!e.repeat) aimInput('ice');
+    } else if (e.type === 'keydown' && e.code === 'KeyE' && !$('interact').hidden && $('interact').textContent.includes('与红美铃对话')) {
+      // Keep the gate interaction available even when the canvas lost keyboard focus.
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) $('interact').click();
     } else if (e.type === 'keydown' && e.code === 'KeyE' && $('interact').hidden) {
       e.preventDefault();
       e.stopPropagation();
@@ -462,9 +474,12 @@ window.CombatHUD = (() => {
     if (!live) { lastGraze = 0; return; }
     bossBar.querySelector('strong').textContent = bossName;
     bossBar.classList.toggle('dusk',bossName==='露米娅');
+    const gate = bossName === '红美铃';
+    bossBar.classList.toggle('gate',gate);
     bossFill.style.width = (100 * clamp(hp / maximum))+'%';
-    bossStars.textContent = '★'.repeat(3-Math.floor((phase-1)/2));
-    bossStatus.textContent = 'GRAZE '+grazes;
+    const spent = clamp(Math.floor((phase-1)/2),3);
+    bossStars.textContent = '★'.repeat(3-spent) + (gate ? '☆'.repeat(spent) : '');
+    bossStatus.textContent = (gate ? phase+'/6  ' : '') + 'GRAZE '+grazes;
     if (grazes > lastGraze) bossStatus.animate?.([{color:'#fff',transform:'scale(1.09)'},{transform:'scale(1)'}],230);
     lastGraze = grazes;
     if (label && bossCaption.textContent!==label)
@@ -485,7 +500,7 @@ window.CombatHUD = (() => {
         '<div class="combat-hp-row">' +
           '<span class="combat-hp-tag">HP</span>' +
           '<span class="combat-hp-stars">' +
-            '<span class="combat-hp-star">' + starHeartSvg + '</span>'.repeat(3) +
+            ('<span class="combat-hp-star">' + starHeartSvg + '</span>').repeat(3) +
           '</span>' +
           '<span class="combat-hp-num">3/3</span>' +
           '<button type="button" class="combat-heal-btn" title="星光治愈魔法：消耗 50 P 恢复 1 点生命 (快捷键 H)" hidden>治愈</button>' +
@@ -501,7 +516,7 @@ window.CombatHUD = (() => {
       '<div class="combat-declare" role="status" hidden><span>恋符</span><strong>「极限火花」</strong></div>';
     $('game').appendChild(root);
     controls = Object.fromEntries([...root.querySelectorAll('[data-cast]')].map(b => [b.dataset.cast, b]));
-    controls.wind.hidden = controls.ice.hidden = controls.moon.hidden = true;
+    controls.rainbow.hidden = controls.wind.hidden = controls.ice.hidden = controls.moon.hidden = true;
     bossBar = document.createElement('section');
     bossBar.className = 'cirno-hud';
     bossBar.hidden = true;
@@ -587,6 +602,7 @@ window.CombatHUD = (() => {
     if (!controls || !eq) return;
     if (controls.laser) controls.laser.hidden = eq.laser === false;
     if (controls.spark) controls.spark.hidden = eq.spark === false;
+    if (controls.rainbow && eq.rainbow === false) controls.rainbow.hidden = true;
   }
   return {bind, state, bossState, event, reset, setEquipped};
 })();

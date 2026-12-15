@@ -42,6 +42,7 @@ var _damage_clock := 0.0
 var _hud_clock := 0.0
 var _previous_hud: Array = []
 var gale := preload("res://scripts/combat/maple_gale.gd").new()
+var rainbow := preload("res://scripts/combat/rainbow_rush.gd").new()
 var _field_live := false
 var _needs_aim := true
 var _enabled := true
@@ -77,6 +78,7 @@ func _ready() -> void:
 	_flash_material.shader = FLASH
 	add_child(pool)
 	add_child(gale)
+	add_child(rainbow)
 	add_child(art)
 	add_child(_waist_markers)
 	add_child(encounter)
@@ -115,6 +117,7 @@ func configure(world: Node) -> void:
 	stage = world
 	terrain.configure(world)
 	gale.configure(self)
+	rainbow.configure(self)
 	_previous_hud.clear()
 	cancel()
 	pool.clear()
@@ -160,11 +163,12 @@ func _notify() -> void:
 	if not stage.api: return
 	var remaining := maxf(0.,5.0-age) if mode=="laser" else 0.
 	var wind_on: bool = stage.pack.wind_unlocked and stage.pack.is_skill_equipped("wind")
+	var rainbow_on: bool = stage.pack.rainbow_unlocked and stage.pack.is_skill_equipped("rainbow")
 	var mimic_prog: float = stage.chests.mimic_progress() if stage.get("chests") != null else -1.0
-	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP,auto_fire,locked_name,ceili(freeze_left*10),wind_on,ceili(gale.cooldown*10),ceili(mimic_prog*100)]
+	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP,auto_fire,locked_name,ceili(freeze_left*10),wind_on,ceili(gale.cooldown*10),ceili(mimic_prog*100),rainbow_on,ceili(rainbow.cooldown*10)]
 	if state != _previous_hud:
 		_previous_hud = state
-		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP,auto_fire,locked_name,freeze_left,wind_on,gale.cooldown,mimic_prog)
+		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP,auto_fire,locked_name,freeze_left,wind_on,gale.cooldown,mimic_prog,rainbow_on,rainbow.cooldown)
 
 func is_frozen() -> bool:
 	return freeze_left > 0.001
@@ -178,6 +182,7 @@ func apply_freeze(seconds := 3.0) -> void:
 		if stage.api: stage.api.message("星光护盾抵挡了冰冻射线！")
 		return
 	freeze_left = seconds
+	rainbow.cancel()
 	if mode != "idle":
 		_end_spell()
 	held = false
@@ -256,6 +261,7 @@ func _sound(event: String) -> void:
 		stage.api.combatEvent(event,1)
 
 func cancel() -> void:
+	rainbow.cancel()
 	held = false
 	pending_shot = false
 	_q_since = -1
@@ -297,6 +303,11 @@ func command(action: String) -> void:
 	if stage.tour_running:
 		stage._set_tour(false)
 	match action:
+		"rainbow":
+			if mode != "idle" or is_frozen() or not rainbow.ready_to_cast(): return
+			_refresh_muzzle(0.0)
+			rainbow.cast()
+			presence = 1.0
 		"wind":
 			if mode!="idle" or is_frozen() or not gale.ready_to_cast():return
 			_refresh_muzzle(0.)
@@ -408,6 +419,7 @@ func native_input(event: InputEvent) -> void:
 			struggle_freeze()
 			return
 		if event.keycode == KEY_T and event.pressed: command("autofire")
+		if event.keycode == KEY_N and event.pressed: command("rainbow")
 		if event.keycode == KEY_X and event.pressed and not event.echo: command("wind")
 		if event.keycode == KEY_G and event.pressed: command("moon")
 		if event.keycode == KEY_F and event.pressed: command("ice")
@@ -424,8 +436,10 @@ func native_input(event: InputEvent) -> void:
 				_q_since = -1
 
 func prepare_pose() -> void:
-	var cast := _enabled and (mode != "idle" or held or pending_shot or peaceful < 0.38)
+	var cast := _enabled and (mode != "idle" or held or pending_shot or rainbow.casting or peaceful < 0.38)
 	var forward: Vector3 = -stage.cam.global_basis.z
+	if rainbow.casting and mode == "idle":
+		forward = forward.rotated(stage.cam.global_basis.y, rainbow.sweep())
 	stage.pilot.rider_visual.set_combat_pose(forward,1.0 if cast else 0.0,1.0 if mode in ["charge","spark"] else 0.0)
 	stage.face.combat_strength = 0.92 if mode != "idle" else (0.38 if cast else 0.0)
 
@@ -433,8 +447,18 @@ func _available(boss: Node) -> bool:
 	return boss.active and (boss==encounter or boss.is_targetable())
 
 func current_boss() -> Node:
+	if stage and stage.meiling_story.fight.active: return stage.meiling_story.fight
 	if stage and stage.aya_story.fight.active: return stage.aya_story.fight
 	return rumia if rumia.active else encounter
+
+## Meiling's animated root is at her feet, unlike existing floating targets.
+func target_point(actor: Node3D) -> Vector3:
+	if stage and stage.meiling_story.fight.active and actor == stage.meiling_story.fight.actor:
+		return stage.meiling_story.fight.core()
+	return actor.global_position
+
+func boss_hit_radius(boss: Node) -> float:
+	return 0.78 if boss == stage.aya_story.fight or boss == stage.meiling_story.fight else 1.28
 
 func ice_targets() -> Array[Node3D]:
 	var live: Array[Node3D] = []
@@ -460,7 +484,7 @@ func _update_lock_target() -> void:
 	var boss := current_boss()
 	var boss_live: bool = _available(boss)
 	for target in ice_targets():
-		var pos := target.global_position
+		var pos := target_point(target)
 		var rel := pos - from
 		var dist := rel.length()
 		if dist < 0.8 or dist > 108.0: continue
@@ -476,7 +500,10 @@ func _update_lock_target() -> void:
 			best_score = score
 			best_node = target
 			if is_boss:
-				best_label = "射命丸文" if boss==stage.aya_story.fight else ("露米娅" if boss == rumia else "琪露诺")
+				if boss == stage.meiling_story.fight:
+					best_label = "红美铃"
+				else:
+					best_label = "射命丸文" if boss==stage.aya_story.fight else ("露米娅" if boss == rumia else "琪露诺")
 				best_vel = boss.velocity
 			elif target is Target:
 				best_label = "毛玉"
@@ -497,7 +524,7 @@ func _aim_point() -> Vector3:
 	var from := cam.project_ray_origin(middle)
 	var look := cam.project_ray_normal(middle).normalized()
 	if locked_target != null and is_instance_valid(locked_target):
-		var target_pos := locked_target.global_position
+		var target_pos := target_point(locked_target)
 		var dist := from.distance_to(target_pos)
 		# Lead moving targets (Bosses) cleanly according to star-shot speed
 		var lead_time := clampf(dist / Pool.SHOT_SPEED, 0.0, 0.55)
@@ -564,7 +591,7 @@ func _trace_segment(a: Vector3,b: Vector3) -> Dictionary:
 		foe = {}
 	var boss := current_boss()
 	if _available(boss):
-		var t := Trace.ellipsoid_fraction(a,end-a,boss.actor.global_position,Vector3.ONE / (.78 if boss==stage.aya_story.fight else 1.28))
+		var t := Trace.ellipsoid_fraction(a,end-a,target_point(boss.actor),Vector3.ONE / boss_hit_radius(boss))
 		if t < best:return {"position":a.lerp(end,t),"water":false,"boss":true}
 	if not chest_hit.is_empty():
 		return {"position":a.lerp(end,best),"water":false,"chest_target":chest_hit.chest_target}
@@ -632,7 +659,7 @@ func _hit(impact: Dictionary, damage: int) -> void:
 	if impact.get("boss",false):
 		var boss:=current_boss()
 		if _available(boss) and boss.prep<=0.:
-			var at: Vector3 = impact.get("position", boss.actor.global_position + Vector3(_rng.randf_range(-.45,.45),_rng.randf_range(-.2,.6),_rng.randf_range(-.45,.45)))
+			var at: Vector3 = impact.get("position", target_point(boss.actor) + Vector3(_rng.randf_range(-.45,.45),_rng.randf_range(-.2,.6),_rng.randf_range(-.45,.45)))
 			if impact.has("position") or _flare_wait <= 0.0:
 				_impact_flare(at, damage >= 12)
 				_flare_wait = 0.07
@@ -712,7 +739,7 @@ func _beam_tick(dt: float) -> void:
 		_damage_clock += 0.10
 		var inv := Vector3.ONE/(2.55 if spark else 0.78)
 		var boss:=current_boss()
-		if _available(boss) and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,boss.actor.global_position,Vector3.ONE/(2.6 if spark else 1.0))<=1.:
+		if _available(boss) and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,target_point(boss.actor),Vector3.ONE/(2.6 if spark else 1.0))<=1.:
 			_hit({"boss":true},8 if spark else 3)
 		for target in targets:
 			if target.active() and Trace.ellipsoid_fraction(muzzle.origin,beam_end-muzzle.origin,target.global_position,inv)<=1.0:
@@ -797,13 +824,16 @@ func advance(dt: float) -> void:
 	stage.cam.h_offset = 0.0
 	stage.cam.v_offset = 0.0
 	_frame_spell(dt)
-	var drawing: bool = not chest_locked and (mode != "idle" or pending_shot or held or auto_shooting)
+	var drawing: bool = not chest_locked and (mode != "idle" or pending_shot or held or auto_shooting or rainbow.casting)
 	if drawing:
 		_refresh_muzzle(dt)
 		beam_end = muzzle.origin + direction * RANGE
 	elif presence > 0.002:
 		muzzle.origin = stage.pilot.rider_visual.combat_palm() + direction * 0.115
 		beam_end = muzzle.origin + direction * RANGE
+	if chest_locked and rainbow.casting: rainbow.cancel()
+	rainbow.advance(dt)
+	if not _enabled: return
 	var remaining := dt
 	while remaining > EPS:
 		var duration := 5.0 if mode == "laser" else (0.8 if mode == "charge" else 3.2)
@@ -839,7 +869,10 @@ func advance(dt: float) -> void:
 		add_power(regen * dt)
 	presence = move_toward(presence,1.0 if peaceful <= 5.0 else 0.0,dt*3.6)
 	if presence>0.002 or art.visible or mode!="idle":
-		art.update_visuals(muzzle,beam_end,mode,age,presence,pulse,dt)
+		var art_frame := muzzle
+		if rainbow.casting and mode == "idle":
+			art_frame.basis *= Basis(Vector3.UP, rainbow.sweep())
+		art.update_visuals(art_frame,beam_end,mode,age,presence,pulse,dt)
 	_flare_wait -= dt
 	if _flash_level > 0.0:
 		_flash_level = maxf(0.0, _flash_level - dt * 9.0)
@@ -903,7 +936,7 @@ func _step_potions(dt: float) -> void:
 		var p: Dictionary = _potions[i]
 		p.age += dt
 		if locked_target != null and is_instance_valid(locked_target):
-			var to_t := (locked_target.global_position - (p.pos as Vector3)).normalized()
+			var to_t := (target_point(locked_target) - (p.pos as Vector3)).normalized()
 			p.vel = (p.vel as Vector3).lerp(to_t * 36.0, 1.0 - exp(-dt * 4.5))
 		else:
 			p.vel += Vector3(0.0, -13.5 * dt, 0.0)
@@ -912,7 +945,7 @@ func _step_potions(dt: float) -> void:
 		var explode := float(p.age) >= 1.35 or next_pos.y <= floor_y + 0.25
 		if not explode:
 			for t in ice_targets():
-				if is_instance_valid(t) and t.global_position.distance_squared_to(next_pos) <= 2.4 * 2.4:
+				if is_instance_valid(t) and target_point(t).distance_squared_to(next_pos) <= 2.4 * 2.4:
 					explode = true
 					break
 		p.pos = next_pos
@@ -968,16 +1001,16 @@ func _detonate_potion(item: int, at: Vector3) -> void:
 			for _k in 4:
 				var best_d := 16.0 * 16.0
 				var best_n: Node3D = null
-				var origin := at if picked.is_empty() else picked[-1].global_position
+				var origin := at if picked.is_empty() else target_point(picked[-1])
 				for t in candidates:
 					if t in picked or not is_instance_valid(t): continue
-					var d2 := t.global_position.distance_squared_to(origin)
+					var d2 := target_point(t).distance_squared_to(origin)
 					if d2 <= best_d:
 						best_d = d2
 						best_n = t
 				if best_n == null:
 					break
-				_spawn_lightning_arc(origin, best_n.global_position)
+				_spawn_lightning_arc(origin, target_point(best_n))
 				picked.append(best_n)
 				_damage_node_directly(best_n, 75)
 			add_power(15.0)
@@ -998,13 +1031,13 @@ func _apply_aoe_damage(center: Vector3, radius: float, dmg: int) -> void:
 	var r2 := radius * radius
 	for t in ice_targets():
 		if not is_instance_valid(t): continue
-		if t.global_position.distance_squared_to(center) <= r2:
+		if target_point(t).distance_squared_to(center) <= r2:
 			_damage_node_directly(t, dmg)
 
 func _damage_node_directly(node: Node3D, dmg: int) -> void:
 	var boss := current_boss()
 	if _available(boss) and node == boss.actor:
-		_hit({"boss": true, "position": node.global_position}, mini(dmg, 48))
+		_hit({"boss": true, "position": target_point(node)}, mini(dmg, 48))
 	elif node is Target:
 		_hit({"target": node, "position": node.global_position}, dmg)
 	elif node.get("chest_id") != null:
@@ -1016,6 +1049,7 @@ func _clear_bullets_in_radius(center: Vector3, radius: float) -> void:
 	encounter.field.request_cancel(center, radius)
 	rumia.field.request_cancel(center, radius)
 	wild.field.request_cancel(center, radius)
+	if stage.meiling_story.fight.active: stage.meiling_story.fight.field.request_cancel(center, radius)
 
 func _spawn_lightning_arc(a: Vector3, b: Vector3) -> void:
 	var delta := b - a

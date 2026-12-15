@@ -88,7 +88,7 @@ const FlightPanel = (() => {
   for(const [,i] of owned)catSums[itemCat(i)]+=available(i);
   const tally=state.wild||{};
   const defeats=(tally.fairy||0)+(tally.kedama||0)+(tally.sunflower||0)+(tally.phantom||0);
-  const spellBadges=['八卦炉',state.ice_unlocked?'冰锥攻击':'',state.moon_unlocked?'宵暗月光弹':'',state.wind_unlocked?'疾风红叶刃':''].filter(Boolean)
+  const spellBadges=['八卦炉',state.ice_unlocked?'冰锥攻击':'',state.moon_unlocked?'宵暗月光弹':'',state.wind_unlocked?'疾风红叶刃':'',state.rainbow_unlocked?'华彩乱战':''].filter(Boolean)
    .map(s=>'<span class="marisa-badge">'+s+'</span>').join('');
   const hero='<div class="marisa-profile">'+
    '<figure class="marisa-portrait"><img src="assets/portraits/marisa.jpg" alt="雾雨魔理沙立绘" loading="eager"></figure>'+
@@ -144,7 +144,8 @@ const FlightPanel = (() => {
     ['spark', '恋符「极限火花」', 'Q · 消耗 100 P 的强力符卡', true],
     ['ice', '冰锥攻击', 'F · 扇形五连冰锥', !!state.ice_unlocked],
     ['moon', '宵暗月光弹', 'G · 追踪月光弹', !!state.moon_unlocked],
-    ['wind','风符「疾风红叶刃」','X · 高速贯穿 · 冷却 4 秒 · 0 P',!!state.wind_unlocked]
+    ['wind','风符「疾风红叶刃」','X · 高速贯穿 · 冷却 4 秒 · 0 P',!!state.wind_unlocked],
+    ['rainbow','华彩乱战','N · 扇形七彩星弹 · 冷却 4.5 秒 · 0 P',!!state.rainbow_unlocked]
   ];
   const restBlock = '<div class="book-grid" style="margin-bottom:12px">' +
     '<article class="book-card"><span class="book-icon" style="--tint:#7ef0b5">' + icon('sun') + '</span>' +
@@ -156,7 +157,8 @@ const FlightPanel = (() => {
   const equipBlock = '<h3>② 整备 · 技能与符卡</h3><div class="book-grid" style="margin-bottom:12px">' +
     skillDefs.map(([id, name, desc, unlocked]) => {
       const on = eq[id] !== false;
-      return '<article class="book-card"><span class="book-icon" style="--tint:' + (unlocked && on ? '#ffd97a' : '#7b878c') + '">' + icon(id === 'spark' ? 'sun' : 'vial') + '</span>' +
+      const emblem = id === 'rainbow' ? '<img src="assets/rainbow.svg" width="34" height="34" alt="">' : icon(id === 'spark' ? 'sun' : 'vial');
+      return '<article class="book-card"><span class="book-icon" style="--tint:' + (unlocked && on ? '#ffd97a' : '#7b878c') + '">' + emblem + '</span>' +
         '<div><b>' + name + '</b><small>' + (unlocked ? (on ? '已装备' : '已卸下') : '尚未领悟') + '</small><p>' + desc + '</p></div>' +
         (unlocked ? '<button class="small-btn" data-toggle-skill="' + id + '">' + (on ? '卸下' : '装备') + '</button>' : '<button class="small-btn" disabled>未解锁</button>') +
         '</article>';

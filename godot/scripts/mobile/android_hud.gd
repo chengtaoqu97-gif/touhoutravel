@@ -12,6 +12,7 @@ const REGIONS := {"forest":"魔法森林","lake":"雾之湖","shrine":"博丽神
 const THEMES := ["stg","note","wa","classic"]
 const THEME_NAMES := {"stg":"原作","note":"手账","wa":"和风","classic":"经典"}
 const BODY_FONT := preload("res://scripts/mobile/NativeHud.otf")
+const GATE_FONT := preload("res://scripts/mobile/GateUI.otf")
 const BRUSH_FONT := preload("res://ui/themes/fonts/ui-Brush.ttf")
 const HAND_FONT := preload("res://ui/themes/fonts/ui-Hand.ttf")
 const SEAL := preload("res://ui/grimoire/seal.gdshader")
@@ -240,6 +241,7 @@ var quality_label: Label
 const VisualBudget := preload("res://scripts/env/visual_budget.gd")
 var moon_button: Button
 var wind_button: Button
+var rainbow_button: Button
 var stick: TextureRect
 var knob: TextureRect
 var last_photo := ""
@@ -636,6 +638,13 @@ func _build() -> void:
 	else:
 		_place(wind_button,167,160)
 	wind_button.hide()
+	rainbow_button = _icon_button(cluster,"华彩乱战 · N · 0 P · 冷却 4.5 秒","rainbow",func(): world._command(["combat","rainbow"]),Vector2(65,65))
+	# Top of the same arc, left of the broom and the side-seat toggle.
+	if ui_theme=="wa":
+		_place(rainbow_button,200,242)
+	else:
+		_place(rainbow_button,167,231)
+	rainbow_button.hide()
 
 	# Movement column left of the cluster.
 	var motion := Control.new()
@@ -952,7 +961,10 @@ func _icon_button(parent: Control, title: String, icon: String, action: Callable
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.texture = preload("res://scripts/mobile/wind.svg") if icon=="wind" else _tex(icon)
+	match icon:
+		"rainbow": art.texture = preload("res://scripts/mobile/rainbow.svg")
+		"wind": art.texture = preload("res://scripts/mobile/wind.svg")
+		_: art.texture = _tex(icon)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var seal := ShaderMaterial.new()
 	seal.shader = SEAL
@@ -1186,10 +1198,13 @@ func hint(value: String) -> void:
 		interact_button.text = value
 		interact_button.show()
 		return
-	interact_button.add_theme_font_override("font", _title_font() if ui_theme in ["wa","note"] else BODY_FONT)
-	interact_button.text = ("采 · " + value) if ui_theme != "classic" and not value.is_empty() else value
+	var gate := value.contains("红美铃")
+	var regular := _title_font() if ui_theme in ["wa","note"] else BODY_FONT
+	interact_button.add_theme_font_override("font", GATE_FONT if gate else regular)
+	interact_button.text = ("采 · " + value) if not gate and ui_theme != "classic" and not value.is_empty() else value
 	interact_button.visible = not value.is_empty()
 func message(value: String) -> void:
+	toast.add_theme_font_override("font", GATE_FONT if value.contains("华彩乱战") else (_title_font() if ui_theme=="wa" else _text_font()))
 	toast.text = value
 	_animate_show(toast_box)
 	toast_timer.start(2.9)
@@ -1236,7 +1251,7 @@ func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String 
 	current_speed = roundi(speed*3.6)
 	wild_status = extra
 	_refresh_stats()
-func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3,auto_fire: bool = true,locked_name: String = "",freeze_left: float = 0.0, wind_on: bool = false, wind_cd: float = 0.0, mimic_progress: float = -1.0) -> void:
+func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3,auto_fire: bool = true,locked_name: String = "",freeze_left: float = 0.0, wind_on: bool = false, wind_cd: float = 0.0, mimic_progress: float = -1.0, rainbow_on: bool = false, rainbow_cd: float = 0.0) -> void:
 	var dirty := false
 	if absf(pmeter.power - power) > 0.2:
 		pmeter.power = power
@@ -1275,6 +1290,10 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 	wind_button.visible = wind_on
 	wind_button.disabled = not enabled or mode!="idle" or wind_cd>.001 or freeze_left>0.
 	_seal(wind_button,wind_cd/4.)
+	rainbow_button.visible = rainbow_on
+	rainbow_button.disabled = not enabled or mode!="idle" or rainbow_cd>.001 or freeze_left>0.0 or mimic_progress>=0.0
+	if rainbow_on:
+		_seal(rainbow_button,rainbow_cd/4.5)
 	laser_button.visible = laser_eq
 	laser_button.disabled = not enabled or not laser_eq or (mode!="laser" and laser_wait>0.01)
 	_highlight(laser_button, mode == "laser")
@@ -1295,7 +1314,14 @@ func _seal(button: Button, remaining: float, charged := false) -> void:
 func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: int,label: String,learned: bool,cooldown: float,boss_name: String="琪露诺",moon_learned: bool=false,moon_cd: float=0.) -> void:
 	last_boss = [live,hp,maximum,stage_no,life,graze,label,learned,cooldown,boss_name,moon_learned,moon_cd]
 	boss_strip.visible = live
-	boss_line.text = "%s  %s" % [boss_name,"★".repeat(3-floori((stage_no-1)/2.))]
+	var gate := boss_name == "红美铃"
+	var spent := clampi(floori((stage_no-1)/2.),0,3)
+	boss_line.text = "%s  %s" % [boss_name,"★".repeat(3-spent) + ("☆".repeat(spent) if gate else "")]
+	if gate != boss_line.has_meta("gate"):
+		if gate: boss_line.set_meta("gate",true)
+		else: boss_line.remove_meta("gate")
+		boss_line.add_theme_font_override("font",GATE_FONT if gate else _title_font())
+		boss_caption.add_theme_font_override("font",GATE_FONT if gate else _title_font())
 	boss_status.text = "%d/6   GRAZE %d" % [stage_no,graze]
 	health_meter.value = life
 	var track: String = BATTLE_TRACKS.get(boss_name, "") if live else ""
@@ -1306,7 +1332,7 @@ func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: in
 		if not track.is_empty(): battle_music_timer.start(5.0)
 	boss_meter.fraction = float(hp)/maximum
 	if ui_theme == "stg":
-		boss_meter.glow = Color("#c88dff66") if boss_name == "露米娅" else Color("#82d2ff66")
+		boss_meter.glow = Color("#77edb680") if gate else (Color("#c88dff66") if boss_name == "露米娅" else Color("#82d2ff66"))
 	boss_meter.queue_redraw()
 	boss_caption.text = label
 	boss_caption.visible = not label.is_empty()
@@ -1555,7 +1581,10 @@ func _show_bag(station_id: String, animate: bool = true) -> void:
 		if world.pack.ice_unlocked: spells_line += " · 冰锥"
 		if world.pack.wind_unlocked: spells_line += " · 疾风红叶刃"
 		if world.pack.moon_unlocked: spells_line += " · 宵暗月光弹"
-		info.add_child(_panel_label(spells_line, 15))
+		if world.pack.rainbow_unlocked: spells_line += " · 华彩乱战"
+		var spell_list := _panel_label(spells_line, 15)
+		if world.pack.rainbow_unlocked: spell_list.add_theme_font_override("font", GATE_FONT)
+		info.add_child(spell_list)
 		var tally: Dictionary = save_data.get("wild", {})
 		var defeats := int(tally.get("fairy",0)) + int(tally.get("kedama",0)) + int(tally.get("sunflower",0)) + int(tally.get("phantom",0))
 		info.add_child(_panel_label("野外退治 %d · 蓝[点] %d" % [defeats, int(tally.get("points",0))], 15))
@@ -1668,7 +1697,7 @@ func _show_circle(cid: String) -> void:
 	skill_grid.add_theme_constant_override("h_separation", 8)
 	skill_grid.add_theme_constant_override("v_separation", 6)
 	bag_rows.add_child(skill_grid)
-	var skills := [["laser", "激光魔法", true], ["spark", "恋符「极限火花」", true], ["ice", "冰锥攻击", world.pack.ice_unlocked], ["moon", "宵暗月光弹", world.pack.moon_unlocked], ["wind","疾风红叶刃",world.pack.wind_unlocked]]
+	var skills := [["laser", "激光魔法", true], ["spark", "恋符「极限火花」", true], ["ice", "冰锥攻击", world.pack.ice_unlocked], ["moon", "宵暗月光弹", world.pack.moon_unlocked], ["wind","疾风红叶刃",world.pack.wind_unlocked], ["rainbow","华彩乱战",world.pack.rainbow_unlocked]]
 	for sk in skills:
 		var sid: String = str(sk[0])
 		var sname: String = str(sk[1])
@@ -1681,6 +1710,12 @@ func _show_circle(cid: String) -> void:
 			var eq: bool = world.pack.is_skill_equipped(sid)
 			var btn := _button(skill_grid, ("✓ " if eq else "× ") + sname + (" [卸下]" if eq else " [装备]"), func(): world._command(["toggle_skill", sid]); _show_circle(cid), false)
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if sid=="rainbow":
+			var rainbow_row := skill_grid.get_child(-1) as Button
+			rainbow_row.add_theme_font_override("font", GATE_FONT)
+			rainbow_row.icon = preload("res://scripts/mobile/rainbow.svg")
+			rainbow_row.add_theme_constant_override("icon_max_width",30)
+			rainbow_row.tooltip_text = "N · 扇形七彩星弹 · 0 P · 冷却 4.5 秒"
 	bag_rows.add_child(_panel_label("③ 传送 · 前往已激活魔法阵（传送后自动设为复活点）", 19, true))
 	for c in circles:
 		if not (c is Dictionary): continue

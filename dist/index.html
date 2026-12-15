@@ -1,5 +1,16 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#122421"><meta name="application-version" content="0.26.1"><meta name="description" content="自由游览盛夏的幻想乡。在魔法森林采集，于雾之湖观蛙，在博丽神社摇铃参拜。"><title>幻想乡巡游 0.26.1 · Gensokyo Explorer</title><link rel="icon" href="assets/crest.svg"><link rel="preload" as="image" href="assets/forest-full.webp"><link rel="stylesheet" href="style-v6.css"><link rel="stylesheet" href="atlas-map.css"><link rel="stylesheet" href="grimoire-v15.css"><link rel="stylesheet" href="themes-v16.css"><link rel="stylesheet" href="combat-v21.5.css"><link rel="stylesheet" href="minimap-v19.css"><link rel="stylesheet" href="transitions-v19.css"><link rel="stylesheet" href="prologue-v19.css"><link rel="stylesheet" href="galgame-v20.css"><link rel="stylesheet" href="shell-v23.0.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#122421"><meta name="application-version" content="0.27.0"><meta name="description" content="自由游览盛夏的幻想乡。在魔法森林采集，于雾之湖观蛙，在博丽神社摇铃参拜。"><title>幻想乡巡游 0.27.0 · Gensokyo Explorer</title><link rel="icon" href="assets/crest.svg"><link rel="preload" as="image" href="assets/forest-full.webp"><link rel="stylesheet" href="style-v6.css"><link rel="stylesheet" href="atlas-map.css"><link rel="stylesheet" href="grimoire-v15.css"><link rel="stylesheet" href="themes-v16.css"><link rel="stylesheet" href="combat-v27.0.css"><link rel="stylesheet" href="minimap-v19.css"><link rel="stylesheet" href="transitions-v19.css"><link rel="stylesheet" href="prologue-v19.css"><link rel="stylesheet" href="galgame-v27.0.css"><link rel="stylesheet" href="shell-v23.0.css">
+<style>
+#releaseCredits{display:none}
+#shell:has(>#game:is([data-screen="title"],[data-screen="loading"]))>#releaseCredits{
+  position:fixed;z-index:8;bottom:max(7px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  display:block;margin:0;text-align:center;width:max-content;max-width:calc(100vw - 24px);
+  color:#fff2cf;background:#101d25dc;border:1px solid #ead8a44f;border-radius:6px;
+  padding:5px 9px;font:12px/1.5 'Noto Sans CJK SC',sans-serif;letter-spacing:0
+}
+#releaseCredits a{color:#ffe0a2;text-underline-offset:3px}
+</style>
+</head>
 <body>
 <svg id="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
 <main id="shell">
@@ -12,7 +23,8 @@
 <button id="tourControl" class="chip tour-control"></button><button id="mountControl" class="chip" aria-pressed="false" aria-label="骑上扫帚"><i data-icon="compass"></i><span>骑上扫帚</span></button><button id="flightSpeed" class="chip" aria-label="切换飞行速度" hidden>悬停</button><div id="aim" aria-hidden="true"></div><div id="worldBottom"><span id="controlHint"></span><button id="interact" hidden></button></div>
 <div id="touchDrive" hidden><div id="movePad" aria-label="移动摇杆区域"><div id="stick"><span></span></div></div><div id="lookPad" aria-label="观察方向区域"></div><div class="vertical" id="flyTouch" hidden><button id="boostTouch" aria-label="切换全力加速" aria-pressed="false">疾</button><button data-rise="1" aria-label="上升">＋</button><button data-rise="-1" aria-label="下降">－</button></div><div class="vertical" id="walkTouch"><button id="jumpTouch" aria-label="跳跃">跳</button><button id="runTouch" aria-label="切换跑步" aria-pressed="false">跑</button></div></div>
 <div id="loading" role="status" aria-live="polite"><div class="loading-box"><img src="assets/crest.svg" alt=""><h2>幻想乡巡游</h2><p id="loadText">正在加载游戏…</p><progress id="progress" max="100" value="0"></progress><button id="recoverLoad" class="text-btn" hidden>兼容模式重新进入</button><button id="retryLoad" class="text-btn" hidden>重新加载</button></div></div></div>
+<footer id="releaseCredits">东方 Project 非商业同人游戏（非官方） · 原作：ZUN／上海アリス幻樂団 · 红美铃模型：<a href="https://bowlroll.net/file/90489" target="_blank" rel="noopener">アールビット／Greer</a> · 红美铃立绘：本项目作者</footer>
 </main>
 <dialog id="modal"><div class="modal-shell"><button class="close-modal round-btn" aria-label="关闭"><i data-icon="x"></i></button><div id="modalContent"></div></div></dialog>
 <div role="status" aria-live="polite" id="toast"></div>
-<script src="ui-theme-v23.0.js" defer></script><script src="flight-controls.js" defer></script><script src="combat-v23.0.js" defer></script><script src="minimap-v25.0.js" defer></script><script src="prologue-v19.js" defer></script><script src="galgame-v23.0.js" defer></script><script src="web-saves-v23.0.js" defer></script><script src="app-v26.1.js" defer></script><script src="trail-map-v23.0.js" defer></script><script src="flight-panel-v23.0.js" defer></script></body></html>
+<script src="ui-theme-v23.0.js" defer></script><script src="flight-controls.js" defer></script><script src="combat-v27.0.js" defer></script><script src="minimap-v25.0.js" defer></script><script src="prologue-v19.js" defer></script><script src="galgame-v27.0.js" defer></script><script src="web-saves-v23.0.js" defer></script><script src="app-v27.0.js" defer></script><script src="trail-map-v23.0.js" defer></script><script src="flight-panel-v27.0.js" defer></script></body></html>

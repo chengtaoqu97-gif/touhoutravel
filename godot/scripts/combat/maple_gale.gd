@@ -193,7 +193,7 @@ func cast(origin: Vector3,dir: Vector3) -> void:
 	at=origin
 	facing=Wind.frame(dir)*Basis(Vector3.BACK,-.31)
 	for target: Node3D in combat.ice_targets():
-		prior[target.get_instance_id()]=target.global_position
+		prior[target.get_instance_id()]=combat.target_point(target)
 
 # The visible crescent is a parabola. Sweep both the target and the blade between
 # ticks, measuring distance to 8 segments so the empty corners are harmless.
@@ -212,7 +212,7 @@ func _sweep(from: Vector3,to: Vector3) -> void:
 	for target: Node3D in combat.ice_targets():
 		var id:=target.get_instance_id()
 		if struck.has(id):continue
-		var p:=target.global_position
+		var p: Vector3=combat.target_point(target)
 		var last: Vector3=prior.get(id,p)
 		prior[id]=p
 		var a:=(last-from)*facing
@@ -220,7 +220,7 @@ func _sweep(from: Vector3,to: Vector3) -> void:
 		if Wind.sweep(a,b)>3.75:continue
 		var is_boss: bool=boss.active and target==boss.actor
 		var radius:=.62
-		if is_boss:radius=.78 if boss==world.aya_story.fight else 1.28
+		if is_boss:radius=combat.boss_hit_radius(boss)
 		var dist:=distance_to_arc(a,b)
 		if dist>radius+.105:continue
 		var collision: Dictionary=combat.terrain.solid_hit(from,p)

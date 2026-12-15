@@ -141,9 +141,16 @@ func _prop_fraction(a: Vector3, b: Vector3) -> float:
 func surface(p: Vector3) -> float:
 	return world._camera_floor(p)
 
-func solid_hit(a: Vector3, b: Vector3) -> Dictionary:
+func solid_hit(a: Vector3, b: Vector3, sweep_estate := false) -> Dictionary:
 	var delta := b-a
 	var prop := _prop_fraction(a,b)
+	# A 108 m rainbow ray near the gate can hit the estate, never the distant
+	# shrine. Sweep its exact hulls once, not all hulls at each terrain sample.
+	var estate: bool = (sweep_estate and delta.length_squared() <= 120.0 * 120.0
+		and is_instance_valid(world.scarlet)
+		and a.distance_squared_to(world.scarlet.global_position) < 240.0 * 240.0)
+	if estate:
+		prop = minf(prop, world.scarlet.contact(a,b,0.01).w)
 	var limit := minf(1.0,prop)
 	var length_m := delta.length() * limit
 	# Small sweeps use their endpoints. Long beams bracket contacts then refine to centimetres.
@@ -152,11 +159,11 @@ func solid_hit(a: Vector3, b: Vector3) -> Dictionary:
 	for i in range(1, steps+1):
 		var t := i * limit / steps
 		var point := a + delta*t
-		if point.y <= surface(point) or world._solid_scenery(point):
+		if point.y <= surface(point) or (not estate and world._solid_scenery(point)):
 			for j in 8:
 				var mid := (previous + t) * 0.5
 				var probe := a + delta*mid
-				if probe.y <= surface(probe) or world._solid_scenery(probe):
+				if probe.y <= surface(probe) or (not estate and world._solid_scenery(probe)):
 					t = mid
 				else:
 					previous = mid

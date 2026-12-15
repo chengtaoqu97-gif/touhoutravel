@@ -24,6 +24,7 @@ const FlightGrass = preload("res://scripts/env/flight_grass.gd")
 const FlightSpray = preload("res://scripts/env/flight_spray.gd")
 const TeleportShrines = preload("res://scripts/env/teleport_shrines.gd")
 const AyaStory = preload("res://scripts/boss/aya_story.gd")
+const MeilingStory = preload("res://scripts/boss/meiling_story.gd")
 const WorldChests = preload("res://scripts/env/world_chests.gd")
 const SummerMusic = preload("res://audio/summer_music.gd")
 const RhythmMode = preload("res://scripts/rhythm/mode.gd")
@@ -97,6 +98,7 @@ var gold_trail := GoldTrail.new()
 var flight_spray := FlightSpray.new()
 var shrines := TeleportShrines.new()
 var aya_story := AyaStory.new()
+var meiling_story := MeilingStory.new()
 var chests := WorldChests.new()
 var quests := preload("res://scripts/player/quest_system.gd").new()
 var music := SummerMusic.new()
@@ -139,6 +141,7 @@ func _ready() -> void:
 	add_child(flight_spray)
 	add_child(shrines)
 	add_child(aya_story)
+	add_child(meiling_story)
 	add_child(chests)
 	add_child(quests)
 	quests.configure(self)
@@ -284,7 +287,7 @@ func _command(args: Array) -> void:
 			"save_rest": pass
 			_: return
 	if combat.current_boss().active and (args[0] in ["overview","tour","teleport"] or (args[0]=="load" and not suspended)):
-		if api:api.message("天狗风壁结界封锁中" if aya_story.fight.active else ("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中"))
+		if api:api.message("虹彩气场结界封锁中" if meiling_story.fight.active else ("天狗风壁结界封锁中" if aya_story.fight.active else ("宵暗结界封锁中" if combat.rumia.active else "冰之结界封锁中")))
 		return
 	match str(args[0]):
 		"rhythm": _open_rhythm()
@@ -316,6 +319,7 @@ func _command(args: Array) -> void:
 				api.message("在魔法阵休息完毕 · 生命已恢复至 %d/%d" % [combat.hp, combat.MAX_HP] if healed > 0 else "状态极佳，生命已满（3/3）")
 		"toggle_skill":
 			var sk := str(args[1])
+			if sk=="rainbow" and (not pack.rainbow_unlocked or not shrines.near_activated(pilot.position)): return
 			pack.set_skill_equipped(sk, not pack.is_skill_equipped(sk))
 			combat._notify()
 			combat.encounter.publish()
@@ -448,6 +452,7 @@ func _build(id:String) -> void:
 	_sync_journal()
 	combat.configure(self)
 	aya_story.configure(self)
+	meiling_story.configure(self)
 	if api:
 		_report_perspective()
 		api.flightMode(pilot.mounted)
@@ -1004,6 +1009,7 @@ func _teleport_to_circle(id: String) -> void:
 	if api: api.message("✦ 已传送至「%s」（已设为当前复活点）" % str(c.name))
 
 func respawn_at_last_circle(reason: String = "") -> void:
+	if meiling_story.fight.active: meiling_story.fight._end()
 	if aya_story.fight.active: aya_story.fight._end()
 	var target := shrines.respawn_position()
 	var dest: Vector3 = target.pos
@@ -1247,6 +1253,7 @@ func _social_host(id: String) -> Node:
 		"cirno": return combat.encounter
 		"rumia": return combat.rumia
 		"aya": return aya_story
+		"meiling": return meiling_story
 	return null
 
 func _social_point(id: String, host: Node) -> Vector3:
@@ -1279,14 +1286,19 @@ func _nearby() -> void:
 				selected={"action":"pick","index":i,"text":"采集"+Inventory.ITEMS[d.kind]}
 
 	if _social_available():
-		for id: String in ["cirno","rumia","aya"]:
+		for id: String in ["cirno","rumia","aya","meiling"]:
 			var host := _social_host(id)
 			if not host.can_rematch(): continue
 			var score := _interaction_score(_social_point(id,host),7.)
 			if score < best:
 				best = score
 				selected = {"action":"boss_visit", "id":id, "text":"与%s对话" % BossVisit.NAMES[id]}
-	if selected.get("action","") == "boss_visit":
+		if meiling_story.can_talk():
+			var guard_score := _interaction_score(_social_point("meiling",meiling_story),MeilingStory.TALK_RADIUS)
+			if guard_score<best:
+				best=guard_score
+				selected={"action":"meiling_talk","text":"与红美铃对话"}
+	if selected.get("action","") in ["boss_visit","meiling_talk"]:
 		_set_hint(str(selected.text))
 		return
 	if combat.rumia.can_talk() and not combat.rumia.can_rematch():
@@ -1314,7 +1326,7 @@ func _interaction_score(point:Vector3,reach:float)->float:
 	var view:=offset.dot(-pilot.aiming.z)/maxf(distance,.001)
 	return distance*.24+(1.-view)*2.8 if view>=-.2 else INF
 
-func start_dialogue(id: String, lines: Array) -> void:
+func start_dialogue(id: String, lines: Array, choices: Array = []) -> void:
 	if dialogue_active: return
 	dialogue_active = true
 	_dialogue_id = id
@@ -1326,16 +1338,33 @@ func start_dialogue(id: String, lines: Array) -> void:
 	_set_tour(false)
 	combat.set_enabled(false)
 	if api:
-		api.dialogue(JSON.stringify({"id": id, "lines": lines}))
-	else:
+		var payload := {"id":id,"lines":lines}
+		if not choices.is_empty(): payload["choices"]=choices
+		api.dialogue(JSON.stringify(payload))
+	elif choices.is_empty():
 		_finish_dialogue(id)
 
 func _finish_dialogue(id: String) -> void:
+	var origin := _dialogue_id
+	if id.begins_with("meiling_") or origin.begins_with("meiling_"):
+		if not dialogue_active: return
+		if origin=="meiling_intro":
+			if not id in ["meiling_intro","meiling_fight","meiling_leave"]: return
+		elif id!=origin or not origin in ["meiling_accept","meiling_decline","meiling_outro"]:
+			return
 	dialogue_active = false
 	_dialogue_id = ""
 	if not paused and not suspended and not overview and cinematic <= 0.0:
 		combat.set_enabled(true)
-	if id == "cirno_intro":
+	if origin=="meiling_intro":
+		meiling_story.accept_choice(id)
+	elif id=="meiling_accept":
+		meiling_story.finish_accepted()
+	elif id=="meiling_decline":
+		meiling_story.finish_declined()
+	elif id=="meiling_outro":
+		meiling_story.finish_reward()
+	elif id == "cirno_intro":
 		combat.encounter.begin()
 	elif id == "rumia_intro":
 		combat.rumia.begin_battle()
@@ -1370,6 +1399,9 @@ func _interact() -> void:
 				shrines.begin_activation(cid)
 		"boss_visit":
 			_open_journey_panel("boss_visit", selected.id)
+			return
+		"meiling_talk":
+			meiling_story.trigger_intro()
 			return
 		"rumia_talk":combat.rumia.talk()
 		"pick":
@@ -1468,7 +1500,10 @@ func _lighting(dt:float=0.0) -> void:
 		api.clockPhase(stage)
 
 func _process(dt:float) -> void:
-	if paused or suspended or dialogue_active:return
+	if paused or suspended:return
+	if dialogue_active:
+		meiling_story.step_dialogue(dt)
+		return
 	combat.set_enabled(not overview and cinematic <= 0.0 and not pilot.is_summoning())
 	combat.prepare_pose()
 	world_time=fposmod(world_time+dt,Lighting.Clock.SECONDS)
@@ -1501,6 +1536,7 @@ func _process(dt:float) -> void:
 	shrines.step(dt, pilot.position)
 	chests.step(dt, pilot.position)
 	aya_story.step(dt, pilot.position, paused or suspended or dialogue_active or overview or cinematic > 0.0 or combat.current_boss().active or rhythm != null or chests.is_locking_player())
+	meiling_story.step(dt,pilot.position)
 	quests.step(dt, pilot.position, combat.current_boss().active)
 	_step_perf_governor(dt)
 	_lighting(dt)
@@ -1567,7 +1603,7 @@ func _update_render_scale() -> void:
 	lighting.film.set_shader_parameter("edge_filter", _perf_tier < 2 and viewport.msaa_3d == Viewport.MSAA_DISABLED)
 
 func _step_perf_governor(dt: float) -> void:
-	var shots: int = combat.encounter.field.enemy.count + combat.rumia.field.enemy.count + combat.wild.field.enemy.count + aya_story.fight.field.count
+	var shots: int = combat.encounter.field.enemy.count + combat.rumia.field.enemy.count + combat.wild.field.enemy.count + aya_story.fight.field.count + meiling_story.fight.field.count + combat.rainbow.count
 	_apply_tier(visual_budget.advance(dt,shots))
 
 func _move_player(dt:float) -> void:
@@ -1595,6 +1631,7 @@ func _move_player(dt:float) -> void:
 		var sprint:=running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
 		pilot.step_ground(minf(dt,.09),axes,sprint,jump_requested,_camera_floor,_walk_blocked)
 	aya_story.fight.constrain(dt)
+	meiling_story.fight.constrain(dt)
 	limit_rider_motion(before)
 	if pilot.mounted: _check_ridge(before,pilot.position)
 	jump_requested=false
@@ -1769,7 +1806,7 @@ func _update_position() -> void:
 		api.telemetry(pilot.position.y,pilot.velocity.length(),remaining,buff,combat.wild.status())
 		if api.has_method("radar") or OS.has_feature("web"):
 			var pts: Array = combat.radar_points(pilot.position)
-			for id: String in ["cirno","rumia","aya"]:
+			for id: String in ["cirno","rumia","aya","meiling"]:
 				var host := _social_host(id)
 				if not host.can_rematch(): continue
 				var p := _social_point(id,host)
@@ -1778,6 +1815,7 @@ func _update_position() -> void:
 			pts.append_array(shrines.radar_entries(pilot.position))
 			pts.append_array(chests.radar_entries(pilot.position))
 			if not aya_story.can_rematch(): pts.append_array(aya_story.radar_entries(pilot.position))
+			if not meiling_story.can_rematch(): pts.append_array(meiling_story.radar_entries(pilot.position))
 			pts.append_array(quests.radar_entry())
 			api.radar(JSON.stringify(pts))
 

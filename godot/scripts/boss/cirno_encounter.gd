@@ -386,6 +386,12 @@ func publish() -> void:
 		title="射命丸文"
 		var caption: String=wind.TITLES[wind.phase] if wind.notice>0. else ""
 		next=[true,wind.hp,wind.hud_max_hp(),wind.phase,cur_life,wind.grazes,caption,ice_on,ceili(ice_cd*10.)*.1]
+	var gate_story: Node = stage.get("meiling_story")
+	if gate_story and gate_story.fight.active:
+		var gate: Node = gate_story.fight
+		title="红美铃"
+		var caption: String=gate.TITLES[gate.phase] if gate.notice>0. else ""
+		next=[true,gate.hp,gate.hud_max_hp(),gate.phase,cur_life,gate.grazes,caption,ice_on,ceili(ice_cd*10.)*.1]
 	next.append_array([title,moon_on,ceili(dark.moon_cd*10.)*.1])
 	if next==hud:return
 	hud = next
