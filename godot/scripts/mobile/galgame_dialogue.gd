@@ -388,7 +388,7 @@ func _show_line(index: int) -> void:
 	_name_label.text = speaker
 	var accent: Color = CHAR_COLORS.get(cid, Color("#ffd86b"))
 	_name_label.add_theme_color_override("font_color", accent)
-	_expr_label.text = "· %s" % str(EXPR_LABELS.get(expr, "平常"))
+	_expr_label.text = "· %s" % str(line.get("expr_label", EXPR_LABELS.get(expr, "平常")))
 	_hint_label.text = "轻触开始 / 结束对话 ▶" if index == _lines.size() - 1 else "轻触继续 ▼"
 
 	if side == "left":

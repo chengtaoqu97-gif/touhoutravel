@@ -814,3 +814,44 @@ func pose_mimic_struggle(delta: float, clock: float, kick_boost: float = 0.0) ->
 	_spring(dt, Vector3(0.45 + 0.25 * kick_boost, 0.28 * sin(clock * 12.0), 0.35))
 	_pose_wind()
 	_present_pose(dt)
+
+## Pose the user's rig in its local frame, leaving locomotion and combat IK untouched.
+## Returned origin is the midpoint of the eyes; +Z points toward the photographer.
+func pose_selfie(raised: bool, prop: Node3D) -> Transform3D:
+	if not _ready_to_pose: return global_transform * Transform3D(Basis(Vector3.UP,PI),Vector3.UP*1.32)
+	var head := _body_bones[4]
+	var frame := _bone_world(head) * _rest_world[head].affine_inverse()
+	frame.origin = (frame * (_rest_world[_face_bones[0]].origin+_rest_world[_face_bones[1]].origin)*.5)
+	frame.basis = frame.basis.orthonormalized()
+	for i in 2:
+		var arm := _arms[i]
+		var raised_sign := Vector3(-.210,.009,.163)
+		var low_sign := Vector3(-.071,-.245,.218)
+		var target := (raised_sign if raised else low_sign) if i==1 else Vector3(.192,-.171,.309)
+		var elbow := Vector3(.62,-.52,-.08) if i==0 else Vector3(-.9,-.42,-.05)
+		_solve(arm[0],arm[1],arm[2],frame*target,frame.basis*elbow)
+		var wrist := arm[2]
+		var palm := _bone_world(wrist)
+		var along := _rest_world[arm[5]].origin-_rest_world[wrist].origin
+		var across := _rest_world[arm[4]].origin-_rest_world[arm[6]].origin
+		var lift := Vector3(.18,1.,.08).normalized() if i==1 else Vector3(-.22,.86,.4).normalized()
+		var turn := _hand_frame(lift,Vector3.RIGHT if i==1 else Vector3.LEFT)*_hand_frame(along.normalized(),across).inverse()
+		palm.basis = frame.basis*turn*_rest_world[wrist].basis
+		_set_global(wrist,palm)
+		_match(arm[3],wrist)
+		for finger in _finger_curls:
+			if int(finger.y)!=i: continue
+			var id := int(finger.x)
+			var key := String(_skeleton.get_bone_name(id))
+			_pose[id] = _rest[id]
+			if finger.w > .5: _match(id,wrist)
+			if i==1 and ("f_index" in key or "f_middle" in key):
+				if finger.w > .5:
+					_twist(id,frame.basis.z,-.23 if "index" in key else .27)
+			else:
+				_twist(id,frame.basis.x,finger.z*(1.84 if i==1 else 1.08))
+		if i==0:
+			var center := palm.origin+frame.basis*Vector3(-.049,.054,.012)
+			prop.global_transform = _skeleton.global_transform * Transform3D(frame.basis*Basis(Vector3.UP,-2.78),center)
+	_present_pose(MODE_BLEND_TIME)
+	return _skeleton.global_transform*frame

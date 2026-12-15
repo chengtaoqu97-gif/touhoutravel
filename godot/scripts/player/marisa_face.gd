@@ -122,3 +122,22 @@ func _pose_eyes(angles: Vector2) -> void:
 		if _eye_parents[i] >= 0:
 			pose = _rig.get_bone_global_pose(_eye_parents[i]).affine_inverse() * pose
 		_rig.set_bone_pose(_eyes[i], pose)
+
+func pose_photo(expression: int) -> void:
+	if not is_instance_valid(_face): return
+	_apply_shape(_blink,0.)
+	_apply_shape(_determined,0.)
+	_apply_shape(_wink,1. if expression==1 else 0.)
+	_apply_shape(_smile,.88)
+	_apply_shape(_brows,.48 if expression!=2 else 0.)
+	_apply_shape(_smile_eyes,1. if expression==2 else .08)
+	_apply_shape(_brows_down,.62 if expression==2 else 0.)
+	_apply_shape(_face.find_blend_shape_by_name(&"あ"),.59 if expression==2 else .12)
+	_apply_shape(_face.find_blend_shape_by_name(&"困る"),.74 if expression==2 else 0.)
+	_pose_eyes(Vector2.ZERO)
+
+func end_photo() -> void:
+	if is_instance_valid(_face):
+		_apply_shape(_face.find_blend_shape_by_name(&"あ"),0.)
+		_apply_shape(_face.find_blend_shape_by_name(&"困る"),0.)
+	tick(0.,0.,0.,0.,false)

@@ -101,6 +101,9 @@ var running_touch := false
 var jump_requested := false
 var pack := Inventory.new()
 var progress_loaded := false
+var resume_pose := {}
+var journey_overlay: CanvasLayer
+var journal_snapshot := {}
 var overview := false
 var ridge_leg := 0
 var rings: Array[MeshInstance3D] = []
@@ -122,6 +125,8 @@ var mats := {}
 var local_meshes := {}
 
 func _ready() -> void:
+	var voyage := get_node_or_null("/root/Voyage")
+	if voyage and voyage.launched and not OS.has_feature("web"): _native_ui = true
 	add_child(cam)
 	add_child(pilot)
 	add_child(combat)
@@ -210,6 +215,7 @@ func _configure(options: Dictionary) -> void:
 		var progress: Variant = options.get("flight_save", {})
 		pack.restore(progress if progress is Dictionary else {}, options.get("legacy_bag"))
 		if progress is Dictionary:
+			resume_pose = progress
 			ridge_leg=clampi(int(progress.get("ridge_leg",0)),0,RIDGE_GATES.size()-1)
 	pilot.first_person=bool(options.get("first_person",false))
 	pilot.chase_distance=clampf(float(options.get("chase_distance",4.35)),1.85,8.0)
@@ -341,7 +347,8 @@ func _command(args: Array) -> void:
 				combat.set_enabled(false)
 				_clear_flight_effects()
 			_sync_music()
-		"photo": _save_photo()
+		"photo", "save": _open_journey_panel(str(args[0]))
+		"title": _return_to_title()
 		"web_boss_music":
 			web_boss_music = OS.has_feature("web") and bool(args[1])
 			_sync_music()
@@ -406,7 +413,8 @@ func _build(id:String) -> void:
 	overview=false
 	cinematic=0
 	pilot.snap(seat,target)
-	if id=="forest": meadow.prime(seat)
+	_restore_position()
+	if id=="forest": meadow.prime(pilot.position)
 	_clear_flight_effects()
 	jump_requested=false
 	running_touch=false
@@ -429,6 +437,27 @@ func _build(id:String) -> void:
 		_report_perspective()
 		api.flightMode(pilot.mounted)
 		api.ready()
+
+func _restore_position() -> void:
+	var data := resume_pose
+	resume_pose = {}
+	var coords: Variant = data.get("location")
+	if not coords is Array or coords.size() != 3: return
+	for v in coords:
+		if not (v is int or v is float) or not is_finite(v): return
+	var p := Vector3(coords[0], coords[1], coords[2])
+	var bounds := Rect2(Geography.MIN_BOUND, Geography.MAX_BOUND-Geography.MIN_BOUND)
+	if not bounds.has_point(Vector2(p.x,p.z)): return
+	var flying: bool = data.get("mounted",false)==true
+	var base := _camera_floor(p)
+	if not flying and _walk_blocked(Vector3(p.x,base,p.z)): return
+	p.y = clampf(p.y,base+MODEL_CLEARANCE,6200.) if flying else base
+	pilot.set_mounted(flying)
+	var yaw := float(data.get("heading",0.))
+	var pitch := clampf(float(data.get("alt",0.)),-1.45,1.45)
+	var look := Vector3.FORWARD.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
+	pilot.snap(p,p+Vector3.UP*pilot._eye_height()+look*12.)
+	world_time = fposmod(float(data.get("world_time",world_time)),Lighting.Clock.SECONDS)
 
 func _assemble_world() -> void:
 	var old_slots := _prepare_land()
@@ -843,11 +872,19 @@ func _check_ridge(from: Vector3, to: Vector3) -> void:
 	_show_ridge_gate()
 	_sync_journal()
 
-func _sync_journal() -> void:
+func _sync_journal(autosave := true) -> void:
 	rest_save_elapsed = 0.0
 	_show_ridge_gate()
 	if api:
 		var data:=pack.snapshot()
+		var p:=pilot.position
+		data["saved_at"]=int(Time.get_unix_time_from_system())
+		data["world_time"]=world_time
+		data["location"]=[p.x,p.y,p.z]
+		data["region"]=region
+		data["heading"]=pilot.yaw
+		data["alt"]=pilot.pitch
+		data["mounted"]=pilot.mounted
 		data["ridge_leg"]=ridge_leg
 		var gate:Vector3=RIDGE_GATES[mini(ridge_leg,RIDGE_GATES.size()-1)]
 		data["ridge_target"]=[gate.x,gate.y,gate.z]
@@ -859,7 +896,8 @@ func _sync_journal() -> void:
 		data["circles"]=shrines.metadata_list()
 		data["quest_state"]=quests.snapshot()
 		data["chest_stats"]=chests.stats()
-		api.progress(JSON.stringify(data))
+		journal_snapshot = data
+		if autosave: api.progress(JSON.stringify(data))
 
 func _teleport_to_circle(id: String) -> void:
 	if not shrines.is_activated(id):
@@ -1199,7 +1237,9 @@ func _finish_dialogue(id: String) -> void:
 		aya_story.fight.begin()
 	elif id == "aya_outro":
 		if api:
-			api.message("天狗风壁已散 · 靠近黑羽拾取天狗疾风羽")
+			api.message("靠近拾取天狗疾风羽和天狗的相机" if pack.camera_drop != Vector3.ZERO else "天狗风壁已散 · 靠近黑羽拾取天狗疾风羽")
+	elif id == "tengu_camera" and api:
+		api.message("获得天狗的相机 · 在留影中自拍")
 
 func _interact() -> void:
 	if paused or suspended or dialogue_active or cinematic>0 or overview or chests.is_locking_player():return
@@ -1669,17 +1709,68 @@ func _tour(dt:float) -> void:
 	_update_pilot_camera()
 	if tour_offset<=.01 or tour_offset>=length-.01:_set_tour(false)
 
-func _save_photo() -> void:
-	var native := api as CanvasLayer if OS.has_feature("android") else null
-	if native: native.hide()
+func _return_to_title() -> void:
+	if is_instance_valid(journey_overlay) or dialogue_active: return
+	_sync_journal()
+	if api and not api.last_save_ok:
+		api.message("存档失败")
+		return
+	_command(["pause",true])
+	get_tree().change_scene_to_file.call_deferred("res://title.tscn")
+
+func _open_journey_panel(kind: String) -> void:
+	if is_instance_valid(journey_overlay) or dialogue_active or suspended or not api: return
+	if kind == "photo" and (chests.is_locking_player() or pilot.is_summoning()): return
+	_set_tour(false)
+	_command(["pause",true])
+	api.photoMode(true)
+	Input.emulate_mouse_from_touch = true
+	journey_overlay = CanvasLayer.new()
+	journey_overlay.layer = 50
+	add_child(journey_overlay)
+	var surface := Control.new()
+	journey_overlay.add_child(surface)
+	var metrics := get_viewport()
+	var fit := func(): preload("res://scripts/ui/journey_style.gd").fit(surface,metrics.get_visible_rect().size)
+	surface.tree_exiting.connect(func(): metrics.size_changed.disconnect(fit))
+	metrics.size_changed.connect(fit)
+	fit.call()
+	if kind == "save":
+		var slots := preload("res://scripts/ui/save_slots.gd").new()
+		slots.writing = true
+		surface.add_child(slots)
+		slots.cancelled.connect(_close_journey_panel)
+		slots.chosen.connect(func(slot: int):
+			_sync_journal(false)
+			var voyage := get_node("/root/Voyage")
+			if not voyage.write_slot(slot,JSON.stringify(journal_snapshot)):
+				slots.note.text = "存档失败"
+				return
+			_close_journey_panel()
+			api.message("已保存至存档 0%d" % slot))
+	else:
+		var camera := preload("res://scripts/ui/field_camera.gd").new()
+		camera.stage = self
+		surface.add_child(camera)
+		camera.closed.connect(_close_journey_panel)
+
+func _close_journey_panel() -> void:
+	journey_overlay.queue_free()
+	journey_overlay = null
+	Input.emulate_mouse_from_touch = not _native_ui
+	api.photoMode(false)
+	_command(["pause",false])
+
+func _save_photo() -> bool:
 	await RenderingServer.frame_post_draw
 	var picture := get_viewport().get_texture().get_image()
-	if native: native.show()
-	if not picture or picture.is_empty(): return
+	if not picture or picture.is_empty(): return false
 	if OS.has_feature("web") and api:
-		api.photo(Marshalls.raw_to_base64(picture.save_jpg_to_buffer(.9)))
-	elif OS.has_feature("android") and api:
-		var path := "user://幻想乡留影-%d.jpg" % int(Time.get_unix_time_from_system())
-		if picture.save_jpg(path,.9)==OK:
-			api.message("留影已保存 · 在手记中查看")
+		api.photo(Marshalls.raw_to_base64(picture.save_jpg_to_buffer(.92)))
+		return true
+	if _native_ui and api:
+		var path := "user://幻想乡留影-%d.jpg" % int(Time.get_unix_time_from_system()*1000.)
+		if picture.save_jpg(path,.92)==OK:
 			api.remember_photo(path)
+			return true
+	return false

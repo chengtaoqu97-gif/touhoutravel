@@ -92,7 +92,10 @@ func check_gale(w: Node, combat: Node) -> void:
 	var pack: RefCounted=w.pack
 	var gale: Node=combat.gale
 	check(pack.feather_drops==1 and pack.amounts[20]==0,"saved feather after outro")
+	check(pack.camera_drop!=Vector3.ZERO and pack.amounts[31]==0,"camera drops separately on real victory")
 	var old:=preload("res://scripts/player/flight_inventory.gd").new()
+	old.restore(JSON.parse_string(JSON.stringify(pack.snapshot())))
+	check(old.camera_drop.distance_to(pack.camera_drop)<.02 and old.amounts[31]==0,"pending camera round trip")
 	old.restore({"quest_flags":{"aya_defeated":true}})
 	old.restore(JSON.parse_string(JSON.stringify(old.snapshot())))
 	check(old.amounts[20]==1 and old.seen.has(20),"step 3 migration exactly once")
@@ -100,6 +103,9 @@ func check_gale(w: Node, combat: Node) -> void:
 	pack.amounts[0]=24
 	for i in 30:gale.advance(1./30.)
 	check(pack.feather_drops==0 and pack.amounts[20]==1 and not pack.can_discard(20),"unlimited bag collects magnetic feather immediately even above 24 items, last feather protected")
+	w.pilot.snap(pack.camera_drop+Vector3.LEFT*2.,pack.camera_drop)
+	for i in 30: gale.advance(1./30.)
+	check(pack.amounts[31]==1 and pack.camera_drop==Vector3.ZERO,"camera pickup does not consume feather")
 	w._craft(21)
 	check(not pack.wind_unlocked and pack.amounts[20]==1,"no crafting outside circle")
 	var first: Dictionary=w.shrines.metadata_list()[0]

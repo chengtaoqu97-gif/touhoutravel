@@ -260,7 +260,6 @@ func cancel() -> void:
 	pending_shot = false
 	_q_since = -1
 	if mode == "laser":
-		if is_instance_valid(stage): stage.meadow_state.stop_laser()
 		laser_cd = 7.0
 	mode = "idle"
 	age = 0.0
@@ -392,7 +391,6 @@ func _start(next: String) -> void:
 
 func _end_spell() -> void:
 	if mode == "laser":
-		if is_instance_valid(stage): stage.meadow_state.stop_laser()
 		laser_cd = 7.0
 	mode = "idle"
 	age = 0.0
@@ -709,7 +707,6 @@ func _beam_tick(dt: float) -> void:
 	var hit := terrain.solid_hit(muzzle.origin,muzzle.origin+direction*RANGE)
 	beam_end = hit.get("position",muzzle.origin+direction*RANGE)
 	var spark := mode == "spark"
-	stage.meadow_state.beam(muzzle.origin,beam_end,spark,dt)
 	_damage_clock -= dt
 	while _damage_clock <= -EPS:
 		_damage_clock += 0.10

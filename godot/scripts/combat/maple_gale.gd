@@ -26,6 +26,12 @@ var clock := 0.
 var batch: MultiMesh
 var used := 0
 var tag: Label3D
+var camera_node: Node3D
+var camera_label: Label3D
+const CAMERA_LINES := [
+	{"side":"left", "char":"marisa", "name":"雾雨魔理莎", "expr":"speechless", "expr_label":"惊讶", "text":"文文你的拍照机忘了……!（文文没听到）"},
+	{"side":"left", "char":"marisa", "name":"雾雨魔理莎", "expr":"normal", "text":"算了，既然她没发现·…（笑），那就自己拿来玩一会吧。"}
+]
 
 func configure(owner_combat: Node) -> void:
 	combat=owner_combat
@@ -35,6 +41,12 @@ func configure(owner_combat: Node) -> void:
 	cooldown=0.
 	pulling=false
 	full=false
+	if camera_node: camera_node.hide()
+	if camera_label: camera_label.hide()
+	if (pack.amounts[Inventory.TENGU_CAMERA] == 0 and pack.camera_drop == Vector3.ZERO
+			and (pack.quest_flags.has("aya_defeated") or pack.quest_flags.has("aya_rewarded"))):
+		# Pre-0.23 players needn't repeat six phases. Keep the new pickup in front of them.
+		pack.camera_drop = world.pilot.position + Vector3.UP - world.pilot.aiming.z*3.
 	feather=pack.feather_pos
 	if pack.feather_drops>0 and feather==Vector3.ZERO:
 		feather=world.pilot.position+Vector3.UP
@@ -75,11 +87,52 @@ func _prepare() -> void:
 func drop(pos: Vector3) -> void:
 	# These keys are persisted before the epilogue, including a full bag or reload.
 	pack.mark_quest_flag("aya_rewarded")
+	if pack.amounts[Inventory.TENGU_CAMERA] == 0 and pack.camera_drop == Vector3.ZERO:
+		pack.camera_drop = pos+Vector3(1.6,.25,.65)
 	pack.feather_drops+=1
 	pack.feather_pos=pos
 	feather=pos
 	pulling=false
 	full=false
+
+func _camera_pickup(dt: float) -> void:
+	var target: Vector3 = combat.encounter.core()
+	var distance: float = pack.camera_drop.distance_to(target)
+	if distance > 160.:
+		if camera_node: camera_node.hide()
+		if camera_label: camera_label.hide()
+		return
+	if not camera_node:
+		camera_node = Node3D.new()
+		preload("res://scripts/player/tengu_camera.gd").decorate(camera_node)
+		add_child(camera_node)
+		camera_node.scale = Vector3.ONE * 3.
+		camera_label = Label3D.new()
+		camera_label.font = preload("res://scripts/ui/JourneyUI.otf")
+		camera_label.text = Inventory.ITEMS[Inventory.TENGU_CAMERA]
+		camera_label.font_size = 42
+		camera_label.outline_size = 10
+		camera_label.pixel_size = .009
+		camera_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		camera_label.modulate = Color("#ffdd91")
+		add_child(camera_label)
+	camera_node.show()
+	camera_label.show()
+	camera_node.rotation.y = clock*1.5
+	camera_node.global_position = pack.camera_drop + Vector3.UP*(.20+.12*sin(clock*2.7))
+	camera_label.global_position = camera_node.global_position+Vector3.UP*.55
+	if world.dialogue_active or world.paused or combat.current_boss().active: return
+	if distance < 8.:
+		pack.camera_drop = pack.camera_drop.move_toward(target, dt*11.)
+		if pack.camera_drop.distance_to(target) < .68:
+			pack.camera_drop = Vector3.ZERO
+			camera_node.hide()
+			camera_label.hide()
+			pack.store_item(Inventory.TENGU_CAMERA)
+			combat.pool.burst(target,true,true)
+			combat._sound("pickup")
+			world._sync_journal()
+			world.start_dialogue("tengu_camera",CAMERA_LINES)
 
 func _collect(dt: float) -> void:
 	var target: Vector3=combat.encounter.core()
@@ -214,10 +267,11 @@ func _quad(p: Vector3, axes: Basis, size: Vector3, style: int, alpha: float) -> 
 
 func advance(dt: float) -> void:
 	cooldown=maxf(0.,cooldown-dt)
-	if not active and pack.feather_drops<=0 and used==0:return
+	if not active and pack.feather_drops<=0 and used==0 and pack.camera_drop==Vector3.ZERO:return
 	clock+=dt
 	used=0
 	if tag:tag.hide()
 	if pack.feather_drops>0:_collect(dt)
+	if pack.camera_drop!=Vector3.ZERO:_camera_pickup(dt)
 	if active:_advance_blade(dt)
 	if batch:batch.visible_instance_count=used

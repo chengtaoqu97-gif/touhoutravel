@@ -4,6 +4,10 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.23.0 · 外观优化与天狗相机**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=230)。新增动态主菜单、三档存档、按键音效，以及射命丸文掉落的相机（风景照和自拍）。移除草地燃烧和极限火花的地形破坏效果。
+
+**现有 Android 下载（旧版）：**
+
 **v0.22.6 · 云上横坐与林间风火**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=226) · [下载安卓并行版 APK](https://raw.githubusercontent.com/chengtaoqu97-gif/touhoutravel/main/downloads/TouhouTravel-v0.22.6-Parallel.apk) · [发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.22.6)
 
 从妖怪之山北岭魔法阵向东南骑扫帚飞约 60 米，挑战射命丸文。战后靠近黑羽，回到已激活的魔法阵选择「炼药」。习得风符「疾风红叶刃」后按 **X** 或点触红叶图标释放，可在「整备」中卸下。
@@ -20,7 +24,7 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 用 Godot **4.6.3** 导入 `godot/project.godot`，按 F5 进入场景。源码内置配布版魔理莎和扫帚。
 
-安装同版本 Godot 的单线程 Web 导出模板，在工程根目录先运行 `python3 build_web.py`。导出后运行 `python3 -m http.server 8080 --directory dist`，在支持 WebGL 2 的浏览器打开 `http://localhost:8080`。网页开局可选电脑或手机。自动画布按屏幕实际像素与宽高比适配，电脑以 1080p、手机以 720p 为预算，可手动选择更高分辨率。资源缓存需使用 HTTPS 或 localhost。
+安装同版本 Godot 的单线程 Web 导出模板，在工程根目录先运行 `python3 build_web.py`。导出后运行 `python3 -m http.server 8080 --directory dist`，在支持 WebGL 2 的浏览器打开 `http://localhost:8080`。网页在加载后进入游戏内主菜单；可在设置中切换操作方式。自动画布按屏幕实际像素与宽高比适配，电脑以 1080p、手机以 720p 为预算，可手动选择更高分辨率。资源缓存需使用 HTTPS 或 localhost。
 
 电脑用 WASD 或方向键移动，鼠标拖动转向。步行时按 Shift 跑步、空格跳跃。R 上下扫帚，骑行时用空格和 Q 升降，向前飞时可随视线俯仰，按住 Shift 加速。V 切换第一和第三人称，E 互动，左键射击、右键激光、轻点 Q 释放极限火花。B 打开背包，J 打开飞行手记。第三人称可在视角按钮旁调节镜头距离。手机端可双指同时移动和转向，并用屏幕按钮跑、跳、上下扫帚、升降和全力加速。
 

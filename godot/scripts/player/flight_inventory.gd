@@ -29,10 +29,11 @@ const POTION_STARBOMB := 27
 const POTION_FROSTBOMB := 28
 const POTION_THUNDER := 29
 const POTION_METEOR := 30
+const TENGU_CAMERA := 31
 const ITEMS := ["米色普通蘑菇", "红色帽蘑菇", "蓝色帽蘑菇", "彩虹色奇幻蘑菇", "苹果", "梨", "蘑菇火锅", "疾风药", "浮空药", "虹彩药", "琪露诺的冰晶","宵暗结晶",
 	"自然灵露", "亮晶晶的文钱", "软绵魔力绒球", "日向花蜜", "冰冷灵质", "星辉回灵药", "疾风轻身药", "日影护身药", "天狗疾风羽",
 	"星屑矿砂", "红魔胡椒粉", "霜华冰魄", "天狗雷羽屑", "蓬莱玉露珠", "幻想星辉核",
-	"爆裂星火药", "极寒冰爆瓶", "疾雷连锁瓶", "八卦星陨瓶"]
+	"爆裂星火药", "极寒冰爆瓶", "疾雷连锁瓶", "八卦星陨瓶", "天狗的相机"]
 const RECIPES := {
 	6: {"station": "hotpot", "parts": {0: 3}},
 	7: {"station": "alchemy", "parts": {1: 2}},
@@ -62,6 +63,7 @@ var dusk_pos := Vector3.ZERO
 var wind_unlocked := false
 var feather_drops := 0
 var feather_pos := Vector3.ZERO
+var camera_drop := Vector3.ZERO
 var moon_unlocked := false
 var ice_unlocked := false
 ## Rumia night-battle prerequisite: must talk to Rumia by Misty Lake during daytime first.
@@ -102,6 +104,11 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 		for i in mini(source.size(), ITEMS.size()):
 			if source[i] is float or source[i] is int:
 				amounts[i] = clampi(int(source[i]), 0, 10000)
+	amounts[TENGU_CAMERA] = mini(1, amounts[TENGU_CAMERA])
+	camera_drop = Vector3.ZERO
+	var cp: Variant = data.get("camera_drop", [])
+	if cp is Array and cp.size() == 3 and amounts[TENGU_CAMERA] == 0:
+		camera_drop = Vector3(float(cp[0]), float(cp[1]), float(cp[2]))
 	wind_unlocked = data.get("wind_unlocked",false)==true
 	feather_drops = clampi(int(data.get("feather_drops",0)),0,10000)
 	feather_pos = Vector3.ZERO
@@ -218,6 +225,7 @@ func advance_rest(dt: float) -> Array[String]:
 	return returned
 
 func can_discard(item: int) -> bool:
+	if item == TENGU_CAMERA: return false
 	if item==FEATHER:return wind_unlocked or amounts[FEATHER]>1
 	if item==DUSK:return moon_unlocked or amounts[DUSK]>1
 	return item != CRYSTAL or ice_unlocked or amounts[CRYSTAL] > 1
@@ -280,13 +288,13 @@ func take_one(item: int) -> bool:
 	return true
 
 static func category_of(item: int) -> String:
-	if item == CRYSTAL or item == DUSK or item == FEATHER or item == PHANTASM_CORE:
+	if item == TENGU_CAMERA or item == CRYSTAL or item == DUSK or item == FEATHER or item == PHANTASM_CORE:
 		return "key"
 	if usable(item):
 		return "consumable"
 	return "daily"
 
 func snapshot() -> Dictionary:
-	return {"wind_unlocked":wind_unlocked, "feather_drops":feather_drops,
+	return {"camera_drop":[camera_drop.x,camera_drop.y,camera_drop.z], "wind_unlocked":wind_unlocked, "feather_drops":feather_drops,
 		"feather_pos":[feather_pos.x,feather_pos.y,feather_pos.z],
 		"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate(), "quest_flags": quest_flags.duplicate(), "tracked_quest": tracked_quest, "opened_chests": opened_chests.duplicate(), "unsealed_chests": unsealed_chests.duplicate()}

@@ -6,7 +6,7 @@ const Inventory = preload("res://scripts/player/flight_inventory.gd")
 const Meter = preload("res://scripts/boss/health_meter.gd")
 const PrologueManga = preload("res://scripts/mobile/prologue_manga.gd")
 const GalgameDialogue = preload("res://scripts/mobile/galgame_dialogue.gd")
-const SAVE_PATH := "user://flight-progress.json"
+@onready var voyage: Node = get_node("/root/Voyage")
 const UI_PATH := "user://ui.cfg"
 const REGIONS := {"forest":"魔法森林","lake":"雾之湖","shrine":"博丽神社","ridge":"妖怪之山"}
 const THEMES := ["stg","note","wa","classic"]
@@ -233,6 +233,7 @@ var wind_button: Button
 var stick: TextureRect
 var knob: TextureRect
 var last_photo := ""
+var last_save_ok := true
 var clock_preview := -1
 var last_caption := ""
 var interact_button: Button
@@ -1088,11 +1089,9 @@ func _notification(what: int) -> void:
 
 # ------------------------------------------------------------------ world API
 func options() -> String:
-	var file := FileAccess.open(SAVE_PATH,FileAccess.READ)
-	var stored: Variant = JSON.parse_string(file.get_as_text()) if file else {}
-	save_data = stored if stored is Dictionary else {}
+	save_data = voyage.read_slot(voyage.active)
 	_refresh_count()
-	return JSON.stringify({"device":"mobile","low":true,"scene":"forest","flight_save":save_data})
+	return JSON.stringify({"device":"mobile","low":true,"scene":"forest","flight_save":save_data,"audio":voyage.enabled("music")})
 
 func _toggle_minimap() -> void:
 	minimap_collapsed = not minimap_collapsed
@@ -1112,6 +1111,18 @@ func ready() -> void:
 	root.show()
 	if not PrologueManga.has_seen():
 		_open_prologue()
+
+func photoMode(active: bool) -> void:
+	if active:
+		_reset_input()
+		bag.hide()
+		menu_panel.hide()
+		move_finger = -1
+		look_finger = -1
+		for btn: Button in touch_buttons.values():
+			if is_instance_valid(btn): btn.button_up.emit()
+		touch_buttons.clear()
+	root.visible = not active
 
 func rhythmMode(active: bool) -> void:
 	if active:
@@ -1383,8 +1394,9 @@ func progress(serialized: String) -> void:
 	var data: Variant = JSON.parse_string(serialized)
 	if not data is Dictionary: return
 	save_data = data
-	var file := FileAccess.open(SAVE_PATH,FileAccess.WRITE)
-	if file: file.store_string(serialized)
+	last_save_ok = voyage.write_slot(voyage.active,serialized)
+	if not last_save_ok:
+		message("存档失败")
 	_refresh_count()
 	_refresh_revival()
 	_refresh_quest_card()
@@ -1401,6 +1413,13 @@ func _panel_label(text: String, size := 18, title := false) -> Label:
 func _show_settings() -> void:
 	_reset_panel()
 	bag_rows.add_child(_panel_label("探索设置", 30, true))
+	var journey := HBoxContainer.new()
+	bag_rows.add_child(journey)
+	_button(journey,"存档 0%d" % voyage.active,func(): world._command(["save"]),false).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(journey,"返回标题",func(): world._command(["title"]),false).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(bag_rows,"按键音效 · "+("开启" if voyage.enabled("clicks") else "关闭"),func():
+		voyage.change("clicks", not voyage.enabled("clicks"))
+		_show_settings(), false)
 	bag_rows.add_child(_panel_label("界面风格"))
 	var picks := HBoxContainer.new()
 	picks.add_theme_constant_override("separation", 8)
