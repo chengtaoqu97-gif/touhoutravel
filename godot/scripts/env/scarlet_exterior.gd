@@ -1,34 +1,16 @@
 extends Node3D
 ## Outdoor landmark only. No scene transition, rewards, save keys or combat state.
 const Site = preload("res://scripts/env/scarlet_site.gd")
-const Volumes = preload("res://scripts/env/tree_volumes.gd")
+const Colliders = preload("res://scripts/env/scarlet_collision.gd")
+const Motion = preload("res://scripts/env/scarlet_motion.gd")
 const MANSION := "res://architecture/scarlet/scarlet_mansion"
 const GROUNDS := "res://architecture/scarlet/scarlet_grounds"
-const SHOW_FAR := 185.0
-const SHOW_NEAR := 165.0
-const MISS := Vector4(0.,0.,0.,2.)
-const FOUNTAIN := Vector2(0.,32.6)
-const FOUNTAIN_RADIUS := 4.08
-const FOUNTAIN_RIM := .63
-# Coarse static scenery only; allow Marisa to mount, fly over, and walk around
-# the estate. Main opening, mansion steps, and lane around the fountain remain open.
-const SOLIDS := [
-	AABB(Vector3(-35.8,-.1,-15.),Vector3(71.6,3.23,1.45)),
-	AABB(Vector3(-38.0,-.1,-12.6),Vector3(1.35,3.23,60.0)),
-	AABB(Vector3(36.65,-.1,-12.6),Vector3(1.35,3.23,60.0)),
-	AABB(Vector3(-36.4,-.1,48.56),Vector3(32.8,3.19,1.10)),
-	AABB(Vector3(3.6,-.1,48.56),Vector3(32.8,3.19,1.10)),
-	AABB(Vector3(-4.2,0.,45.66),Vector3(.48,2.70,3.52)),
-	AABB(Vector3(3.72,0.,45.66),Vector3(.48,2.70,3.52)),
-	AABB(Vector3(-3.52,3.68,44.33),Vector3(7.04,.61,1.05)),
-	AABB(Vector3(-26.,0.,-10.9),Vector3(52.,14.,17.9)),
-	AABB(Vector3(-11.,14.,-8.7),Vector3(22.,18.2,14.7)),
-	AABB(Vector3(-26.,14.,-8.2),Vector3(8.0,20.0,15.2)),
-	AABB(Vector3(18.,14.,-8.2),Vector3(8.0,20.0,15.2)),
-	AABB(Vector3(-5.0,0.,7.),Vector3(10.0,8.4,4.55)),
-	AABB(Vector3(-3.84,1.0,14.08),Vector3(1.0,7.4,1.05)),
-	AABB(Vector3(2.84,1.0,14.08),Vector3(1.0,7.4,1.05)),
-]
+# Near-distance grows with view scale, to keep the same projected screen area
+# rather than making the red arch and clock lose details too close.
+const SHOW_FAR := 185.0*Site.SPAN
+const SHOW_NEAR := 165.0*Site.SPAN
+var _colliders := Colliders.new()
+var motion: Node3D
 var near_view: Node3D
 var far_view: Node3D
 var near_grounds: Node3D
@@ -44,28 +26,34 @@ func place(anchor: Vector3, camera: Camera3D) -> bool:
 	original_anchor = anchor
 	view = camera
 	position = Vector3(anchor.x,Site.DECK,anchor.z)
-	near_view = _read(MANSION+".glb","MansionNear")
+	near_view = _read(MANSION+".glb","MansionNear",Site.MANSION_SCALE)
 	if not near_view: return false
 	mesh_bounds = _bounds(near_view)
 	if mesh_bounds.size.length_squared()<1.:
 		push_error("Scarlet model has no measurable meshes")
 		return false
-	far_view = _read(MANSION+"_far.glb","MansionFar")
-	near_grounds = _read(GROUNDS+".glb","GroundsNear")
-	far_grounds = _read(GROUNDS+"_far.glb","GroundsFar")
+	far_view = _read(MANSION+"_far.glb","MansionFar",Site.MANSION_SCALE)
+	near_grounds = _read(GROUNDS+".glb","GroundsNear",Site.GROUNDS_SCALE)
+	far_grounds = _read(GROUNDS+"_far.glb","GroundsFar",Site.GROUNDS_SCALE)
 	if not near_grounds or not far_grounds:
 		_build_fallback_ground()
+	_colliders.configure(Site.MANSION_SCALE,Site.GROUNDS_SCALE)
+	motion=Motion.new()
+	motion.name="ExteriorMotion"
+	add_child(motion)
+	motion.setup(Site.MANSION_SCALE,Site.GROUNDS_SCALE)
 	_update_lod()
 	set_process(far_view!=null or far_grounds!=null)
 	return true
 
-func _read(path: String, label: String) -> Node3D:
+func _read(path: String, label: String, factor: Vector3) -> Node3D:
 	if not ResourceLoader.exists(path): return null
 	var packed := load(path) as PackedScene
 	if not packed: return null
 	var scene := packed.instantiate() as Node3D
 	if not scene: return null
 	scene.name = label
+	scene.scale=factor
 	add_child(scene)
 	# Static landmarks reflect in the lake's detailed mirror (layer 4).
 	for node: MeshInstance3D in scene.find_children("*","MeshInstance3D",true,false):
@@ -111,7 +99,7 @@ func _surface(label: String, vertices: PackedVector3Array, indices: PackedInt32A
 
 func _build_fallback_ground() -> void:
 	var boundary := Site.footprint()
-	var center := Vector2(0.,17.5)
+	var center := Vector2(0.,Site.CENTER_Z)
 	var inner := PackedVector3Array([Vector3(0.,0.,center.y)])
 	var inner_uv := PackedVector2Array([center*.23])
 	var inner_indices := PackedInt32Array()
@@ -123,67 +111,26 @@ func _build_fallback_ground() -> void:
 	_surface("LevelCourtyardDeck",inner,inner_indices,inner_uv,
 		_material("849073",preload("res://terrain_grass.webp")))
 
+func set_world_time(seconds: float) -> void:
+	if is_instance_valid(motion):
+		motion.set_world_time(seconds)
+
 func walk_height(world_position: Vector3) -> float:
-	var p := world_position-position
-	# Six shallow treads, matched to the GLB's modeled front stair.
-	if p.z>=10.72 and p.z<=18.41 and absf(p.x)<5.33:
+	# Exact stair envelope from the visible six treads and their nosing. The
+	# world itself remains unscaled; only author-space distances are converted.
+	var p := (world_position-global_position)/Site.MANSION_SCALE
+	if p.z>=10.72 and p.z<=18.43 and absf(p.x)<5.33:
 		var tread := 0
 		while tread<6 and p.z<=18.43-.48*tread and absf(p.x)<5.33-.175*tread:
 			tread+=1
-		return Site.DECK+float(tread)*.18
+		return Site.DECK+float(tread)*.18*Site.MANSION_SCALE.y
 	return Site.DECK
 
 func blocks(world_position: Vector3) -> bool:
-	var p := world_position-position
-	if absf(p.x)>40. or p.z< -17. or p.z>52. or p.y>42.: return false
-	for solid: AABB in SOLIDS:
-		if solid.has_point(p): return true
-	return p.y<FOUNTAIN_RIM and Vector2(p.x,p.z).distance_squared_to(FOUNTAIN)<FOUNTAIN_RADIUS*FOUNTAIN_RADIUS
+	return _colliders.contains(world_position-global_position)
 
 func contact(a: Vector3,b: Vector3,radius: float) -> Vector4:
-	# The usual flight loop stays fast outside this landmark, including far
-	# from the mansion anywhere else on the continuous atlas.
-	if minf(a.x,b.x)>position.x+40. or maxf(a.x,b.x)<position.x-40. or minf(a.z,b.z)>position.z+52. or maxf(a.z,b.z)<position.z-17.:
-		return MISS
-	var p := a-position
-	var d := b-a
-	var best := MISS
-	for solid: AABB in SOLIDS:
-		var hit := _box_contact(p,d,solid.grow(radius))
-		if hit.w < best.w:
-			best = hit
-	var offset := Vector2(p.x,p.z)-FOUNTAIN
-	var t := Volumes.quadratic_entry(Vector3(offset.x,0.,offset.y),Vector3(d.x,0.,d.z),FOUNTAIN_RADIUS+radius)
-	if t < best.w and t<=1. and p.y+d.y*t < FOUNTAIN_RIM+radius:
-		var normal := (offset+Vector2(d.x,d.z)*t).normalized()
-		best = Vector4(normal.x,0.,normal.y,t)
-	if d.y<0. and p.y>=FOUNTAIN_RIM+radius:
-		var top := (FOUNTAIN_RIM+radius-p.y)/d.y
-		if top<best.w and top<=1. and (offset+Vector2(d.x,d.z)*top).length_squared() < pow(FOUNTAIN_RADIUS+radius,2.):
-			best=Vector4(0.,1.,0.,top)
-	return best
-
-func _box_contact(p: Vector3,d: Vector3,box: AABB) -> Vector4:
-	var earliest := 0.
-	var latest := 1.
-	var normal := Vector3.ZERO
-	var hi := box.end
-	for axis in 3:
-		if absf(d[axis])<1e-6:
-			if p[axis]<box.position[axis] or p[axis]>hi[axis]:
-				return MISS
-			continue
-		var t0 := (box.position[axis]-p[axis])/d[axis]
-		var t1 := (hi[axis]-p[axis])/d[axis]
-		var t := minf(t0,t1)
-		if t>=earliest:
-			earliest=t
-			normal=Vector3.ZERO
-			normal[axis]=-signf(d[axis])
-		latest=minf(latest,maxf(t0,t1))
-		if earliest>latest: return MISS
-	# A migrated save within a new obstacle can move out instead of sticking.
-	return MISS if normal==Vector3.ZERO else Vector4(normal.x,normal.y,normal.z,earliest)
+	return _colliders.sweep(a-global_position,b-a,radius)
 
 func _process(dt: float) -> void:
 	_clock += dt
@@ -202,3 +149,5 @@ func _update_lod() -> void:
 	if near_grounds and far_grounds:
 		far_grounds.visible = _old_far
 		near_grounds.visible = not _old_far
+	if is_instance_valid(motion):
+		motion.set_near_detail(not _old_far)

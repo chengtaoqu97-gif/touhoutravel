@@ -5,18 +5,41 @@ import json
 from pathlib import Path
 
 
-BUILD = "v26.0"
-ENGINE = f"game-{BUILD}"
+BUILD = "v26.1"
+ENGINE_BUILD = "v26.0"  # Reuse the unchanged Godot 4.6.3 Web runtime.
+ENGINE = f"game-{ENGINE_BUILD}"
 BOOT = f"boot-{BUILD}.json"
 PACK = f"summer-{BUILD}.pck"
 
 
-def split_assets(world: Path, wasm: bytes, pack: bytes) -> None:
+def split_assets(world: Path, wasm: bytes | None, pack: bytes) -> None:
+    """Use exact already published runtime bytes if wasm is None.
+
+    In reuse mode, world must contain the previous engine boot manifest and
+    its files, copied byte-for-byte from that verified Pages release.
+    """
     chunks = {}
     included = {f"{ENGINE}{suffix}" for suffix in (".js", ".audio.worklet.js", ".audio.position.worklet.js")}
     included.add(BOOT)
     step = 4 * 1024**2
-    for asset, raw in ((f"{ENGINE}.wasm", wasm), (PACK, pack)):
+    runtime_asset = f"{ENGINE}.wasm"
+    if wasm is None:
+        old_boot = json.loads((world / f"boot-{ENGINE_BUILD}.json").read_text())
+        parts = old_boot["world/" + runtime_asset]
+        if not parts:
+            raise ValueError("Missing published engine chunks")
+        for part in parts:
+            name = Path(part["url"]).name
+            if part["url"] != "world/" + name or not name.startswith(runtime_asset + "."):
+                raise ValueError("Unexpected engine chunk path")
+            data = (world / name).read_bytes()
+            if (len(data) != part["size"] or hashlib.sha256(data).hexdigest() != part["hash"]
+                    or len(gzip.decompress(data)) != part["plain"]):
+                raise ValueError(f"Published engine chunk changed: {name}")
+            included.add(name)
+        chunks["world/" + runtime_asset] = parts
+    assets = [(PACK, pack)] if wasm is None else [(runtime_asset, wasm), (PACK, pack)]
+    for asset, raw in assets:
         parts = []
         for offset in range(0, len(raw), step):
             block = raw[offset:offset+step]

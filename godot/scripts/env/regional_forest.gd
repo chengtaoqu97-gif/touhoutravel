@@ -220,7 +220,7 @@ func _tree(ix: int, iz: int, far_tree: bool) -> TreePlacement:
 	if far_tree:
 		# A distant mesh describes several adjoining crowns in a stand.
 		width = spacing * lerpf(.63, 1.03, s)
-	if Geography.Scarlet.excludes_tree(p,width*(.46 if far_tree else .36)):
+	if Geography.Scarlet.excludes_tree(p,width*(.52 if far_tree else .53)):
 		return null
 	# Far clusters are wider than ordinary trunks. Keep their overlapping
 	# canopies back from the existing route/clearing, not just their roots.

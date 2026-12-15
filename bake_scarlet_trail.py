@@ -35,11 +35,12 @@ def smooth(low, high, val):
 # Near the shore the taper opens to a worn grassy turnout, not a concrete pad.
 gate = 1.-smooth(3., 31., chainage)
 turnout = smooth(walked-19., walked-3., chainage)
-width = 1.55 + gate*.60 + turnout*.60
+width = 1.55 + gate*.62 + turnout*.60
 scallop = .13*np.sin(x*.58+z*.31) + .14*np.sin(x*.83-z*.43) + .10*np.sin(z*1.65+x*.40)
 dist = np.sqrt(d2) + scallop*(1.-.75*gate)
 trail = 1.-smooth(width-.27, width+.60, dist)
-trail *= smooth(49.97, 50.48, z)
+gate_z = route[0, 1]
+trail *= smooth(gate_z-.09, gate_z+.40, z)
 trail *= (1.-.5*smooth(walked-9., walked, chainage))
 image = Image.fromarray(np.uint8(np.round(trail*255)), "L")
 target = ROOT / "godot/architecture/scarlet/scarlet_trail_mask.png"

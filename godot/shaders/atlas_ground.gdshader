@@ -22,7 +22,9 @@ uniform float hakurei_max_delta = 320.;
 uniform sampler2D hakurei_approach_mask : filter_linear_mipmap, repeat_disable;
 uniform vec4 hakurei_approach_region = vec4(-147.,50.,250.,239.);
 uniform vec3 scarlet_terrace = vec3(370., -1880., 22.75);
-uniform vec4 scarlet_trail_region = vec4(-149.,46.,155.,151.);
+uniform vec4 scarlet_deck_dimensions = vec4(58.9,27.125,50.375,4.34);
+uniform vec3 scarlet_grade_profile = vec3(4.,32.,.075);
+uniform vec4 scarlet_trail_region = vec4(-149.,72.,155.,125.);
 uniform sampler2D scarlet_trail_mask : filter_linear_mipmap, repeat_disable;
 uniform bool low_cost = false;
 uniform float relief_strength : hint_range(0.0, 2.0) = 1.15;
@@ -95,10 +97,16 @@ vec4 hakurei_relief(vec2 uv) {
 }
 
 // Match Site.height: a local lawn grade, no shoreline modification or edging.
+float scarlet_edge(vec2 q) {
+	vec2 box=abs(q-vec2(0.,scarlet_deck_dimensions.y))-scarlet_deck_dimensions.xz;
+	return max(max(box.x,box.y),(box.x+box.y+scarlet_deck_dimensions.w)*.70710678);
+}
+
 float scarlet_height(vec2 q, float atlas_h) {
-	vec2 box=abs(q-vec2(0.,17.5))-vec2(38.,32.5);
-	float edge=max(max(box.x,box.y),(box.x+box.y+2.8)*.70710678);
-	return mix(atlas_h,scarlet_terrace.z-.05,1.-smoothstep(0.,23.,edge));
+	float edge=scarlet_edge(q);
+	return mix(atlas_h,scarlet_terrace.z-scarlet_grade_profile.z,
+		1.-smoothstep(scarlet_grade_profile.x,scarlet_grade_profile.y,edge));
+
 }
 
 // Macro strata are band-limited; distant mobile tiles evaluate exactly the
@@ -155,7 +163,8 @@ void vertex() {
 		hakurei_canopy=ridge.w;
 	}
 	vec2 manor=p-scarlet_terrace.xy;
-	if (abs(manor.x)<62. && manor.y>-39. && manor.y<74.) {
+	if (abs(manor.x)<scarlet_deck_dimensions.x+scarlet_grade_profile.y+.43
+			&& abs(manor.y-scarlet_deck_dimensions.y)<scarlet_deck_dimensions.z+scarlet_grade_profile.y+.43) {
 		y=scarlet_height(manor,terrain.x);
 		float dx=scarlet_height(manor+vec2(.42,0.),terrain.x-normal.x/normal.y*.42);
 		float dz=scarlet_height(manor+vec2(0.,.42),terrain.x-normal.z/normal.y*.42);

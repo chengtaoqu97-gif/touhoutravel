@@ -34,7 +34,11 @@ PROFILE=[(-38.,-12.2),(-35.2,-15.),(35.2,-15.),(38.,-12.2),
          (38.,47.2),(35.2,50.),(-35.2,50.),(-38.,47.2)]
 FRONT=48.85
 FENCE_HALF=36.85
-GAP=3.6
+GATE_HINGE=1.82
+PIER_CENTER=2.24
+HEDGE_ARCH_X=1.66
+HEDGE_ARCH_OUTER_X=2.13
+HEDGE_ARCH_RATIO=.512*4.24/HEDGE_ARCH_OUTER_X
 
 def procedural(name,color,pitch,kind):
     n=256
@@ -89,7 +93,7 @@ def palette():
             procedural(n,c,r,k)
     m.material('Petals and pavers',rough=.79)
     m.material('Patinated bronze and iron',rough=.46,metal=.56)
-    m.material('Still fountain water',rough=.25,metal=.16)
+    m.material('Fountain water',rough=.25,metal=.16)
     if FAR:
         m.material('Gate brick')
     else:
@@ -129,34 +133,42 @@ def stone_border(x,z,u,v,spacing=.37,upper=.10):
     m.frame()
 
 def deck():
+    c=SUN if not FAR else SALT
     floor(PROFILE,(.028 if FAR else .012),SUN if not FAR else '58764e',LAWN)
-    # Front cross-way leaves uninterrupted ground at the original mansion threshold.
-    strip(0,-11.3,19.,13.3,(.08 if FAR else .026),SUN if not FAR else SALT,WALK)
-    strip(0,18.42,21.26,67.4,(.08 if FAR else .035),SUN if not FAR else SALT,WALK)
-    strip(0,18.42,50.,5.8,(.084 if FAR else .045),SUN if not FAR else SALT,WALK)
+    # Composite walkways meet at their edges, not coplanar overlapping strips.
+    y=.091 if FAR else .041
+    strip(0.,-11.3,18.42,13.3,y,c,WALK)
+    strip(0.,18.42,21.26,67.4,y,c,WALK)
     for side in (-1,1):
-        strip(side*32.5,-11.3,19.99,2.62,(.085 if FAR else .038),SUN if not FAR else SALT,WALK)
-    circle(0,AXIS,7.6,(.087 if FAR else .054),SUN if not FAR else SALT,WALK,48)
+        strip(side*32.5,-11.3,18.42,2.62,y,c,WALK)
+    rad=7.6
+    half=2.9
+    neck_start,neck_end,neck=AXIS+rad,44.15,1.56
+    edge=lambda z: half+(neck-half)*max(0.,min(1.,(z-neck_start)/(neck_end-neck_start)))
+    def wrap(z):
+        circle=sqrt(max(0.,rad*rad-(z-AXIS)**2))
+        return max(circle,edge(z))
+    tangent=sqrt(rad*rad-half*half)
+    rows=sorted({21.26,50.,neck_start,neck_end,AXIS-tangent,AXIS+tangent,
+                 *(AXIS+rad*cos(i*pi/32) for i in range(33))})
+    for a,b in zip(rows,rows[1:]):
+        u,v=wrap(a),wrap(b)
+        floor([(-u,a),(u,a),(v,b),(-v,b)],y,c,WALK)
     if not FAR:
-        for s in (-1,1):
-            stone_border(s*2.96,21.34,s*2.96,AXIS-7.02,.5)
-            stone_border(s*2.96,AXIS+7.02,s*2.96,50.,.5)
-            stone_border(3.05*s,21.34,33.88*s,21.34,.46)
-            stone_border(s*32.5-1.37,-10.9,s*32.5-1.37,18.42,.48,.07)
-            stone_border(s*32.5+1.37,-10.9,s*32.5+1.37,18.42,.48,.07)
-        for s in (-1,1):
-            lo,hi= ((-1.171,1.171) if s==-1 else (1.966,4.31))
-            for i in range(21):
-                a=lo+(hi-lo)*(i+.5)/21.
-                m.frame(7.6*cos(a),0,AXIS+7.6*sin(a),-a-pi/2)
-                m.box(0,.067,0,.81,.114,.22,R.choice(('ac9f92','bbaf9d','a19789')),BLOOM,omit='U')
-            m.frame()
+        for side in (-1,1):
+            for a,b in zip(rows,rows[1:]):
+                stone_border((wrap(a)+.075)*side,a,(wrap(b)+.075)*side,b,.53)
+            stone_border((wrap(21.26)+.08)*side,21.34,33.88*side,21.34,.46)
+            stone_border(side*32.5-1.37,-10.9,side*32.5-1.37,18.42,.48,.07)
+            stone_border(side*32.5+1.37,-10.9,side*32.5+1.37,18.42,.48,.07)
         for zz in (18.65,19.2,20.7,41.,47.5,48.1):
-            for dx in (-2.58,-2.3,-1.99,1.99,2.3,2.58):
-                m.box(dx,.051,zz,.25,.015,.14,R.choice(('ab9a8a','b3a290','c5b198')),BLOOM,omit='UBFRLT')
+            off=lambda j: wrap(zz)-(.36+j*.25)
+            for side in (-1,1):
+                for j in range(3):
+                    m.box(off(j)*side,.052,zz,.17,.009,.11,R.choice(('ab9a8a','b3a290','c5b198')),BLOOM,omit='UBFRLT')
         for x in (-4.5,4.5):
             for z in (19.58,20.34):
-                m.box(x,.04,z,.61,.023,.58,'ab9988',BLOOM,omit='U')
+                m.box(x,.055,z,.61,.023,.58,'ab9988',BLOOM,omit='U')
 
 
 def fountain():
@@ -169,22 +181,10 @@ def fountain():
                    (.30,3.53,'636476',BLOOM)],n,False,False)
     circle(0,AXIS,3.54,.48,'577f7f',WATER,n)
     if not FAR:
-        # Water tiles carry a shallow-to-deep jade gradient, sculpted concentric ripples.
+        # Water tiles carry a shallow-to-deep jade gradient; runtime adds moving ripples.
         for r0,r1,tone in ((3.19,3.52,'6b9090'),(2.65,3.2,'638889'),
                             (1.06,2.67,'567e81'),(.46,1.08,'57898c')):
             ringtop(0,AXIS,.484+r0*.00042,r0,r1,tone,WATER,n)
-        for i in range(6):
-            r=.56+i*.489
-            for j in range(3 if i<2 else 5):
-                a=R.random()*TAU
-                b=a+R.uniform(.08,.5)
-                shift=R.uniform(.3,2.65)
-                for k in range(12):
-                    u=a+(b-a)*k/12
-                    v=a+(b-a)*(k+1)/12
-                    w=.043*sin((k+.5)*pi/12)
-                    P=lambda a,x: (r*cos(a)+x*cos(a)+.08*sin(3*a+shift),AXIS+r*sin(a)+x*sin(a))
-                    floor([P(u,-w),P(u,w),P(v,w),P(v,-w)],.488+i*.001,'80b0a7',WATER)
         # Rim joints and bronze scarlet rose drainage accents; no mirror surface dependency.
         for j in range(44):
             a=j*TAU/44
@@ -207,18 +207,6 @@ def fountain():
     m.lathe(0,AXIS,[(1.65,.21),(1.89,.174,'967d71',BLOOM),(2.044,.26,BRASS,IRON),
         (2.213,.217,'b9996c',IRON),(2.299,.109,BRASS,IRON),(2.32,.062,'dac493',IRON)],10)
     if not FAR:
-        for num in range(8):
-            a=TAU*num/8.
-            # Frozen glints, separate from bowl geometry, cast no thick glass streams.
-            def pos(t,a=a):
-                r=.155+t*.76
-                y=2.25+.91*t-1.42*t*t
-                return (r*cos(a),y,AXIS+r*sin(a))
-            for j in range(7):
-                p,q=pos(j/7),pos((j+1)/7)
-                m.tube(p,q,.012,'a0c9c1' if j%3 else 'cae3d5',WATER,4)
-            x,z=1.13*cos(a),AXIS+1.13*sin(a)
-            circle(x,z,.052,1.715,'b0d6c9',WATER,8)
         for j in range(12):
             a=j*TAU/12
             def xyz(r,y,s=0):return (r*sin(a+s),y,AXIS+r*cos(a+s))
@@ -323,13 +311,13 @@ def gate_leaf(x,z,side):
     # Shape from the original front panel: dense jet black rods, short
     # pointed tips, rising softly toward the middle. Stays open in this preview.
     m.frame(x,0,z,side*pi/2)
-    W=3.50
+    W=GATE_HINGE
     def top(u):return 2.57+.51*(.5-.5*cos(pi*u/W))**1.26
     m.box(side*W/2,.18,0,W,.084,.12,'282433',IRON)
     m.box(side*W/2,.48,0,W,.061,.068,COAL,IRON)
     m.box(0,1.43,0,.133,2.78,.165,'2b2733',IRON)
     m.box(side*W,1.59,0,.138,3.12,.145,'282433',IRON)
-    n=10 if FAR else 22
+    n=10 if FAR else 16
     for i in range(n+1):
         u=W*i/n
         y=top(u)
@@ -349,10 +337,11 @@ def gate_leaf(x,z,side):
 
 def enclosure():
     # Solid brick boundary and wrought gates sit outside the clipped edge hedge.
-    # The front opening sits at X=±3.6, gate leaves are held inward.
-    corners=[(-3.98,49.31),(-34.86,49.31),(-37.40,46.96),(-37.40,-11.96),
+    # Recalibrated against the human figure beside the gate in the manga.
+    # Brick returns and the arch neck leave roughly a 4.75 m clear aisle in game.
+    corners=[(-GATE_HINGE,49.31),(-34.86,49.31),(-37.40,46.96),(-37.40,-11.96),
              (-34.99,-14.45),(34.99,-14.45),(37.40,-11.96),(37.40,46.96),
-             (34.86,49.31),(3.98,49.31)]
+             (34.86,49.31),(GATE_HINGE,49.31)]
     for i,(p,q) in enumerate(zip(corners,corners[1:])):
         if i==0 or i==8:
             fence_edge(p,q,10)
@@ -360,33 +349,33 @@ def enclosure():
         else:
             fence_edge(p,q,i-1 if i<8 else i)
     for side in (-1,1):
-        pillar(4.36*side,49.17,3.27,True)
-        gate_leaf(3.939*side,49.16,side)
+        pillar(PIER_CENTER*side,49.17,3.27,True)
+        gate_leaf(GATE_HINGE*side,49.16,side)
         hedge_end=35.54*side
         # Thickened green jambs support the bow and merge into the front hedge.
-        foliage_box(3.63*side,44.85,4.48*side,44.85,2.245,.899)
-        foliage_box(4.32*side,44.85,hedge_end,44.85,2.12,.96)
+        foliage_box(HEDGE_ARCH_X*side,44.85,2.48*side,44.85,2.245,.899)
+        foliage_box(2.32*side,44.85,hedge_end,44.85,2.12,.96)
         foliage_box(hedge_end,46.8,hedge_end,-12.54,2.34,1.23)
     foliage_box(-35.38,-12.54,35.38,-12.54,2.20,1.42)
     # A lighter, setback green arch; not an extension of the depicted iron gate.
-    # Inner radius leaves the full 7.2 m aisle clear.
+    # The short masonry gate remains visually separate from this green arch.
     frame_z=44.85
     n=12 if FAR else 30
     for i in range(n):
         a,b=pi*i/n,pi*(i+1)/n
         for c in (-1,1):
-            def p(a,r): return (r*cos(a),2.12+.512*r*sin(a),frame_z+c*.418)
-            m.poly([p(a,3.63),p(a,4.24),p(b,4.24),p(b,3.63)],
+            def p(a,r): return (r*cos(a),2.12+HEDGE_ARCH_RATIO*r*sin(a),frame_z+c*.418)
+            m.poly([p(a,HEDGE_ARCH_X),p(a,HEDGE_ARCH_OUTER_X),p(b,HEDGE_ARCH_OUTER_X),p(b,HEDGE_ARCH_X)],
                   ('55704b' if FAR else 'ede5c6'),LEAF,reverse=c<0)
-        for r,lift in ((3.63,.38),(4.24,.42)):
-            def p(a,z): return (r*cos(a),2.12+.512*r*sin(a),frame_z+z)
-            m.poly([p(a,-lift),p(b,-lift),p(b,lift),p(a,lift)],'496842' if FAR else 'e2d8bd',LEAF,reverse=r>4)
+        for r,lift in ((HEDGE_ARCH_X,.38),(HEDGE_ARCH_OUTER_X,.42)):
+            def p(a,z): return (r*cos(a),2.12+HEDGE_ARCH_RATIO*r*sin(a),frame_z+z)
+            m.poly([p(a,-lift),p(b,-lift),p(b,lift),p(a,lift)],'496842' if FAR else 'e2d8bd',LEAF,reverse=r==HEDGE_ARCH_OUTER_X)
         if not FAR:
             for u in range(4):
                 aa=R.uniform(a,b)
                 s=R.choice((-1,1))
-                rx=R.uniform(3.75,4.21)
-                leaf((rx*cos(aa),2.12+.512*rx*sin(aa),frame_z+.423*s),
+                rx=R.uniform(HEDGE_ARCH_X+.048,HEDGE_ARCH_OUTER_X-.03)
+                leaf((rx*cos(aa),2.12+HEDGE_ARCH_RATIO*rx*sin(aa),frame_z+.423*s),
                      R.uniform(0.,TAU),R.uniform(.10,.23),.11,R.choice(FOLIAGE),.027)
 
 
@@ -489,14 +478,14 @@ def parterre():
                         u=inner(d)+.6+R.uniform(0.,.9)
                         flower(*p(u,d+R.uniform(-.42,.45)),R.uniform(.34,.65),R.uniform(.105,.18),tones)
         # Slim raised beds between outer gate, greensward and arm of axial path.
-        for x1,x2 in ((5.27,8.63),):
+        for x1,x2 in ((3.25,6.61),):
             lo,hi=(x1*sx,x2*sx)
             z0,z1=45.68,47.79
             floor([(lo,z0),(hi,z0),(hi,z1),(lo,z1)],(.075 if FAR else .028),'735748',BLOOM)
             for u,v,a,b in ((lo,z0,lo,z1),(hi,z0,hi,z1),(lo,z0,hi,z0),(lo,z1,hi,z1)):
                 stone_border(u,v,a,b,.42,.12)
             for k in range(5):
-                floral_mound(sx*(5.76+.54*k),46.63+R.uniform(-.24,.24),.48,tones,8)
+                floral_mound(sx*(3.74+.54*k),46.63+R.uniform(-.24,.24),.48,tones,8)
         # Roses alongside the actual stairs echo the foreground in the mansion panel.
         for dz,s in ((16.41,.94),(17.96,1.04),(19.22,.92)):
             floral_mound(sx*(6.14+(.28 if dz>18 else 0)),dz,s,tones,13)

@@ -804,9 +804,7 @@ def clock_face(z,y):
         globals()['disk'](x*f,y+(h-y)*f,d,r*f,*args,**kwargs)
     def ring(x,h,d,r,t,*args,**kwargs):
         globals()['ring'](x*f,y+(h-y)*f,d,r*f,t*f,*args,**kwargs)
-    def poly(pts,c):
-        globals()['poly']([(x*f,y+(h-y)*f,d) for x,h,d in pts],c)
-    # Ivory and gold Roman dial, separate bevelled hands at 10:10.
+    # Ivory and gold Roman dial. scarlet_motion.gd supplies both live hands.
     if not FAR:
         disk(0,y,z-.13,3.45,DARK,n=56)
         ring(0,y,z+.02,3.04,.44,1.55,BAND,n=56)
@@ -818,14 +816,6 @@ def clock_face(z,y):
     else:
         ring(0,y,z+.02,3.04,.44,1.55,BAND,n=20)
     disk(0,y,z+.026,3.067,SNOW,CLOCK,56 if not FAR else 24)
-    for i,(angle,length) in enumerate(((-55,1.79),(60,2.62))):
-        a=radians(angle)
-        def p(u,v):return (v*sin(a)+u*cos(a),y+v*cos(a)-u*sin(a),z+.13+.054*i)
-        g=.178-.047*i
-        poly([p(-g*.55,-.59),p(g*.55,-.59),p(g*.64,length-.27),p(-g*.64,length-.27)],INK)
-        poly([p(0,length-.71),p(g,length-.49),p(0,length),p(-g,length-.49)],INK)
-        q=p(0,-.49)
-        disk(*q,.17,INK,n=12)
     disk(0,y,z+.228,.24,INK,n=24)
     disk(0,y,z+.24,.17,GILT,GOLD,n=16)
 

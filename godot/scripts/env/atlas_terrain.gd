@@ -50,6 +50,9 @@ func configure(camera: Camera3D, geography: Geography, low: bool) -> void:
 	_material.set_shader_parameter("hakurei_approach_region", Vector4(trail_region.position.x,trail_region.position.y,trail_region.size.x,trail_region.size.y))
 	_material.set_shader_parameter("hakurei_approach_mask", Geography.Approach.MASK)
 	_material.set_shader_parameter("scarlet_terrace", Vector3(Geography.Scarlet.ORIGIN.x, Geography.Scarlet.ORIGIN.y, Geography.Scarlet.DECK))
+	var site = Geography.Scarlet
+	_material.set_shader_parameter("scarlet_deck_dimensions", Vector4(site.HALF_WIDTH,site.CENTER_Z,site.HALF_DEPTH,site.CUT))
+	_material.set_shader_parameter("scarlet_grade_profile", Vector3(site.SHOULDER,site.TERRACE_MARGIN,site.GRADE_DROP))
 	var route := Geography.Scarlet.TRAIL_RECT
 	_material.set_shader_parameter("scarlet_trail_region", Vector4(route.position.x,route.position.y,route.size.x,route.size.y))
 	_material.set_shader_parameter("scarlet_trail_mask", preload("res://architecture/scarlet/scarlet_trail_mask.png"))

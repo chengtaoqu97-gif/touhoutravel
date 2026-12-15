@@ -647,6 +647,7 @@ func _mansion() -> void:
 		push_warning("Scarlet Mansion exterior asset unavailable")
 
 	else:
+		scarlet.set_world_time(world_time)
 		_scarlet_trail_sign()
 
 func _scarlet_trail_sign() -> void:
@@ -1471,6 +1472,7 @@ func _process(dt:float) -> void:
 	combat.set_enabled(not overview and cinematic <= 0.0 and not pilot.is_summoning())
 	combat.prepare_pose()
 	world_time=fposmod(world_time+dt,Lighting.Clock.SECONDS)
+	if is_instance_valid(scarlet): scarlet.set_world_time(world_time)
 	if clouds: clouds.advance(world_time, dt)
 	if not pack.rest_seconds.is_empty():
 		var returned := pack.advance_rest(dt)
@@ -1725,8 +1727,9 @@ func _camera_floor(pos:Vector3)->float:
 		if Geography.Scarlet.on_deck(Vector2(pos.x,pos.z)):
 			return maxf(floor_y,scarlet.walk_height(pos))
 		var p := Vector2(pos.x,pos.z)-Geography.Scarlet.ORIGIN
-		if absf(p.x)<2.55 and p.y>50. and p.y<51.5:
-			return maxf(floor_y,lerpf(Geography.Scarlet.DECK,floor_y,smoothstep(50.,51.5,p.y)))
+		var gate_edge := Geography.Scarlet.FRONT
+		if absf(p.x)<2.37 and p.y>gate_edge and p.y<gate_edge+1.75:
+			return maxf(floor_y,lerpf(Geography.Scarlet.DECK,floor_y,smoothstep(gate_edge,gate_edge+1.75,p.y)))
 	var local:=pos-shrine.position
 	if shrine.contains_floor(local.x,local.z):
 		floor_y=maxf(floor_y,shrine.position.y+shrine.ground_height(local.x,local.z))
