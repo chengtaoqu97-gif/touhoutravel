@@ -10,6 +10,10 @@ const TRIGGER_RADIUS := 28.0
 const TRIGGER_HEIGHT := 26.0
 const REARM_RADIUS := 45.0
 const TRIGGER_COOLDOWN := 25.0
+const PATROL_RADIUS := 25.0
+const TALK_RANGE := 10.0
+const ARENA_LABEL := "❖ 射命丸文 · 妖怪之山入口空域"
+const NEUTRAL_LABEL := "❖ 射命丸文 · 采访中"
 
 const INTRO_LINES := [
 	{"side": "right", "char": "aya", "name": "射命丸文", "expr": "smile", "fx": "shutter", "text": "哎呀呀，这不是雾雨魔理莎小姐吗？今天居然这么有干劲地往妖怪之山深处飞，我刚刚可拍到一张超棒的照片哦。"},
@@ -35,12 +39,17 @@ var velocity := Vector3.ZERO
 var _clock := 0.0
 var _cooldown := 0.0
 var _armed := true
+var _patrol_rng := RandomNumberGenerator.new()
+var _patrol_goal := Vector3.ZERO
+var _patrol_wait := 0.0
+var _patrolling := false
 var actor: AyaPose
 var _ring_outer: MeshInstance3D
 var _ring_inner: MeshInstance3D
 var _label: Label3D
 
 func _ready() -> void:
+	_patrol_rng.randomize()
 	actor = AyaPose.new()
 	add_child(actor)
 	add_child(fight)
@@ -80,7 +89,7 @@ func _ready() -> void:
 	add_child(_ring_inner)
 
 	_label = Label3D.new()
-	_label.text = "❖ 射命丸文 · 妖怪之山入口空域"
+	_label.text = ARENA_LABEL
 	_label.font = preload("res://scripts/mobile/NativeHud.otf")
 	_label.font_size = 46
 	_label.outline_size = 10
@@ -105,16 +114,67 @@ func configure(world: Node) -> void:
 			p.y = maxf(p.y, 12.0) + 14.0
 			home = p
 	position = home
+	velocity = Vector3.ZERO
+	_patrolling = false
 	fight.bind(self)
 	_ring_outer.show()
 	_ring_inner.show()
 	visible = not stage.pack.rest_seconds.has("aya")
+	_label.text = NEUTRAL_LABEL if can_rematch() else ARENA_LABEL
+	_ring_outer.visible = not can_rematch()
+	_ring_inner.visible = not can_rematch()
+
+func can_rematch() -> bool:
+	return (stage != null and not fight.active
+		and stage.pack.quest_flags.get("aya_defeated",false) == true
+		and not stage.pack.rest_seconds.has("aya"))
+
+func begin_rematch(difficulty: int) -> void:
+	if not can_rematch() or difficulty not in [1,2,3]: return
+	if stage.pilot.position.distance_to(position)>TALK_RANGE: return
+	fight.begin(difficulty)
+
+func _patrol(dt: float, player_pos: Vector3) -> void:
+	if not _patrolling:
+		_patrolling = true
+		_patrol_goal = position
+		_patrol_wait = .5
+	if position.distance_squared_to(_patrol_goal)<1.1*1.1:
+		_patrol_wait -= dt
+		if _patrol_wait <= 0.:
+			var azimuth := _patrol_rng.randf_range(0.,TAU)
+			var radius := _patrol_rng.randf_range(9.,PATROL_RADIUS)
+			var p := home+Vector3(cos(azimuth)*radius,_patrol_rng.randf_range(2.,12.),sin(azimuth)*radius)
+			p.y = clampf(maxf(p.y,stage._height(p.x,p.z)+4.),home.y-2.,home.y+15.)
+			_patrol_goal = p
+			_patrol_wait = _patrol_rng.randf_range(.65,2.3)
+	var old_vel := velocity
+	var wanted := ((_patrol_goal-position)*2.3).limit_length(6.25)
+	velocity = velocity.lerp(wanted,1.-exp(-dt*4.7))
+	var candidate := position+velocity*dt
+	var flat := Vector2(candidate.x-home.x,candidate.z-home.z).limit_length(PATROL_RADIUS)
+	position = home+Vector3(flat.x,clampf(maxf(candidate.y,stage._height(candidate.x,candidate.z)+4.)-home.y,-2.,15.),flat.y)
+	var target := player_pos if position.distance_to(player_pos)<TALK_RANGE else _patrol_goal
+	actor.animate(dt,velocity,((velocity-old_vel)/maxf(.001,dt)).limit_length(45.),target,0.,0.,1.,false)
 
 func step(dt: float, player_pos: Vector3, busy: bool) -> void:
 	if stage == null:
 		return
 	if fight.active:
 		fight.step(dt)
+		return
+	var resting: bool = stage.pack.rest_seconds.has("aya")
+	visible = not resting
+	if resting:
+		_patrolling = false
+		return
+	var neutral := can_rematch()
+	_ring_outer.visible = not neutral
+	_ring_inner.visible = not neutral
+	_label.text = NEUTRAL_LABEL if neutral else ARENA_LABEL
+	if neutral:
+		_patrol(dt,player_pos)
+		_label.visible = player_pos.distance_to(position)<=115.
 		return
 	_clock += dt
 	_cooldown = maxf(0.0, _cooldown - dt)
@@ -137,14 +197,12 @@ func step(dt: float, player_pos: Vector3, busy: bool) -> void:
 
 	var flat_dist := Vector2(player_pos.x - home.x, player_pos.z - home.z).length()
 	var vert_dist := absf(player_pos.y - home.y)
-	var defeated: bool = stage.pack.rest_seconds.has("aya")
-	visible = not defeated
-	_label.visible = visible and flat_dist <= 115.0
+	_label.visible = flat_dist <= 115.0
 
 	if not _armed and flat_dist >= REARM_RADIUS:
 		_armed = true
 
-	if busy or stage.tour_running or stage.pilot.is_summoning() or not _armed or _cooldown > 0.0 or defeated:
+	if busy or stage.tour_running or stage.pilot.is_summoning() or not _armed or _cooldown > 0.0:
 		return
 	if stage.pilot.mounted and flat_dist <= TRIGGER_RADIUS and vert_dist <= TRIGGER_HEIGHT:
 		_armed = false
@@ -168,6 +226,7 @@ func _with_mimic_easter_egg(base: Array, is_intro: bool) -> Array:
 	return lines
 
 func trigger_intro() -> void:
+	if stage == null or stage.pack.quest_flags.get("aya_defeated",false) == true: return
 	if is_instance_valid(actor):
 		actor.trigger_camera_snap()
 	if stage != null:

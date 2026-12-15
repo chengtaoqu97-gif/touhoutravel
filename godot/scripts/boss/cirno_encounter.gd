@@ -30,12 +30,18 @@ var freeze_ray_cd := 4.5
 var freeze_ray_age := -1.0
 var freeze_ray_dir := Vector3.FORWARD
 var freeze_ray_hit := false
+var freeze_ray_pass := 0
 var home := Vector3.ZERO
 var center := Vector3.ZERO
 var last_player := Vector3.ZERO
 var velocity := Vector3.ZERO
 var clock := 0.
 var active := false
+var rematch_difficulty := 0
+var patrol_rng := RandomNumberGenerator.new()
+var patrol_goal := Vector3.ZERO
+var patrol_wait := 0.
+const PATROL_RADIUS := 105.0
 var hp := MAX_HP
 var phase := 1
 var life: int:
@@ -118,6 +124,11 @@ func core() -> Vector3:
 
 func reset_fight() -> void:
 	active = false
+	rematch_difficulty = 0
+	patterns.difficulty = 0
+	patrol_rng.seed = 1949
+	patrol_goal = home
+	patrol_wait = 0.
 	hp = MAX_HP
 	grazes = 0
 	phase = 1
@@ -133,6 +144,7 @@ func reset_fight() -> void:
 	wave_age = 2.
 	wave.hide()
 	freeze_ray_cd = 4.5
+	freeze_ray_pass = 0
 	freeze_ray_age = -1.0
 	freeze_ray_hit = false
 	freeze_beam.hide()
@@ -149,22 +161,64 @@ func return_to_lake() -> void:
 func announce(text: String) -> void:
 	if stage.api:stage.api.message(text)
 
+func can_rematch() -> bool:
+	return stage != null and not active and actor.visible and stage.pack.quest_flags.has("cirno_defeated") and not stage.pack.rest_seconds.has("cirno")
+
+func max_hp() -> int:
+	return MAX_HP * maxi(1, rematch_difficulty)
+
 func begin() -> void:
+	if stage.pack.quest_flags.has("cirno_defeated") or stage.pack.rest_seconds.has("cirno") or active or not actor.visible: return
+	_begin(0)
+
+func begin_rematch(difficulty: int) -> void:
+	if difficulty not in [1,2,3] or not can_rematch() or combat.current_boss().active or stage.dialogue_active:
+		return
+	_begin(difficulty)
+
+func _begin(difficulty: int) -> void:
 	stage._set_tour(false)
+	rematch_difficulty = difficulty
+	hp = max_hp()
+	grazes = 0
+	phase = 1
+	center = actor.position
+	patterns.difficulty = difficulty
+	patterns.reset()
+	freeze_ray_cd = 4.5 * patterns.special_period()
+	freeze_ray_age = -1.0
+	freeze_ray_pass = 0
 	active = true
 	last_player = core()
 	notice = 2.
 	publish()
 
+func _patrol(dt: float) -> Vector3:
+	if actor.position.distance_squared_to(patrol_goal) > 2.5 * 2.5:
+		return patrol_goal
+	patrol_wait -= dt
+	if patrol_wait > 0.: return patrol_goal
+	patrol_wait = patrol_rng.randf_range(.7, 2.5)
+	# Home is along the south shore; prefer nearby open water toward the lake.
+	for i in 12:
+		var angle := patrol_rng.randf_range(-PI * .94, -PI * .06)
+		var xz := Vector2(home.x,home.z) + Vector2.from_angle(angle)*patrol_rng.randf_range(13.,PATROL_RADIUS)
+		var shore: float = stage.geo.atlas_height(xz)
+		if shore < -.22 and stage.geo.area(xz) == "lake":
+			patrol_goal = Vector3(xz.x, patrol_rng.randf_range(2.3,5.8), xz.y)
+			break
+	return patrol_goal
+
 func damage(amount: int) -> void:
 	if not active or prep > 0. or amount<=0:return
-	var threshold := MAX_HP-phase*SEGMENT
+	var threshold := max_hp()-phase*SEGMENT*maxi(1, rematch_difficulty)
 	hp = maxi(threshold,hp-amount)
 	if hp>threshold:return
 	combat.spell_break(actor.position,field,phase==6)
 	patterns.reset()
 	freeze_ray_age = -1.0
-	freeze_ray_cd = 4.2
+	freeze_ray_cd = 4.2 * patterns.special_period()
+	freeze_ray_pass = 0
 	freeze_beam.hide()
 	if phase==6:
 		active = false
@@ -175,16 +229,22 @@ func damage(amount: int) -> void:
 		wave_age = 0.
 		wave.position = actor.position
 		stage.pack.begin_rest("cirno")
-		if not stage.pack.crystal_pending:
-			reward.position = Vector3(actor.position.x,1.65,actor.position.z)
-			stage.pack.crystal_pos = reward.position
-		stage.pack.pending_crystals += 1
-		stage.pack.mark_quest_flag("cirno_defeated")
-		reward.show()
-		stage.quests.on_flag_changed("cirno_defeated")
-		stage._sync_journal()
-		announce("冰晶落在湖面上 · 琪露诺将在一个昼夜后恢复元气")
-		stage.start_dialogue("cirno_outro", OUTRO_LINES)
+		if rematch_difficulty == 0:
+			if not stage.pack.crystal_pending:
+				reward.position = Vector3(actor.position.x,1.65,actor.position.z)
+				stage.pack.crystal_pos = reward.position
+			stage.pack.pending_crystals += 1
+			stage.pack.mark_quest_flag("cirno_defeated")
+			reward.show()
+			stage.quests.on_flag_changed("cirno_defeated")
+			announce("冰晶落在湖面上 · 琪露诺将在一个昼夜后恢复元气")
+			stage._sync_journal()
+			stage.start_dialogue("cirno_outro", OUTRO_LINES)
+		else:
+			rematch_difficulty = 0
+			patterns.difficulty = 0
+			stage._sync_journal()
+			announce("再战胜利 · 琪露诺将在一个昼夜后恢复元气")
 	else:
 		phase += 1
 		flight_time = 0.
@@ -243,14 +303,16 @@ func step(dt: float) -> void:
 	var player := core()
 	if field.friendly.count>0:field.step_friendly(dt,combat)
 	if reward.visible:claim(dt,player)
+	if not active and stage.pack.rest_seconds.has("cirno"): actor.hide()
 	if active or barrier.level>0.:barrier.advance(dt,active)
 	if actor.visible and (active or player.distance_squared_to(actor.position)<220.*220.):
 		clock += dt
-		if not active and not combat.rumia.active and not stage.dialogue_active and player.distance_squared_to(actor.position)<=35.*35.:
+		if not active and not stage.pack.quest_flags.has("cirno_defeated") and not combat.current_boss().active and not stage.dialogue_active and player.distance_squared_to(actor.position)<=35.*35.:
 			stage.start_dialogue("cirno_intro", INTRO_LINES)
 			return
 		var prior := velocity
-		var goal := home+Vector3(sin(clock*.72)*2.7,sin(clock*1.43)*.47,sin(clock*1.44)*.85)
+		var neutral := can_rematch()
+		var goal := _patrol(dt) if neutral else home+Vector3(sin(clock*.72)*2.7,sin(clock*1.43)*.47,sin(clock*1.44)*.85)
 		if active:
 			var safe: Vector3 = barrier.confine(stage.pilot.position,dt)
 			var correction: Vector3 = safe-stage.pilot.position
@@ -285,9 +347,13 @@ func step(dt: float) -> void:
 			if not active:
 				last_player = core()
 				return
-		var desired := ((goal-actor.position)*2.6).limit_length(54.)
+		var desired := ((goal-actor.position)*2.6).limit_length(4.0 if neutral else 54.)
 		velocity = velocity.lerp(desired,1.-exp(-dt*4.8))
 		actor.position += velocity*dt
+		if neutral:
+			var p := actor.position
+			var floor_y: float = stage.geo.atlas_height(Vector2(p.x,p.z))
+			actor.position.y = maxf(p.y, floor_y+1.4)
 		actor.animate(dt,velocity,(velocity-prior)/maxf(.001,dt),player,phase if active else 0,prep,patterns)
 	if wave_age<1.:
 		wave_age += dt
@@ -308,7 +374,7 @@ func publish() -> void:
 	var cur_life: int = combat.hp if combat else 3
 	var ice_on: bool = stage.pack.ice_unlocked and stage.pack.is_skill_equipped("ice")
 	var moon_on: bool = stage.pack.moon_unlocked and stage.pack.is_skill_equipped("moon")
-	var next := [active,hp,MAX_HP,phase,cur_life,grazes,label if notice>0. and active else "",ice_on,ceili(ice_cd*10.)*.1]
+	var next := [active,hp,max_hp(),phase,cur_life,grazes,label if notice>0. and active else "",ice_on,ceili(ice_cd*10.)*.1]
 	if dark.active:
 		var spell: String = dark.hud_caption()
 		var display_hp: int = dark.hud_hp()
@@ -319,7 +385,7 @@ func publish() -> void:
 	if wind.active:
 		title="射命丸文"
 		var caption: String=wind.TITLES[wind.phase] if wind.notice>0. else ""
-		next=[true,wind.hp,wind.MAX_HP,wind.phase,cur_life,wind.grazes,caption,ice_on,ceili(ice_cd*10.)*.1]
+		next=[true,wind.hp,wind.hud_max_hp(),wind.phase,cur_life,wind.grazes,caption,ice_on,ceili(ice_cd*10.)*.1]
 	next.append_array([title,moon_on,ceili(dark.moon_cd*10.)*.1])
 	if next==hud:return
 	hud = next
@@ -375,4 +441,10 @@ func _step_freeze_ray(dt: float, player: Vector3) -> void:
 	else:
 		freeze_beam.hide()
 		freeze_ray_age = -1.0
-		freeze_ray_cd = 8.2 if phase < 5 else 6.8
+		freeze_ray_pass += 1
+		if rematch_difficulty == 3 and freeze_ray_pass == 1:
+			# Two independent, fully telegraphed passes, not overlapping beams.
+			freeze_ray_cd = .44
+		else:
+			freeze_ray_pass = 0
+			freeze_ray_cd = (8.2 if phase < 5 else 6.8) * patterns.special_period()

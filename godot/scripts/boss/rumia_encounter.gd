@@ -34,6 +34,9 @@ var combat: Node
 var home: Vector3
 var phase := 1
 var hp := MAX_HP
+var rematch_difficulty := 0
+var rematch_center := Vector3.ZERO
+var pounce_combo := 0
 var life: int:
 	get: return combat.hp if combat else 3
 	set(value):
@@ -131,13 +134,15 @@ func configure(scene: Node,caster: Node) -> void:
 	dome.hide()
 	level=0.
 	reset()
-	actor.visible=not world.pack.rest_seconds.has("rumia")
 	crystal.visible=world.pack.dusk_drops>0
 	crystal.position=world.pack.dusk_pos
 	moon_cd=0.
 
 func reset() -> void:
 	active=false
+	rematch_difficulty=0
+	patterns.difficulty=0
+	pounce_combo=0
 	hp=MAX_HP
 	phase=1
 	grazes=0
@@ -156,7 +161,9 @@ func reset() -> void:
 	pounce_line.hide()
 	if world != null:
 		actor.visible = not world.pack.rest_seconds.has("rumia")
-	actor.position=routine.point(world.geo)
+		actor.position = routine.neutral_point(0.,world.geo) if defeated_once() else routine.point(world.geo)
+		home = routine.forest
+		dome.position = home-Vector3.UP*9.
 	patterns.reset()
 
 func hud_caption() -> String:
@@ -173,7 +180,10 @@ func hud_hp() -> int:
 func hud_max_hp() -> int:
 	if phase == 6:
 		return roundi(SURVIVAL_DURATION * 10.0)
-	return MAX_HP
+	return MAX_HP * health_factor()
+
+func health_factor() -> int:
+	return maxi(1,rematch_difficulty)
 
 func is_targetable() -> bool:
 	return active and actor.visible and phase < 6
@@ -181,22 +191,22 @@ func is_targetable() -> bool:
 func revive() -> void:
 	reset()
 	routine.configure(world.geo, clock_time())
-	actor.position=routine.point(world.geo)
-	actor.show()
+	actor.position = routine.neutral_point(0.,world.geo) if defeated_once() else routine.point(world.geo)
+	actor.visible = not world.pack.rest_seconds.has("rumia")
 	message("露米娅恢复了元气 · "+whereabouts())
 
 func clock_time() -> float:
 	return fposmod(world.world_time,Routine.Clock.SECONDS) if world.lighting_preview<0 else Routine.Clock.PREVIEW_TIMES[world.lighting_preview]
 
 func whereabouts() -> String:
-	if world != null and not world.pack.rumia_met_day:
+	if world != null and not world.pack.rumia_met_day and not defeated_once():
 		return "白天在雾之湖南岸看湖（先与她对话，夜晚才会现身）"
 	if routine.progress<=.0001: return "在雾之湖南岸看湖"
 	if routine.progress>=.9999: return "在魔法森林入口上空"
 	return "正在森林与湖岸之间飞行"
 
 func can_talk() -> bool:
-	return world!=null and actor.visible and not active and not combat.encounter.active and not Routine.night(clock_time()) and routine.progress<=.0001
+	return world!=null and not defeated_once() and actor.visible and not active and not combat.encounter.active and not Routine.night(clock_time()) and routine.progress<=.0001
 
 func talk() -> void:
 	if not can_talk() or talk_wait>0.:return
@@ -209,8 +219,39 @@ func talk() -> void:
 	else:
 		message(routine.dialogue())
 
+func defeated_once() -> bool:
+	return world != null and world.pack.quest_flags.get("rumia_defeated",false) == true
+
+func can_rematch() -> bool:
+	return defeated_once() and not world.pack.rest_seconds.has("rumia") and actor.visible and not combat.current_boss().active
+
+func begin_rematch(difficulty: int) -> void:
+	if difficulty < 1 or difficulty > 3 or not can_rematch(): return
+	var here := actor.position
+	reset()
+	actor.position = here
+	rematch_difficulty = difficulty
+	patterns.difficulty = difficulty
+	hp = MAX_HP * health_factor()
+	# The fight is local to where she accepted, even at the lake. The
+	# initial offset anchors the orbit without snapping the NPC elsewhere.
+	rematch_center = here - (routine.orbit()-routine.forest)*.64
+	dome.position = rematch_center-Vector3.UP*9.
+	pounce_cd = patterns.spell_period(6.5)
+	_begin()
+
+func battle_orbit() -> Vector3:
+	if rematch_difficulty <= 0:
+		return routine.orbit()
+	var point := rematch_center + (routine.orbit()-routine.forest)*.64
+	point.y = maxf(point.y,world.geo.height(Vector2(point.x,point.z))+1.20)
+	return point
+
 func begin_battle() -> void:
-	if active: return
+	if active or defeated_once(): return
+	_begin()
+
+func _begin() -> void:
 	active = true
 	notice = 2.
 	previous = combat.encounter.core()
@@ -240,14 +281,16 @@ func strike() -> void:
 		world.respawn_at_last_circle("生命耗尽")
 
 func damage(amount: int) -> void:
-	if not active or prep>0. or phase==6:return
-	hp=maxi(MAX_HP-phase*SEGMENT,hp-amount)
-	if hp!=MAX_HP-phase*SEGMENT:return
+	if not active or prep>0. or phase==6 or amount<=0:return
+	var floor_hp := (MAX_HP-phase*SEGMENT)*health_factor()
+	hp=maxi(floor_hp,hp-amount)
+	if hp!=floor_hp:return
 	combat.spell_break(actor.position,field,false)
 	patterns.reset()
 	pounce_state=0
+	pounce_combo=0
 	pounce_line.hide()
-	pounce_cd=5.5
+	pounce_cd=patterns.spell_period(5.5)
 	if phase<6:
 		phase+=1
 		prep=.5 if phase%2==0 else .25
@@ -262,7 +305,11 @@ func damage(amount: int) -> void:
 	combat.encounter.publish()
 
 func _finish_victory() -> void:
+	var rematch := rematch_difficulty>0
 	active=false
+	rematch_difficulty=0
+	patterns.difficulty=0
+	pounce_combo=0
 	darkness_level=0.0
 	darkness_rect.hide()
 	pounce_line.hide()
@@ -270,6 +317,13 @@ func _finish_victory() -> void:
 	combat.spell_break(actor.position,field,true)
 	patterns.reset()
 	combat.pool.burst(actor.position,true,true)
+	if rematch:
+		actor.hide()
+		world.pack.begin_rest("rumia")
+		world._sync_journal()
+		combat.encounter.publish()
+		message("再战获胜 · 露米娅去休息了")
+		return
 	if world.pack.dusk_drops==0:
 		world.pack.dusk_pos=actor.position
 		crystal.position=actor.position
@@ -289,14 +343,16 @@ func step(dt: float) -> void:
 	var is_night := Routine.night(time)
 	var resting: bool = world.pack.rest_seconds.has("rumia")
 	var met_day: bool = world.pack.rumia_met_day
-	# Daytime Misty Lake prerequisite: Rumia does NOT appear at night unless Marisa talked to her by the lake during the day.
-	if is_night and not met_day:
+	var defeated := defeated_once()
+	var neutral := defeated and not active
+	# Only a first encounter needs daylight introductions.
+	if resting or (is_night and not met_day and not defeated):
 		actor.visible = false
 		callout.visible = false
 	elif not resting and not (active and phase == 6):
 		actor.visible = true
-	routine.travel(dt,time)
-	if active and not is_night:
+	routine.travel(dt,time,defeated)
+	if active and not is_night and rematch_difficulty==0:
 		# At dawn both hit detection and the ward end before combat updates.
 		var departure := actor.position
 		reset()
@@ -325,12 +381,17 @@ func step(dt: float) -> void:
 					message("宵暗结晶暂时留在林间")
 	var prior:=velocity
 	var pose_charge := 0.
-	if is_night and pounce_state == 0:
+	if neutral and not resting:
+		routine.advance_orbit(dt,false)
+		var next_pos := routine.neutral_point(dt,world.geo)
+		velocity=((next_pos-actor.position)/maxf(dt,.0001)).limit_length(18.)
+		actor.position=next_pos
+	elif (is_night or rematch_difficulty>0) and pounce_state == 0:
 		routine.advance_orbit(dt,active and prep>0.)
-		var orbit_pos:=routine.orbit()
+		var orbit_pos:=battle_orbit()
 		velocity=((orbit_pos-actor.position)/maxf(dt,.0001)).limit_length(18.)
 		actor.position=orbit_pos
-	if is_night and met_day and routine.progress>=.9999 and actor.visible and not active and not combat.encounter.active and not world.dialogue_active and not world.overview and world.cinematic<=0. and player.distance_to(home)<=Routine.APPROACH_RADIUS:
+	if not defeated and is_night and met_day and routine.progress>=.9999 and actor.visible and not active and not combat.current_boss().active and not world.dialogue_active and not world.overview and world.cinematic<=0. and player.distance_to(home)<=Routine.APPROACH_RADIUS:
 		world.start_dialogue("rumia_intro", INTRO_LINES)
 		return
 	level=move_toward(level,1. if active else 0.,dt*1.8)
@@ -367,18 +428,18 @@ func step(dt: float) -> void:
 		darkness_mat.set_shader_parameter("clock_time", age)
 	var in_transit := routine.progress>.0001 and routine.progress<.9999
 	var distance_sq := player.distance_squared_to(actor.position)
-	callout.visible=actor.visible and not active and not in_transit and distance_sq<105.*105. and distance_sq>4.5*4.5
+	callout.visible=actor.visible and not active and (neutral or not in_transit) and distance_sq<105.*105. and distance_sq>4.5*4.5
 	if callout.visible:callout.pixel_size=clampf(sqrt(distance_sq)*.00045,.003,.022)
 	if not actor.visible and not (active and phase == 6):return
 	if not active and not in_transit and distance_sq>190.*190.:
-		if not is_night:actor.position=routine.shore if routine.progress<.5 else routine.orbit()
+		if not is_night and not neutral:actor.position=routine.shore if routine.progress<.5 else routine.orbit()
 		return
 	age+=dt
 	immune=maxf(0.,immune-dt)
 	notice=maxf(0.,notice-dt)
-	var at_shore := not active and routine.progress<=.0001
-	var goal:=routine.point(world.geo)
-	if not in_transit and not is_night:
+	var at_shore := not active and not neutral and routine.progress<=.0001
+	var goal:=routine.point(world.geo) if rematch_difficulty==0 else battle_orbit()
+	if not in_transit and not is_night and not neutral and rematch_difficulty==0:
 		if at_shore:goal.y+=.075*sin(age*1.3)
 		else:goal+=Vector3(sin(age*.61)*1.1,sin(age*1.27)*.45,cos(age*.82)*.7)
 	if active:
@@ -416,21 +477,21 @@ func step(dt: float) -> void:
 			if pounce_state == 0:
 				patterns.advance(dt,phase,actor.position,player,self)
 			if phase==2:
-				var ray_clock:=fposmod(patterns.elapsed,4.4)
+				var ray_clock:=patterns.ray_time()
 				pose_charge=maxf(pose_charge,.85*smoothstep(.08,.90,ray_clock)*(1.-smoothstep(3.15,3.65,ray_clock)))
 			elif phase==6 and patterns.sequence==4:
 				pose_charge=.86
 		if active:patterns.field.step_enemy(dt,previous,player,self)
 		if not active:return
-	if in_transit:
+	if not neutral and rematch_difficulty==0 and in_transit:
 		velocity=(goal-actor.position)/maxf(dt,.0001)
 		actor.position=goal
-	elif not is_night and pounce_state == 0:
+	elif not neutral and rematch_difficulty==0 and not is_night and pounce_state == 0:
 		velocity=velocity.limit_length(22.).lerp((goal-actor.position)*2.5,1.-exp(-dt*4.4))
 		actor.position+=velocity*dt
 	if actor.visible and (active or distance_sq<190.*190.):
 		var gaze:=player
-		if (in_transit or (is_night and not active)) and velocity.length_squared()>1.:gaze=actor.position+velocity
+		if (neutral or in_transit or (is_night and not active)) and velocity.length_squared()>1.:gaze=actor.position+velocity
 		elif at_shore and routine.speaking<=0.:gaze=actor.position+Vector3(-4.,-.8,-12.)
 		var release := smoothstep(0.,.82,patterns.gesture) if active else 0.
 		var hand := 0. if phase in [2,6] else (1. if patterns.beat%2 else -1.)
@@ -453,13 +514,16 @@ func _step_pounce(dt: float, player: Vector3) -> void:
 			pounce_timer = 0.0
 			pounce_hit = false
 			pounce_dir = actor.position.direction_to(player)
+			if pounce_dir.is_zero_approx(): pounce_dir = Vector3.FORWARD
 			message("⚠ 露米娅蓄力准备扑击冲撞！")
 			combat._sound("charge")
 		return
 	pounce_timer += dt
 	if pounce_state == 1:
 		if pounce_timer < 0.62:
-			pounce_dir = pounce_dir.slerp(actor.position.direction_to(player), 1.0 - exp(-dt * 10.0)).normalized()
+			var aim_dir := actor.position.direction_to(player)
+			if not aim_dir.is_zero_approx():
+				pounce_dir = pounce_dir.slerp(aim_dir, 1.0 - exp(-dt * 10.0)).normalized()
 		var rail_len := 34.0
 		var w := 0.14 + 0.07 * sin(pounce_timer * 32.0)
 		var cross := pounce_dir.cross(Vector3.RIGHT if absf(pounce_dir.y) > 0.92 else Vector3.UP).normalized()
@@ -467,7 +531,7 @@ func _step_pounce(dt: float, player: Vector3) -> void:
 		pounce_mat.albedo_color = Color(1.0, 0.15, 0.30, 0.45 + 0.35 * sin(pounce_timer * 26.0))
 		pounce_line.show()
 		velocity = -pounce_dir * 2.5
-		actor.position += velocity * dt
+		_move_pounce(dt)
 		if pounce_timer >= 0.80:
 			pounce_state = 2
 			pounce_timer = 0.0
@@ -478,7 +542,7 @@ func _step_pounce(dt: float, player: Vector3) -> void:
 		var speed := 38.0
 		var start := actor.position
 		velocity = pounce_dir * speed
-		actor.position += velocity * dt
+		_move_pounce(dt)
 		pounce_trail_cd -= dt
 		if pounce_trail_cd <= 0.0:
 			pounce_trail_cd = 0.09
@@ -495,9 +559,25 @@ func _step_pounce(dt: float, player: Vector3) -> void:
 			pounce_state = 3
 			pounce_timer = 0.0
 	elif pounce_state == 3:
-		var orbit_goal := routine.orbit()
+		var orbit_goal := battle_orbit()
 		velocity = velocity.lerp((orbit_goal - actor.position) * 3.0, 1.0 - exp(-dt * 5.5)).limit_length(24.0)
-		actor.position += velocity * dt
+		_move_pounce(dt)
 		if pounce_timer >= 0.62:
 			pounce_state = 0
-			pounce_cd = 8.4 if phase < 4 else 7.2
+			# The hardest fight has two clearly telegraphed lunges per
+			# attack rather than twice the contact damage on one lunge.
+			if rematch_difficulty==3 and pounce_combo==0:
+				pounce_combo=1
+				pounce_cd=1.0
+			else:
+				pounce_combo=0
+				pounce_cd=patterns.spell_period(8.4 if phase < 4 else 7.2)
+
+
+func _move_pounce(dt: float) -> void:
+	var goal := actor.position+velocity*dt
+	# A daytime rematch can begin far below the first encounter's airspace.
+	# Project the dash onto the terrain floor before checking its hit sweep.
+	if rematch_difficulty > 0:
+		goal.y = maxf(goal.y,world.geo.height(Vector2(goal.x,goal.z))+1.10)
+	actor.position=goal

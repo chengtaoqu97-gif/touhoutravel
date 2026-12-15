@@ -13,6 +13,8 @@ const DASH := .42
 const HOLD := .70
 const REST := .54
 const CYCLE := CHARGE+DASH+HOLD+REST
+const COUNT_SCALE := [1.0,1.0,1.5,2.0]
+const INTERVAL_SCALE := [1.0,1.0,.9,.75]
 var story: Node3D
 var actor: Node3D
 var stage: Node
@@ -20,6 +22,7 @@ var combat: Node
 var field := Wind.new()
 var home := Vector3.ZERO
 var active := false
+var rematch_difficulty := 0
 var phase := 1
 var hp := MAX_HP
 var prep := 0.
@@ -39,6 +42,7 @@ var state := 0
 var start := Vector3.ZERO
 var finish := Vector3.ZERO
 var focus := Vector3.ZERO
+var photo_centers := PackedVector3Array()
 var view := Basis.IDENTITY
 var drift := Vector3.ZERO
 var gust := Vector3.ZERO
@@ -71,6 +75,7 @@ func bind(owner_story: Node3D) -> void:
 	combat = stage.combat
 	actor = story.actor
 	home = story.home
+	rematch_difficulty = 0
 	if active:
 		active = false
 		combat.encounter.publish()
@@ -78,11 +83,32 @@ func bind(owner_story: Node3D) -> void:
 	field.clear_enemy()
 	flash.hide()
 
-func begin() -> void:
+func hud_max_hp() -> int:
+	return MAX_HP*maxi(1,rematch_difficulty)
+
+func _density(count: int) -> int:
+	return roundi(float(count)*COUNT_SCALE[rematch_difficulty])
+
+func _special_gap() -> float:
+	return INTERVAL_SCALE[rematch_difficulty]
+
+func _dash_cycle() -> float:
+	# Keep the 1.1-second rail warning and dash travel unchanged. Compress
+	# only the post-dash wake and recovery to reach the full difficulty cadence.
+	return CYCLE*_special_gap()
+
+func _wake_warning() -> float:
+	return HOLD*(_dash_cycle()-CHARGE-DASH)/(HOLD+REST)
+
+func _dash_period() -> float:
+	return _dash_cycle()*5.+2.3*_special_gap()
+
+func begin(difficulty := 0) -> void:
 	if active or combat.current_boss().active or stage.pack.rest_seconds.has("aya"): return
 	if stage.pilot.position.distance_to(home)>41.: return
+	rematch_difficulty = clampi(difficulty,0,3)
 	active = true
-	hp = MAX_HP
+	hp = hud_max_hp()
 	phase = 1
 	immune = 0.
 	grazes = 0
@@ -91,7 +117,7 @@ func begin() -> void:
 	warning = 0.
 	velocity = Vector3.ZERO
 	previous = combat.encounter.core()
-	field.prepare(home,self,stage.mobile or stage.low)
+	field.prepare(home,self,stage.mobile or stage.low,rematch_difficulty)
 	story.show()
 	story._label.hide()
 	story._ring_outer.hide()
@@ -121,6 +147,7 @@ func _enter() -> void:
 	brushed.clear()
 	lanes.clear()
 	endpoints.clear()
+	photo_centers.clear()
 	combat.encounter.publish()
 
 func is_targetable() -> bool:
@@ -128,7 +155,7 @@ func is_targetable() -> bool:
 
 func damage(amount: int) -> void:
 	if not is_targetable() or amount<=0: return
-	var floor_hp := MAX_HP-phase*SEGMENT
+	var floor_hp := hud_max_hp() - phase*SEGMENT*maxi(1,rematch_difficulty)
 	hp=maxi(floor_hp,hp-amount)
 	if hp>floor_hp: return
 	combat.spell_break(story.position,field,phase==6)
@@ -137,19 +164,25 @@ func damage(amount: int) -> void:
 		_enter()
 		return
 	var at := story.position
+	var rematch: bool = rematch_difficulty > 0 or stage.pack.quest_flags.get("aya_defeated",false) == true
 	_end()
 	combat.pool.burst(at,true,true)
-	# Save before opening the epilogue. The world stays paused throughout it.
-	combat.gale.drop(at)
 	stage.pack.begin_rest("aya")
-	stage.pack.mark_quest_flag("aya_defeated")
-	stage.quests.on_flag_changed("aya_defeated")
+	# Keep first-win rewards intact, including pending camera and feather drops.
+	if not rematch:
+		combat.gale.drop(at)
+		stage.pack.mark_quest_flag("aya_defeated")
+		stage.quests.on_flag_changed("aya_defeated")
 	stage._sync_journal()
 	story.hide()
-	story.trigger_outro()
+	if rematch:
+		if stage.api: stage.api.message("再战胜利 · 射命丸文去休息了")
+	else:
+		story.trigger_outro()
 
 func _end() -> void:
 	active = false
+	rematch_difficulty = 0
 	field.clear_enemy()
 	flash.hide()
 	actor.show()
@@ -229,14 +262,17 @@ func _steer(dt: float,goal: Vector3,speed: float) -> void:
 func _fan(origin: Vector3,target: Vector3,n: int,spacing: float,speed: float,kind: int,tilt: float) -> void:
 	var b:=Wind.frame(target-origin)
 	var wing:=b.x*cos(tilt)+b.y*sin(tilt)
-	for i in n:
-		var a: float=(i-(n-1)*.5)*spacing
+	var count:=_density(n)
+	var step:=spacing*float(n-1)/maxi(1,count-1)
+	for i in count:
+		var a: float=(i-(count-1)*.5)*step
 		field.fire(origin,(wing*sin(a)-b.z*cos(a))*speed,kind,tilt)
 
 func _ring(origin: Vector3,target: Vector3,n: int,spread: float,speed: float,k: int,angle: float) -> void:
 	var b:=Wind.frame(target-origin)
-	for i in n:
-		var a:=TAU*i/n+angle
+	var count:=_density(n)
+	for i in count:
+		var a:=TAU*i/count+angle
 		field.fire(origin,(-b.z+(b.x*cos(a)+b.y*sin(a))*spread).normalized()*speed,k,a)
 
 func _gale(player: Vector3) -> void:
@@ -255,14 +291,17 @@ func _gale(player: Vector3) -> void:
 	beat+=1
 
 func _whirl(dt: float,old: Vector3,player: Vector3) -> void:
+	var count := _density(4)
 	if twisters.is_empty():
-		for i in 4:
+		for i in count:
 			twisters.append(home)
 			brushed.append(0)
 	var radius:=smoothstep(.0,1.15,age)*1.63
-	for i in 4:
-		var a:=i*TAU/4.+age*.30
+	for i in count:
+		var a:=i*TAU/count+age*.30
 		var dist:=16.+8.*sin(age*.68+i*1.4)
+		# The added columns use the outer ring, giving shots distinct lanes.
+		if i>=4: dist += 5.
 		var pos:=home+Vector3(cos(a),0.,sin(a))*dist
 		var prior:=twisters[i] if age>.12 else pos
 		twisters[i]=pos
@@ -281,12 +320,12 @@ func _whirl(dt: float,old: Vector3,player: Vector3) -> void:
 			graze()
 		elif distance>radius+3.2:brushed[i]=0
 	if timer<=0.:
-		timer=1.35
+		timer=1.35*_special_gap()
 		actor.trigger_fan_slash(.82)
 		_fan(story.position,player,7,.16,13.,Wind.SLASH,cos(age)*.74)
 	# Stagger the rotating spokes independently of the aimed fan.
 	if age>=plume_time:
-		plume_time+=.36
+		plume_time+=.36*_special_gap()
 		for p in twisters:
 			var point:=Vector3(p.x,player.y,p.z)
 			if point.distance_to(player)<5.:continue
@@ -302,7 +341,9 @@ func _ravens(player: Vector3) -> void:
 		lanes.clear()
 		endpoints.clear()
 		var b:=Wind.frame(player-story.position)
-		for i: int in [-1,0,1]:
+		var count := _density(3)
+		for index in count:
+			var i := (index-(count-1)*.5) * (1.0 if count<=3 else .67)
 			var a:=story.position+b.x*i*5.0+Vector3.UP*(6.+absf(i)*2.)
 			var target:=player+b.x*i*3.3
 			lanes.append(a)
@@ -318,7 +359,8 @@ func _ravens(player: Vector3) -> void:
 		_fan(story.position,player,7,.19,14.,Wind.NEEDLE,age*1.5)
 
 func _vanish(player: Vector3) -> void:
-	if age>=float(cycle+1)*3.36:
+	var interval:=3.36*_special_gap()
+	if age>=float(cycle+1)*interval:
 		cycle+=1
 		state=0
 		start=story.position
@@ -326,7 +368,7 @@ func _vanish(player: Vector3) -> void:
 		finish=_safe(home+Vector3(17.*sin(angle),clampf(player.y-home.y+4.,5.,22.),16.*cos(angle)))
 		if finish.distance_to(player)<9.:finish=_safe(finish+Vector3.UP*10.)
 		actor.trigger_fan_slash(1.)
-	var local:=age-cycle*3.36
+	var local:=age-cycle*interval
 	if state==0 and local>=.36:
 		state=1
 		actor.hide()
@@ -344,17 +386,28 @@ func _vanish(player: Vector3) -> void:
 			_fan(finish,player,3,.17,14.,Wind.SLASH,age)
 
 func in_shot(player: Vector3) -> bool:
-	var offset:=(player-focus)*view
+	if photo_centers.is_empty(): return _in_frame(player,focus)
+	for center in photo_centers:
+		if _in_frame(player,center): return true
+	return false
+
+func _in_frame(player: Vector3, center: Vector3) -> bool:
+	var offset:=(player-center)*view
 	return absf(offset.x)<=PHOTO.x and absf(offset.y)<=PHOTO.y and absf(offset.z)<=PHOTO.z
 
 func _snapshot(player: Vector3) -> void:
-	if age>=float(cycle+1)*3.65:
+	var interval:=3.65*_special_gap()
+	if age>=float(cycle+1)*interval:
 		cycle+=1
 		state=0
 		focus=player
 		view=Wind.frame(player-story.position)
+		photo_centers=PackedVector3Array([focus])
+		if rematch_difficulty==3 or (rematch_difficulty==2 and cycle%2==1):
+			var side:=1. if cycle%2==0 else -1.
+			photo_centers.append(_safe(focus+view.x*side*7.6))
 		combat._sound("charge")
-	var local:=age-cycle*3.65
+	var local:=age-cycle*interval
 	if state==0 and local>=1.:
 		state=1
 		actor.trigger_camera_snap()
@@ -396,18 +449,18 @@ func _plan_dash(player: Vector3) -> void:
 	combat._sound("charge")
 
 func _fantasy(dt: float,old: Vector3,player: Vector3) -> void:
-	var period:=CYCLE*5.+2.3
-	var t:=fmod(age,period)
-	if t>=5.*CYCLE:
+	var cycle_time:=_dash_cycle()
+	var t:=fmod(age,_dash_period())
+	if t>=5.*cycle_time:
 		_steer(dt,home+Vector3(-12.,13.,14.),18.)
 		cycle=-1
 		state=4
 		return
-	var index:=floori(t/CYCLE)
+	var index:=floori(t/cycle_time)
 	if index!=cycle:
 		cycle=index
 		_plan_dash(player)
-	var local:=t-index*CYCLE
+	var local:=t-index*cycle_time
 	if local<CHARGE:return
 	if state==0:
 		state=1
@@ -427,7 +480,7 @@ func _fantasy(dt: float,old: Vector3,player: Vector3) -> void:
 		if u>=1.:
 			state=2
 			if charge_near and not charge_hit:graze()
-	if state==2 and local>=CHARGE+DASH+HOLD:
+	if state==2 and local>=CHARGE+DASH+_wake_warning():
 		state=3
 		var n:=_row_size()
 		for i in n:
@@ -439,7 +492,7 @@ func _fantasy(dt: float,old: Vector3,player: Vector3) -> void:
 		_steer(dt,home+Vector3(side*16.,12.,sin(age)*14.),22.)
 
 func _row_size() -> int:
-	return clampi(ceili(start.distance_to(finish)/1.28),3,58)
+	return _density(clampi(ceili(start.distance_to(finish)/1.28),3,58))
 
 func _tick(dt: float,old: Vector3,player: Vector3) -> void:
 	if prep>0.:
@@ -512,7 +565,7 @@ func _draw() -> void:
 						field.strip(lanes[i],endpoints[i],.52,Wind.RAIL,.82)
 			4:
 				if state<2:
-					var local:=age-cycle*3.36
+					var local:=age-cycle*(3.36*_special_gap())
 					_leaves(story.position,36,1.56,4.,6.)
 					if state==1:
 						field.strip(start,story.position,.26,Wind.RAIL,.46)
@@ -521,14 +574,15 @@ func _draw() -> void:
 							field.quad(finish,Wind.frame(finish-previous).scaled_local(Vector3.ONE*scale),Wind.MARK)
 							_leaves(finish,20,scale,2.,-5.)
 			5:
-				if state==0:_draw_frame()
+				if state==0:
+					for center in photo_centers: _draw_frame(center)
 			6:
 				_leaves(home,76,12.,36.,1.35)
 				if cycle>=0 and (state==0 or state==1):
 					field.strip(start,finish,.80,Wind.RAIL,.94)
 					field.quad(start,view.scaled_local(Vector3.ONE*1.8),Wind.MARK)
 				if state==0 and cycle>=0:
-					var charge:=fmod(age,CYCLE*5.+2.3)-cycle*CYCLE
+					var charge:=fmod(age,_dash_period())-cycle*_dash_cycle()
 					for i in 4:
 						var p:=start.lerp(finish,(i+.1+.70*charge/CHARGE)*.25)
 						field.quad(p,view.scaled_local(Vector3.ONE*.94),Wind.MARK,.78)
@@ -546,14 +600,14 @@ func _draw() -> void:
 						field.quad(start.lerp(finish,(i+.5)/n),Basis.from_scale(Vector3.ONE*.43),Wind.BAND,.98,0.,float(i%2))
 	field.draw_shots()
 
-func _draw_frame() -> void:
+func _draw_frame(center: Vector3) -> void:
 	var pulse:=.067+.025*sin(age*22.)
 	var x:=view.x*PHOTO.x
 	var y:=view.y*PHOTO.y
 	var z:=view.z*PHOTO.z
 	for side: float in [-1.,1.]:
-		var p: Vector3=focus+z*side
+		var p: Vector3=center+z*side
 		for k: float in [-1.,1.]:
 			field.strip(p+x*k-y,p+x*k+y,pulse,Wind.FRAME,1.)
 			field.strip(p+y*k-x,p+y*k+x,pulse,Wind.FRAME,1.)
-			field.strip(focus+x*side+y*k-z,focus+x*side+y*k+z,.025,Wind.FRAME,.65)
+			field.strip(center+x*side+y*k-z,center+x*side+y*k+z,.025,Wind.FRAME,.65)

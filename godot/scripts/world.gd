@@ -26,6 +26,7 @@ const AyaStory = preload("res://scripts/boss/aya_story.gd")
 const WorldChests = preload("res://scripts/env/world_chests.gd")
 const SummerMusic = preload("res://audio/summer_music.gd")
 const RhythmMode = preload("res://scripts/rhythm/mode.gd")
+const BossVisit = preload("res://scripts/ui/boss_visit.gd")
 const RIDGE_GATES := [
 	Vector3(-5370,1620,-4095), Vector3(-5370,1980,-4504), Vector3(-5370,1660,-4920),
 ]
@@ -104,6 +105,7 @@ var progress_loaded := false
 var resume_pose := {}
 var journey_overlay: CanvasLayer
 var journal_snapshot := {}
+var boss_chats := {}
 var overview := false
 var ridge_leg := 0
 var rings: Array[MeshInstance3D] = []
@@ -1159,6 +1161,20 @@ func _set_hint(t:String) -> void:
 		prompt=t
 		if api:api.hint(t)
 
+func _social_host(id: String) -> Node:
+	match id:
+		"cirno": return combat.encounter
+		"rumia": return combat.rumia
+		"aya": return aya_story
+	return null
+
+func _social_point(id: String, host: Node) -> Vector3:
+	return host.global_position + Vector3.UP*.6 if id == "aya" else host.actor.global_position + Vector3.UP*.6
+
+func _social_available() -> bool:
+	return (not combat.current_boss().active and not combat.is_frozen()
+		and not pilot.is_summoning() and not tour_running and rhythm == null and not chests.is_locking_player())
+
 func _nearby() -> void:
 	selected={}
 	if _at_drum():
@@ -1181,7 +1197,18 @@ func _nearby() -> void:
 				best=score
 				selected={"action":"pick","index":i,"text":"采集"+Inventory.ITEMS[d.kind]}
 
-	if combat.rumia.can_talk():
+	if _social_available():
+		for id: String in ["cirno","rumia","aya"]:
+			var host := _social_host(id)
+			if not host.can_rematch(): continue
+			var score := _interaction_score(_social_point(id,host),7.)
+			if score < best:
+				best = score
+				selected = {"action":"boss_visit", "id":id, "text":"与%s对话" % BossVisit.NAMES[id]}
+	if selected.get("action","") == "boss_visit":
+		_set_hint(str(selected.text))
+		return
+	if combat.rumia.can_talk() and not combat.rumia.can_rematch():
 		var fairy_score:=_interaction_score(combat.rumia.actor.global_position,6.)
 		if fairy_score<best:selected={"action":"rumia_talk","text":"和露米娅说话"}
 	var near_circle := shrines.nearest_interactable(pilot.position)
@@ -1260,6 +1287,9 @@ func _interact() -> void:
 				if api: api.station("circle:" + cid)
 			else:
 				shrines.begin_activation(cid)
+		"boss_visit":
+			_open_journey_panel("boss_visit", selected.id)
+			return
 		"rumia_talk":combat.rumia.talk()
 		"pick":
 			var d:=items[int(selected.index)]
@@ -1660,9 +1690,15 @@ func _update_position() -> void:
 		api.telemetry(pilot.position.y,pilot.velocity.length(),remaining,buff,combat.wild.status())
 		if api.has_method("radar") or OS.has_feature("web"):
 			var pts: Array = combat.radar_points(pilot.position)
+			for id: String in ["cirno","rumia","aya"]:
+				var host := _social_host(id)
+				if not host.can_rematch(): continue
+				var p := _social_point(id,host)
+				if Vector2(p.x-pilot.position.x,p.z-pilot.position.z).length_squared() <= 420.*420.:
+					pts.append([roundi(p.x),roundi(p.z),7])
 			pts.append_array(shrines.radar_entries(pilot.position))
 			pts.append_array(chests.radar_entries(pilot.position))
-			pts.append_array(aya_story.radar_entries(pilot.position))
+			if not aya_story.can_rematch(): pts.append_array(aya_story.radar_entries(pilot.position))
 			pts.append_array(quests.radar_entry())
 			api.radar(JSON.stringify(pts))
 
@@ -1718,12 +1754,17 @@ func _return_to_title() -> void:
 	_command(["pause",true])
 	get_tree().change_scene_to_file.call_deferred("res://title.tscn")
 
-func _open_journey_panel(kind: String) -> void:
-	if is_instance_valid(journey_overlay) or dialogue_active or suspended or not api: return
+func _open_journey_panel(kind: String, id := "") -> void:
+	if is_instance_valid(journey_overlay) or dialogue_active or suspended: return
+	if kind == "boss_visit":
+		if not _social_available(): return
+		var host := _social_host(id)
+		if host == null or not host.can_rematch() or _interaction_score(_social_point(id,host),7.) == INF: return
+	elif not api: return
 	if kind == "photo" and (chests.is_locking_player() or pilot.is_summoning()): return
 	_set_tour(false)
 	_command(["pause",true])
-	api.photoMode(true)
+	if api: api.photoMode(true)
 	Input.emulate_mouse_from_touch = true
 	journey_overlay = CanvasLayer.new()
 	journey_overlay.layer = 50
@@ -1731,7 +1772,16 @@ func _open_journey_panel(kind: String) -> void:
 	var surface := Control.new()
 	journey_overlay.add_child(surface)
 	var metrics := get_viewport()
-	var fit := func(): preload("res://scripts/ui/journey_style.gd").fit(surface,metrics.get_visible_rect().size)
+	var fit := func():
+		var viewport := metrics.get_visible_rect().size
+		if kind == "boss_visit":
+			# Fit for portrait mobile Web as well as landscape. Keep large tap targets.
+			var k := minf(viewport.x / 423., viewport.y / 540.)
+			if k > 0.:
+				surface.size = viewport/k
+				surface.scale = Vector2.ONE*k
+		else:
+			preload("res://scripts/ui/journey_style.gd").fit(surface,viewport)
 	surface.tree_exiting.connect(func(): metrics.size_changed.disconnect(fit))
 	metrics.size_changed.connect(fit)
 	fit.call()
@@ -1748,17 +1798,37 @@ func _open_journey_panel(kind: String) -> void:
 				return
 			_close_journey_panel()
 			api.message("已保存至存档 0%d" % slot))
+	elif kind == "boss_visit":
+		var visit := BossVisit.new()
+		visit.boss_id = id
+		surface.add_child(visit)
+		visit.chosen.connect(_finish_boss_visit.bind(id))
 	else:
 		var camera := preload("res://scripts/ui/field_camera.gd").new()
 		camera.stage = self
 		surface.add_child(camera)
 		camera.closed.connect(_close_journey_panel)
 
+func _finish_boss_visit(action: String, tier: int, id: String) -> void:
+	var host := _social_host(id)
+	_close_journey_panel()
+	if action == "leave" or not is_instance_valid(host) or not _social_available() or not host.can_rematch(): return
+	if _interaction_score(_social_point(id,host),7.) == INF: return
+	if action == "chat":
+		var number := int(boss_chats.get(id,0))
+		boss_chats[id] = number + 1
+		start_dialogue("boss_chat_"+id, BossVisit.chat_lines(id,number))
+	elif action == "fight" and tier >= 1 and tier <= 3:
+		host.begin_rematch(tier)
+		_set_hint("")
+		selected = {}
+
 func _close_journey_panel() -> void:
+	journey_overlay.hide()
 	journey_overlay.queue_free()
 	journey_overlay = null
 	Input.emulate_mouse_from_touch = not _native_ui
-	api.photoMode(false)
+	if api: api.photoMode(false)
 	_command(["pause",false])
 
 func _save_photo() -> bool:

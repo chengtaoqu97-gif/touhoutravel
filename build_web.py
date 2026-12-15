@@ -1,5 +1,5 @@
 """Export Gensokyo Explorer with Godot's single-threaded Web runtime."""
-from web_chunks import split_assets
+from web_chunks import ENGINE, split_assets
 import shutil
 import subprocess
 import tempfile
@@ -23,8 +23,8 @@ with tempfile.TemporaryDirectory() as tmp:
     if loader.count(original) != 1:
         raise RuntimeError("Review Godot stream tracker before changing engine version")
     loader = loader.replace(original, "return " + original)
-    (world / "game.js").write_text(loader)
-    for name in ("game.audio.worklet.js", "game.audio.position.worklet.js"):
-        shutil.copyfile(target / name, world / name)
+    (world / f"{ENGINE}.js").write_text(loader)
+    for suffix in (".audio.worklet.js", ".audio.position.worklet.js"):
+        shutil.copyfile(target / f"game{suffix}", world / f"{ENGINE}{suffix}")
     shutil.copyfile(project / "geography-v3.json", world.parent / "assets" / "geography-v3.json")
     split_assets(world, (target / "game.wasm").read_bytes(), (target / "game.pck").read_bytes())

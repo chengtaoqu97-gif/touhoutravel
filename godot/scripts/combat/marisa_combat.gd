@@ -228,11 +228,11 @@ func take_hit(field: Node, allow_shield := true) -> bool:
 func radar_points(center: Vector3, max_range := 340.0) -> Array:
 	var out: Array = []
 	var max_sq := max_range * max_range
-	if encounter.actor.visible:
+	if encounter.actor.visible and not encounter.can_rematch():
 		var p := encounter.actor.global_position
 		if Vector2(p.x - center.x, p.z - center.z).length_squared() <= max_sq * 2.2:
 			out.append([roundi(p.x), roundi(p.z), 2])
-	if rumia.actor.visible:
+	if rumia.actor.visible and not rumia.can_rematch():
 		var p := rumia.actor.global_position
 		if Vector2(p.x - center.x, p.z - center.z).length_squared() <= max_sq * 2.2:
 			out.append([roundi(p.x), roundi(p.z), 2])

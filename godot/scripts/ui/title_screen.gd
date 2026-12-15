@@ -57,7 +57,7 @@ func _main_menu() -> void:
 	UI.button(menu,"存档",_slots)
 	UI.button(menu,"设置",_settings)
 	UI.button(menu,"退出游戏",_quit)
-	UI.label(menu,"0.23    /    存档 0%d" % services.active,15,UI.CREAM)
+	UI.label(menu,"%s    /    存档 0%d" % [ProjectSettings.get_setting("application/config/version", "0.25.0"),services.active],15,UI.CREAM)
 
 func _slots() -> void:
 	menu.hide()

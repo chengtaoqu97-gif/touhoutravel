@@ -5,11 +5,17 @@ import json
 from pathlib import Path
 
 
+BUILD = "v25.0"
+ENGINE = f"game-{BUILD}"
+BOOT = f"boot-{BUILD}.json"
+
+
 def split_assets(world: Path, wasm: bytes, pack: bytes) -> None:
     chunks = {}
-    included = {"game.js", "game.audio.worklet.js", "game.audio.position.worklet.js", "boot-v23.0.json"}
+    included = {f"{ENGINE}{suffix}" for suffix in (".js", ".audio.worklet.js", ".audio.position.worklet.js")}
+    included.add(BOOT)
     step = 4 * 1024**2
-    for asset, raw in (("game.wasm", wasm), ("summer-v21.2.pck", pack)):
+    for asset, raw in ((f"{ENGINE}.wasm", wasm), ("summer-v21.2.pck", pack)):
         parts = []
         for offset in range(0, len(raw), step):
             block = raw[offset:offset+step]
@@ -20,9 +26,9 @@ def split_assets(world: Path, wasm: bytes, pack: bytes) -> None:
             included.add(name)
             parts.append({"url": "world/"+name, "size": len(data), "plain": len(block), "hash": digest})
         chunks["world/"+asset] = parts
-    (world / "boot-v23.0.json").write_text(json.dumps(chunks, separators=(",", ":")))
+    (world / BOOT).write_text(json.dumps(chunks, separators=(",", ":")))
     dist = world.parent
-    manifest = "assets/resources-v23.0.json"
+    manifest = f"assets/resources-{BUILD}.json"
     assets = sorted(p.relative_to(dist).as_posix() for p in dist.rglob("*")
                     if p.is_file() and p.name != "sw.js" and not p.name.startswith("resources-v")
                     and (p.parent != world or p.name in included))

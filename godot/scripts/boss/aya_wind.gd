@@ -40,12 +40,14 @@ var origin: Vector3
 var caster: Node
 var low := false
 
-func prepare(center: Vector3, fight: Node, mobile: bool) -> void:
+func prepare(center: Vector3, fight: Node, mobile: bool, difficulty := 0) -> void:
 	caster = fight
 	origin = center
 	global_position = origin
 	low = mobile
-	budget = 320 if low else LIMIT
+	# Top rematches use the existing desktop pool on mobile; lowering the
+	# cap here would silently drop late volleys during the faster special phases.
+	budget = 320 if low and difficulty<3 else LIMIT
 	if batch: return
 	for a in [positions,speeds,kinds,life,roll,grazed,axes]:
 		a.resize(LIMIT)
@@ -60,7 +62,7 @@ func prepare(center: Vector3, fight: Node, mobile: bool) -> void:
 	column.bottom_radius = 1.
 	column.radial_segments = 40
 	column.rings = 1
-	columns = _batch(column, 6)
+	columns = _batch(column, 9)
 
 func _batch(shape: Mesh, capacity: int) -> MultiMesh:
 	var mm := MultiMesh.new()

@@ -4,15 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.23.0 · 外观优化与天狗相机**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=230)。新增动态主菜单、三档存档、按键音效，以及射命丸文掉落的相机（风景照和自拍）。移除草地燃烧和极限火花的地形破坏效果。
+**v0.25.0 · Boss 再战**　[网页游玩（当前版本）](https://chengtaoqu97-gif.github.io/touhoutravel/?v=250) · [Android 发行列表](https://github.com/chengtaoqu97-gif/touhoutravel/releases)
 
-**现有 Android 下载（旧版）：**
+首次击败琪露诺、露米娅或射命丸文后，等她们复活，再在各自活动范围内找她们交谈。可选「再战」「闲聊」或「离开」。再战可选普通、困难或最高难度。最高难度为 3 倍血量、2 倍普通弹幕、2 倍特殊攻击，特殊攻击间隔缩短 25%。
 
-**v0.22.6 · 云上横坐与林间风火**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=226) · [下载安卓并行版 APK](https://raw.githubusercontent.com/chengtaoqu97-gif/touhoutravel/main/downloads/TouhouTravel-v0.22.6-Parallel.apk) · [发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.22.6)
+旧 Android 下载：[v0.23.0 并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.23.0) · [v0.22.6 并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.22.6) · [v0.22.5 标准包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.22.5)。标准包和并行包的存档各自独立。
 
 从妖怪之山北岭魔法阵向东南骑扫帚飞约 60 米，挑战射命丸文。战后靠近黑羽，回到已激活的魔法阵选择「炼药」。习得风符「疾风红叶刃」后按 **X** 或点触红叶图标释放，可在「整备」中卸下。
 
-本次新增可燃草花、动态云团与横坐慢飞。骑乘时按 C 或点「横坐」。安卓沿用 v0.21.5 并行版签名，与 v0.22.5 正式版独立存档，请保留原应用。
+骑乘时按 C 或点「横坐」切换横坐慢飞。更新 Android 时请保留原应用，使用包名与签名一致的版本覆盖安装。
 
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
 - **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）和 OpenGL ES 3.0。原生 APK 自带关卡资源，可离线玩。

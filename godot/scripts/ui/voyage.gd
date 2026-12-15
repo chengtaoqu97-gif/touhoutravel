@@ -19,6 +19,10 @@ func _ready() -> void:
 	# changing the existing type treatment of the manga, HUD or dialogue.
 	# Runtime loading keeps this autoload parsable on the very first editor import.
 	var fallback := load("res://scripts/ui/JourneyUI.otf") as Font
+	var rematch := load("res://scripts/ui/JourneyRematch.otf") as Font
+	fallback.fallbacks = [rematch]
+	ui_fonts.append(fallback)
+	ui_fonts.append(rematch)
 	for path in ["res://scripts/mobile/NativeHud.otf","res://ui/themes/fonts/ui-Brush.ttf","res://ui/themes/fonts/ui-Hand.ttf"]:
 		var font := load(path) as Font
 		ui_fonts.append(font)

@@ -6,6 +6,7 @@ const ORBIT_RADIUS := 5.5
 const ORBIT_PERIOD := 18.0
 var angle := 0.0
 var orbit_rate := 0.0
+var roam_time := 0.0
 const APPROACH_RADIUS := 27.0
 const LINES := [
 	"魔理莎，太阳落到湖里以后，水底也会变成晚上吗？",
@@ -41,15 +42,16 @@ func configure(geo: RefCounted, time: float) -> void:
 	shore = geo.point(shore_site(geo)) + Vector3.UP * 1.25
 	angle = 0.
 	orbit_rate = 0.
+	roam_time = 0.
 	progress = scheduled(time)
 	speaking = 0.
 
-func travel(dt: float, time: float) -> void:
+func travel(dt: float, time: float, smooth_night := false) -> void:
 	# A manual clock preview still lets her fly between both places.
-	if night(time):
+	if night(time) and not smooth_night:
 		progress=1.
 	else:
-		progress=move_toward(progress, scheduled(time), dt / 8.)
+		progress=move_toward(progress, 1. if night(time) else scheduled(time), dt / 8.)
 	speaking = maxf(0., speaking - dt)
 
 func advance_orbit(dt: float, casting: bool) -> void:
@@ -69,6 +71,24 @@ func point(geo: RefCounted) -> Vector3:
 	point_on_route.z -= 65.*lift*lift
 	point_on_route.y = maxf(point_on_route.y, geo.height(Vector2(point_on_route.x,point_on_route.z))+36.*lift) + 48.*lift
 	return point_on_route
+
+## Peaceful roaming stays in the two existing neighborhoods and uses the
+## safe migration route between them. The second harmonic varies her route
+## without visible teleports or tying her movement to the player.
+func neutral_point(dt: float, geo: RefCounted) -> Vector3:
+	roam_time = fposmod(roam_time + dt, 180.0)
+	var p := point(geo)
+	var travel_blend := smoothstep(.0,.18,progress) * (1.-smoothstep(.82,1.,progress))
+	if progress < .5:
+		var t := roam_time * TAU/30.
+		var radius := 3.2 + .7 * sin(t*2.)
+		p.x += cos(t)*radius*(1.-travel_blend)
+		p.z += sin(t+.28*sin(t*2.))*2.5*(1.-travel_blend)
+		p.y = maxf(p.y,geo.height(Vector2(p.x,p.z))+1.20)
+	else:
+		var t := roam_time * TAU/36.
+		p += Vector3(cos(t)*2.8,sin(t*2.)*.72,sin(t)*2.1)*(1.-travel_blend)
+	return p
 
 func dialogue() -> String:
 	var text: String = LINES[line_index]

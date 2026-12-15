@@ -159,6 +159,14 @@ class MiniMap extends Control:
 				])
 				draw_colored_polygon(star, Color("#ffdf59"))
 				draw_polyline(star + PackedVector2Array([star[0]]), Color("#3a2204"), 1.3, true)
+			elif kind == 7:
+				var chat := Color("#98efc6")
+				var bubble := Rect2(pos-Vector2(7.,5.),Vector2(14.,10.))
+				draw_rect(bubble.grow(1.2),Color("#15392f"))
+				draw_rect(bubble,chat)
+				draw_colored_polygon(PackedVector2Array([pos+Vector2(-4.,4.),pos+Vector2(-4.,8.),pos+Vector2(.0,4.)]),chat)
+				for x in [-4.,0.,4.]:
+					draw_circle(pos+Vector2(x,0.),1.1,Color("#15392f"))
 			elif kind == 6:
 				var dr := 4.4
 				draw_circle(pos, dr + 2.0, Color(1.0, 0.85, 0.30, 0.28))
