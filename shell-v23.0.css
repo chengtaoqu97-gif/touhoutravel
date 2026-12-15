@@ -1,0 +1,10 @@
+/* One shared Godot title, no browser-specific start screen. */
+#game:not([data-screen="play"]) > :not(#canvas):not(#loading){display:none!important}
+#game #loading{
+ z-index:20;
+ background-image:linear-gradient(#0d201cbf,#0b211cdd),url(assets/forest-full.webp);
+}
+#game #loading .loading-box{max-height:95dvh;overflow-y:auto}
+#game #loading progress{accent-color:#ffce83}
+#game #loading button{padding:10px 12px;min-height:44px}
+@media(max-height:350px){.loading-box img{display:none}}
