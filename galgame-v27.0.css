@@ -1,0 +1,326 @@
+/* Galgame Dual-Portrait Dialogue & Spellcard Full-Body Cut-in (v0.20.0) */
+#galgameOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 44%, rgba(12, 18, 34, 0.38) 0%, rgba(5, 8, 16, 0.72) 100%);
+  user-select: none;
+  animation: gg-fade-in .22s ease both;
+}
+#galgameOverlay[hidden] { display: none !important; }
+@keyframes gg-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.gg-skip {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  z-index: 5;
+  appearance: none;
+  border: 1.5px solid rgba(255, 224, 146, 0.72);
+  background: rgba(16, 23, 42, 0.85);
+  color: #ffefc4;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .14s ease, background .16s ease;
+}
+.gg-skip:hover { background: rgba(255, 224, 146, 0.92); color: #19120b; }
+.gg-skip:active { transform: scale(.94); }
+
+.gg-stage {
+  position: relative;
+  flex: 1 1 auto;
+  width: min(1140px, 96vw);
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.gg-slot {
+  width: clamp(160px, 28vw, 330px);
+  aspect-ratio: 640 / 860;
+  max-height: 62vh;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2.5px solid rgba(246, 214, 138, 0.75);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  background: #101727;
+  transform-origin: center bottom;
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1), filter .24s ease, opacity .24s ease, border-color .24s ease;
+}
+.gg-slot[hidden] { visibility: hidden; display: block !important; opacity: 0; }
+.gg-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.gg-slot.is-speaking {
+  transform: translateY(-6px) scale(1.045);
+  filter: none;
+  opacity: 1;
+  border-color: #ffe28a;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.72), 0 0 24px rgba(255, 224, 128, 0.35);
+}
+.gg-slot.is-silent {
+  transform: translateY(6px) scale(0.95);
+  filter: grayscale(78%) brightness(0.46) contrast(0.94);
+  opacity: 0.9;
+  border-color: rgba(155, 168, 198, 0.35);
+}
+/* True transparent cutout Banana 3 standing sprites (Cirno & Rumia) */
+.gg-slot.is-cutout {
+  width: clamp(200px, 34vw, 410px);
+  max-height: 70vh;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.gg-slot.is-cutout img {
+  object-fit: contain;
+  object-position: center bottom;
+}
+.gg-slot.is-cutout.is-speaking {
+  box-shadow: none;
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 18px rgba(255, 240, 190, 0.28));
+}
+.gg-slot.is-cutout.is-silent {
+  box-shadow: none;
+  filter: grayscale(82%) brightness(0.44) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+}
+
+.gg-box {
+  position: relative;
+  z-index: 3;
+  width: min(1060px, 96vw);
+  margin: -14px auto 0;
+  padding: 18px 24px 14px;
+  border-radius: 16px;
+  border: 2px solid rgba(242, 207, 126, 0.78);
+  background: linear-gradient(180deg, rgba(13, 21, 39, 0.93) 0%, rgba(8, 13, 25, 0.96) 100%);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 244, 214, 0.16);
+  color: #fff8eb;
+  cursor: pointer;
+}
+.gg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.gg-name {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 14px;
+  border-radius: 8px;
+  background: rgba(34, 26, 16, 0.92);
+  border: 1.5px solid var(--gg-accent, #ffd86b);
+  color: var(--gg-accent, #ffd86b);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+.gg-expr {
+  font-size: 13px;
+  color: rgba(206, 220, 245, 0.84);
+  letter-spacing: .08em;
+}
+.gg-text {
+  margin: 0;
+  min-height: 58px;
+  font-size: clamp(16px, 2.2vw, 21px);
+  line-height: 1.65;
+  color: #fff9ee;
+}
+.gg-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: #ffd87a;
+  letter-spacing: .08em;
+  animation: gg-bob 1.2s ease-in-out infinite;
+}
+@keyframes gg-bob { 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(3px); } }
+
+.gg-shutter {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  background: #ffffff;
+  opacity: 0;
+}
+.gg-shutter.is-flashing {
+  animation: gg-shutter-pop 0.42s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+@keyframes gg-shutter-pop {
+  0%   { opacity: 0.94; }
+  35%  { opacity: 0.48; }
+  100% { opacity: 0; }
+}
+
+/* Non-blocking Spellcard Full-Body Cut-in Banner */
+#spellCutin {
+  position: fixed;
+  inset: 0;
+  z-index: 108;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+#spellCutin[hidden] { display: none !important; }
+.cutin-band {
+  position: relative;
+  width: 106vw;
+  height: clamp(150px, 27vh, 250px);
+  transform: skewY(-3deg);
+  border-top: 3.5px solid var(--cutin-accent, #ffe082);
+  border-bottom: 3.5px solid var(--cutin-accent, #ffe082);
+  background: #0b1024;
+  box-shadow: 0 0 42px rgba(0, 0, 0, 0.75), 0 0 28px var(--cutin-glow, rgba(255, 224, 130, 0.45));
+  overflow: hidden;
+  animation: cutin-slide 2.15s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+.cutin-band img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  opacity: 0.94;
+}
+.cutin-band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(7, 11, 26, 0.88) 0%, rgba(11, 16, 36, 0.52) 48%, rgba(11, 16, 36, 0.08) 100%);
+}
+.cutin-band.is-fullbody {
+  height: clamp(210px, 42vh, 340px);
+  background: linear-gradient(90deg, #0b1623 0%, #132534 55%, #132534 100%);
+}
+.cutin-band.is-fullbody img {
+  left: auto;
+  width: 76%;
+  object-fit: contain;
+  object-position: right center;
+}
+.cutin-band.is-fullbody::after {
+  background: linear-gradient(90deg, rgba(11, 22, 35, 0.94) 0%, rgba(19, 37, 52, 0.60) 32%, rgba(19, 37, 52, 0.0) 56%);
+}
+.cutin-meta {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 max(32px, 6vw);
+  transform: skewY(3deg);
+}
+.cutin-who {
+  font-size: clamp(12px, 1.4vw, 15px);
+  font-weight: 800;
+  letter-spacing: .24em;
+  color: var(--cutin-accent, #ffe082);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+.cutin-title {
+  margin-top: 6px;
+  font-size: clamp(24px, 4vw, 44px);
+  font-weight: 900;
+  letter-spacing: .06em;
+  color: #ffffff;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9), 0 0 22px var(--cutin-glow, rgba(255, 224, 130, 0.6));
+}
+@keyframes cutin-slide {
+  0%   { opacity: 0; transform: translateX(-14vw) skewY(-3deg) scaleY(0.84); }
+  12%  { opacity: 1; transform: translateX(0) skewY(-3deg) scaleY(1); }
+  82%  { opacity: 1; transform: translateX(0) skewY(-3deg) scaleY(1); }
+  100% { opacity: 0; transform: translateX(12vw) skewY(-3deg) scaleY(0.92); }
+}
+
+/* Gate encounter: a choice belongs to the current dialogue, not a second modal. */
+#galgameOverlay.is-gate .gg-stage { width:min(1060px,100%); min-height:0; align-items:flex-end }
+#galgameOverlay.is-gate .gg-slot { height:100%; max-height:68vh; min-width:0; width:32%; }
+#galgameOverlay.is-gate .gg-slot:not(.is-cutout) { max-width:41vh; height:auto; max-height:100% }
+#galgameOverlay.is-gate .gg-box { width:min(1060px,100%); margin-top:-2px; flex:none }
+#galgameOverlay.is-gate .gg-slot.is-speaking { transform:scale(1.025) }
+#ggChoices[hidden], #ggSkip[hidden] { display:none !important }
+#ggChoices {
+  pointer-events:auto;
+  position:absolute;
+  left:50%;
+  top:53%;
+  transform:translate(-50%,-50%);
+  display:grid;
+  gap:clamp(6px,1.6vh,14px);
+  width:clamp(176px,31%,310px);
+  z-index:4;
+}
+#ggChoices button {
+  position:relative;
+  margin:0;
+  width:100%;
+  border-radius:8px;
+  min-height:clamp(42px,8vh,60px);
+  padding:7px 8px 7px 26px;
+  color:#fff9ec;
+  font-size:clamp(14px,1.6vw,19px);
+  font-weight:700;
+  letter-spacing:.035em;
+  border:1px solid #f7d393c7;
+  background:linear-gradient(105deg,#102536f5,#142339ed);
+  box-shadow:0 6px 24px #02061775;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+#ggChoices button::before { content:attr(data-number); position:absolute; left:11px; color:#fce2aa; opacity:.78 }
+#ggChoices button:first-child { background:linear-gradient(105deg,#642337f5,#47182ced) }
+#ggChoices button:is(:focus-visible,:hover) { outline:2px solid #ffe9aa; outline-offset:2px; color:#ffe299 }
+#ggChoices button:active { transform:translateY(2px) }
+@media(max-height:520px), (max-width:550px) {
+  #galgameOverlay.is-gate { padding:10px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)) }
+  #galgameOverlay.is-gate .gg-head { margin-bottom:4px }
+  #galgameOverlay.is-gate .gg-name { font-size:15px; padding:1px 9px }
+  #galgameOverlay.is-gate .gg-text { min-height:2.85em; font-size:clamp(14px,2vw,16px); line-height:1.42 }
+  #galgameOverlay.is-gate .gg-foot { margin-top:2px; font-size:11px }
+  #galgameOverlay.is-gate .gg-box { padding:8px 14px; border-radius:10px }
+  #galgameOverlay.is-gate .gg-skip { font-size:11px; right:10px; top:8px; padding:4px 8px }
+}
+@media (orientation:portrait) {
+  #galgameOverlay.is-gate .gg-slot { width:49%; max-height:44vh }
+  #galgameOverlay.is-gate .gg-stage { max-height:56vh }
+  #ggChoices { top:20%; width:72% }
+}
+.cutin-band.is-gate {
+  height:clamp(168px,40vh,380px);
+  border-width:2px;
+  background:radial-gradient(ellipse at 74% 54%,#276868 0%,#163541 29%,transparent 55%),
+    linear-gradient(110deg,#101d2b 40%,#1e3241);
+}
+.cutin-band.is-gate::before {
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(110deg,transparent 54%,#ff486d40 56%,#ff995740 59%,#feed5540 62%,#62ef9840 65%,#52eee340 68%,#6090fc40 71%,#c384ff40 74%,transparent 76%);
+}
+.cutin-band.is-gate img { width:44%; object-position:center; transform:skewY(3deg) }
+.cutin-band.is-gate .cutin-meta { padding-left:clamp(24px,13vw,220px) }
+.cutin-band.is-gate .cutin-title { font-size:clamp(20px,4.6vw,64px); letter-spacing:.02em }
+@media (orientation:portrait) {
+  .cutin-band.is-gate .cutin-meta { padding-left:6vw }
+  .cutin-band.is-gate .cutin-title { font-size:4.8vw }
+}
