@@ -10,6 +10,8 @@ var capacity := 0
 var span := 0.0
 var material := ShaderMaterial.new()
 var density := 0.0
+var _detail_factor := 1.0
+var _last_published := -1.0
 
 func setup(lite: bool, far_clip: float, clock: float) -> void:
 	rng.randomize()
@@ -44,6 +46,11 @@ func setup(lite: bool, far_clip: float, clock: float) -> void:
 func roll(value: float) -> void:
 	cover = 0.0 if value < .12 else value
 
+func set_perf_tier(tier: int) -> void:
+	_detail_factor = [1.0, .78, .54][clampi(tier,0,2)]
+	# Leave the underlying density intact so daily weather is unaffected.
+	_update_visible()
+
 func advance(clock: float, dt: float) -> void:
 	if clock < last_time: roll(rng.randf())
 	last_time = clock
@@ -51,7 +58,13 @@ func advance(clock: float, dt: float) -> void:
 	material.set_shader_parameter("drift",drift)
 	density = move_toward(density,cover,dt*.065)
 	material.set_shader_parameter("coverage",density)
-	var count := ceili(density*capacity)
+	if absf(density-_last_published)>.008:
+		_last_published = density
+		RenderingServer.global_shader_parameter_set("genso_cloud_cover",density)
+	_update_visible()
+
+func _update_visible() -> void:
+	var count := ceili(density*capacity*_detail_factor)
 	for batch in batches:
 		if batch.visible_instance_count != count: batch.visible_instance_count = count
 

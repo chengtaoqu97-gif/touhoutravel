@@ -236,6 +236,8 @@ var toast: Label
 var spell: Label
 var flash: ColorRect
 var revivals: Dictionary = {}
+var quality_label: Label
+const VisualBudget := preload("res://scripts/env/visual_budget.gd")
 var moon_button: Button
 var wind_button: Button
 var stick: TextureRect
@@ -1099,7 +1101,7 @@ func _notification(what: int) -> void:
 func options() -> String:
 	save_data = voyage.read_slot(voyage.active)
 	_refresh_count()
-	return JSON.stringify({"device":"mobile","low":true,"scene":"forest","flight_save":save_data,"audio":voyage.enabled("music")})
+	return JSON.stringify({"device":"mobile","low":true,"scene":"forest","flight_save":save_data,"audio":voyage.enabled("music"),"quality":voyage.preference("graphics","auto")})
 
 func _toggle_minimap() -> void:
 	minimap_collapsed = not minimap_collapsed
@@ -1425,6 +1427,16 @@ func _show_settings() -> void:
 	bag_rows.add_child(journey)
 	_button(journey,"存档 0%d" % voyage.active,func(): world._command(["save"]),false).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(journey,"返回标题",func(): world._command(["title"]),false).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var quality: String = str(voyage.preference("graphics","auto"))
+	var current: String = VisualBudget.LABELS.get(quality,"自动")
+	_button(bag_rows,"画质 · "+current,func():
+		var next: String = VisualBudget.PROFILES[(VisualBudget.PROFILES.find(quality)+1)%VisualBudget.PROFILES.size()]
+		voyage.change("graphics",next)
+		world._command(["quality",next])
+		_show_settings(), false)
+	quality_label = _panel_label("",16)
+	bag_rows.add_child(quality_label)
+	graphicsTier(world._perf_tier)
 	_button(bag_rows,"按键音效 · "+("开启" if voyage.enabled("clicks") else "关闭"),func():
 		voyage.change("clicks", not voyage.enabled("clicks"))
 		_show_settings(), false)
@@ -1441,6 +1453,10 @@ func _show_settings() -> void:
 	_refresh_revival()
 	_button(bag_rows,"重温序幕漫画剧情",_open_prologue,false)
 	_button(bag_rows,"关闭",bag.hide,false)
+
+func graphicsTier(tier: int) -> void:
+	if is_instance_valid(quality_label) and tier in [0,1,2]:
+		quality_label.text = "当前画质 · "+VisualBudget.TIER_LABELS[tier]+"（自动保帧）"
 
 func _revive(id: String) -> void:
 	world._command(["revive",id])
@@ -1463,6 +1479,7 @@ func _reset_input() -> void:
 	_set_rise(0.0)
 
 func _reset_panel(animate: bool = true) -> void:
+	quality_label = null
 	revivals.clear()
 	_reset_input()
 	menu_panel.hide()

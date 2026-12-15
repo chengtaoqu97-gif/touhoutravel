@@ -15,6 +15,7 @@ uniform float clarity : hint_range(0.3, 2.0) = 1.0;
 
 #include "res://shaders/rider_contact.gdshaderinc"
 global uniform float genso_water_contact;
+global uniform float genso_visual_quality;
 
 const float WATER_ETA = 0.7502;
 
@@ -32,10 +33,16 @@ float water_baked_depth(vec2 p) {
 vec2 water_slope(vec2 p, float metres_per_pixel) {
 	const mat2 turn = mat2(vec2(.80, .60), vec2(-.60, .80));
 	vec2 broad = texture(ripple_data, p*.048 + vec2(-.010, .004)*TIME).rg*2.0-1.0;
-	vec2 fine = texture(ripple_data, turn*p*.139 + vec2(.009,-.012)*TIME).rg*2.0-1.0;
-	fine = transpose(turn)*fine;
-	return (broad*.024 + fine*.010) * wave_strength * (main_water ? 1.0 : .45)
-		* mix(1.0,.21,smoothstep(.18,5.5,metres_per_pixel));
+	vec2 slope=broad*.027;
+	float fine_visibility=1.-smoothstep(.12,.86,metres_per_pixel);
+	// Preserve travelling wave shape with one tap on the low tier. The
+	// crossed capillary ripples do not exist below their pixel footprint.
+	if (genso_visual_quality>.32 && fine_visibility>.004) {
+		vec2 fine=texture(ripple_data,turn*p*.139+vec2(.009,-.012)*TIME).rg*2.-1.;
+		slope+=transpose(turn)*fine*(.013*fine_visibility);
+	}
+	return slope*wave_strength*(main_water ? 1. : .45)
+		*mix(1.,.16,smoothstep(.18,5.5,metres_per_pixel));
 }
 
 // The air pressure footprint feeds two divergent wave fronts and a short,
@@ -91,6 +98,7 @@ vec3 water_flight_wake(vec2 p, float footprint, float depth) {
 	float cycle=TIME/.16;
 	float ring_foam=0.;
 	for(int i=0;i<2;i++) {
+		if (i>0 && genso_visual_quality<.36) break;
 		float order=max(0.,floor(aft/spacing-fract(cycle)) + float(i));
 		float travel=(fract(cycle)+order)*spacing;
 		float age=travel/max(velocity,4.);
@@ -190,9 +198,12 @@ float water_caustic(vec2 bottom, float depth, float footprint) {
 	vec2 uv = bottom*.115 + vec2(.0015,-.002)*TIME;
 	float edge = texture(ripple_data,uv+.005*sin(uv.yx*19.0+TIME*.32)).b;
 	float line = 1.0-smoothstep(.015,.055+min(footprint*.13,.07),edge);
-	float crest = texture(ripple_data,uv.yx*1.38 + TIME*vec2(.004,-.006)).b;
-	float second = 1.-smoothstep(.009,.046+footprint*.08,crest);
-	line = line*.75 + second*.48 + line*second*.84;
+	// Lower profiles retain the moving primary caustic with a single tap.
+	if (genso_visual_quality>.57) {
+		float crest=texture(ripple_data,uv.yx*1.38+TIME*vec2(.004,-.006)).b;
+		float second=1.-smoothstep(.009,.046+footprint*.08,crest);
+		line=line*.75+second*.48+line*second*.84;
+	}
 	return line*smoothstep(.035,.42,depth)*(1.0-smoothstep(.85,3.8,depth))
 		*(1.0-smoothstep(.11,.72,footprint));
 }
@@ -210,14 +221,19 @@ vec3 water_glints(vec3 ray, vec2 p, float metres_per_pixel, float open_sky) {
 	float lunar = dot(ray, genso_moon_direction);
 	vec3 warm = mix(vec3(1.0,.945,.72), vec3(1.0,.585,.265), genso_dusk * .82);
 	if (solar < .975 && lunar < .982) return vec3(0.);
+	// A broad Fresnel lobe survives altitude; small metallic-blue and
+	// champagne glints fade before the capillaries become subpixel.
 	float lens = smoothstep(.975,.9997,solar);
-	float glitter = smoothstep(.9958,.99981,solar);
+	float glitter = smoothstep(.9956,.99983,solar);
 	float broken = smoothstep(.38,.91,.50 + .50 * sin(p.x * 2.05 + p.y * 2.36
 		+ sin(p.y * .79)*.74 + TIME * 1.65));
 	glitter *= broken * (1.0 - smoothstep(.42,3.35,metres_per_pixel));
 	float silver = smoothstep(.982,.99985,lunar)*(.45+.55*broken);
 	float sparkle = smoothstep(.78,.97,broken)*(1.-smoothstep(.06,.5,metres_per_pixel));
-	glitter += sparkle * smoothstep(.983,.999,solar)*.38;
+	glitter += sparkle*smoothstep(.983,.999,solar)*.29;
+	float grazing=1.-smoothstep(.07,.66,abs(ray.y));
+	lens*=.76+.48*grazing;
+	glitter*=.85+.28*grazing;
 	vec3 lights = warm * (lens*.19 + glitter*1.8) * genso_sun_visibility
 		+ vec3(.59,.80,1.0) * silver * .57 * genso_moon_visibility * (1.0 - .74*genso_daylight);
 	return lights * mix(.34,1.0,open_sky);
@@ -232,10 +248,13 @@ float water_wash(vec2 p, float depth, float footprint) {
 	float lace = 1.0-smoothstep(.011,print_width,voronoi_edge);
 	float surge = .48 + .22*sin(dot(p,vec2(.15,.23))-TIME*.45);
 	float border = 1.0-smoothstep(.09,.30+surge*.74,depth);
-	float strand = 1.0-smoothstep(.018,.057+footprint*.08,abs(depth-.082-.032*surge));
-	float broken = smoothstep(-.64,.46,sin(p.x*.83+p.y*.42-TIME*.40));
-	return min(.85,lace*border*(.36+broken*.57)+strand*broken*.51)
-		*(1.0-smoothstep(.19,.90,footprint));
+	float strand=1.-smoothstep(.012,.052+footprint*.08,abs(depth-.072-.039*surge));
+	float broken=smoothstep(-.64,.46,sin(p.x*.83+p.y*.42-TIME*.40));
+	// One broad, intermittent wet curl and a more delicate retraction line
+	// follow the changing shoreline height rather than a flat overlay.
+	float retreat=1.-smoothstep(.008,.049+footprint*.09,abs(depth-.180+.066*surge));
+	return min(.78,lace*border*(.32+broken*.43)+strand*broken*.43+retreat*lace*.26)
+		*(1.-smoothstep(.19,.90,footprint));
 }
 
 vec3 water_air(vec3 color, float distance_m) {
@@ -254,7 +273,10 @@ vec3 lake_veil(vec3 water, vec3 surface, vec3 camera, float time){
 	float b=clamp((8.-surface.y)/dy,0.,1.);
 	float travel=length(delta)*max(0.,b-a);
 	vec2 mid=surface.xz+delta.xz*(a+b)*.5;
-	float folds=.52+.26*sin(dot(mid,vec2(.020,.014))+time*.075+.8*sin(mid.y*.047))+.18*cos(dot(mid,vec2(.013,-.027))-time*.052);
+	float folds=.53+.27*sin(dot(mid,vec2(.020,.014))+time*.075);
+	if (genso_visual_quality>.36) {
+		folds+=.18*cos(dot(mid,vec2(.013,-.027))-time*.052+.62*sin(mid.y*.047));
+	}
 	vec3 axis=normalize(mix(genso_moon_direction,genso_sun_direction,smoothstep(.28,.68,genso_daylight))+vec3(.00001));
 	float forward=pow(max(dot(-normalize(delta+vec3(.0001)),axis),0.),5.);
 	vec3 mist=mix(vec3(.27,.36,.55),vec3(.75,.84,.90),genso_daylight);

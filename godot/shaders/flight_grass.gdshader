@@ -6,6 +6,7 @@ render_mode cull_disabled, specular_disabled;
 #include "res://shaders/woodland_wind.gdshaderinc"
 #include "res://shaders/meadow_state.gdshaderinc"
 global uniform vec3 meadow_impact;
+global uniform float genso_visual_quality;
 uniform vec2 fade_distance = vec2(40., 56.);
 varying flat vec3 root_pigment;
 varying flat float seed;
@@ -18,61 +19,78 @@ void vertex() {
 	root_pigment = meadow_pigment(INSTANCE_CUSTOM.b, INSTANCE_CUSTOM.a);
 	float distance_to_view = distance(root, CAMERA_POSITION_WORLD);
 	float fade = 1.0 - smoothstep(fade_distance.x, fade_distance.y, distance_to_view);
+	wind_bank=.5;
+	spell_glow=0.;
+	if (fade < .001) {
+		// Collapsed blades do not rasterize; skip wind and impact work.
+		VERTEX=vec3(0.);
+	} else {
+		vec3 wind=summer_breeze(root,TIME);
+		wind_bank=wind.z;
+		float flicker=0.;
+		if (genso_visual_quality>.36 && distance_to_view<31.) {
+			flicker=sin(TIME*3.4-dot(root.xz,vec2(.49,-.29))+seed*2.);
+		}
+		vec4 wake=broom_wind(root);
+		vec2 flex=wind.xy*.094 + vec2(.008,.014)*flicker + wake.xz*.64;
+		float lay=wind.z*.12+wake.w*.71;
+		vec4 state=meadow_sample(root.xz);
+		float hit=state.a*sin((1.-state.a)*8.2+.85);
+		vec2 push=root.xz-meadow_impact.xz;
+		if(dot(push,push)>5.) push=fract(root.xz)-.5;
+		flex+=push/max(length(push),.05)*hit*.31;
+		lay+=max(hit,0.)*.62;
+		if(UV2.x>.45){
+			float form=floor(seed*4.);
+			// Tips open into daisies, yellow cups, lilac bells and blush stars.
+			float tip=step(.8,UV2.y);
+			VERTEX.y+=tip*(form==1.?.036:form==2.?-.048:form==3.?.018:.0);
+			if(form==3.) VERTEX.xz*=1.+.08*tip;
+			VERTEX.xz*=.82+.11*form;
+		}
+		NORMAL=normalize(NORMAL+to_branch_space(MODEL_MATRIX,vec3(-flex.x,0.,-flex.y))*UV.y*1.9);
+		if (genso_spell_power > .001 && spark_near_segment(root, 10.0)) {
+			vec4 field = spark_segment_offset(root);
+			float radial = length(field.xz);
+			float weight = genso_spell_power * (1.0 - smoothstep(2.2, 9.0, radial))
+				* (1.0 - smoothstep(1.0, 6.0, abs(field.y)));
+			float pulse = .88 + .12 * sin(radial * 1.9 - TIME * 12.0 - field.w * .16);
+			vec2 side = field.xz + vec2(-.13, .09) * (seed - .5);
+			flex += side / max(length(side), .02) * (.26 + .14 * seed) * weight * pulse;
+			lay += weight * pulse * .87;
+			spell_glow = weight * (.82 + .18 * pulse);
+		}
 
-	vec3 wind=summer_breeze(root,TIME);
-	wind_bank=wind.z;
-	float flicker=sin(TIME*3.4-dot(root.xz,vec2(.49,-.29))+seed*2.);
-	vec4 wake=broom_wind(root);
-	vec2 flex=wind.xy*.094 + vec2(.008,.014)*flicker + wake.xz*.64;
-	float lay=wind.z*.12+wake.w*.71;
-	vec4 state=meadow_sample(root.xz);
-	float hit=state.a*sin((1.-state.a)*8.2+.85);
-	vec2 push=root.xz-meadow_impact.xz;
-	if(dot(push,push)>5.) push=fract(root.xz)-.5;
-	flex+=push/max(length(push),.05)*hit*.31;
-	lay+=max(hit,0.)*.62;
-	if(UV2.x>.45){
-		float form=floor(seed*4.);
-		// Tips open into daisies, yellow cups, lilac bells and blush stars.
-		float tip=step(.8,UV2.y);
-		VERTEX.y+=tip*(form==1.?.036:form==2.?-.048:form==3.?.018:.0);
-		if(form==3.) VERTEX.xz*=1.+.08*tip;
-		VERTEX.xz*=.82+.11*form;
+		// Roots stay anchored. Model columns convert the world-space gust into
+		// the instance frame regardless of tuft azimuth or scale.
+		float bend = UV.y * UV.y;
+		vec2 local_flex = vec2(dot(flex, MODEL_MATRIX[0].xz) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz),
+			dot(flex, MODEL_MATRIX[2].xz) / dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz));
+		VERTEX.xz += local_flex * bend * (.77 + .36 * INSTANCE_CUSTOM.g);
+		VERTEX.y *= 1.0 - min(lay, .88) * bend;
+		VERTEX *= fade * fade;
 	}
-	NORMAL=normalize(NORMAL+to_branch_space(MODEL_MATRIX,vec3(-flex.x,0.,-flex.y))*UV.y*1.9);
-	spell_glow = 0.0;
-	if (genso_spell_power > .001 && spark_near_segment(root, 10.0)) {
-		vec4 field = spark_segment_offset(root);
-		float radial = length(field.xz);
-		float weight = genso_spell_power * (1.0 - smoothstep(2.2, 9.0, radial))
-			* (1.0 - smoothstep(1.0, 6.0, abs(field.y)));
-		float pulse = .88 + .12 * sin(radial * 1.9 - TIME * 12.0 - field.w * .16);
-		vec2 side = field.xz + vec2(-.13, .09) * (seed - .5);
-		flex += side / max(length(side), .02) * (.26 + .14 * seed) * weight * pulse;
-		lay += weight * pulse * .87;
-		spell_glow = weight * (.82 + .18 * pulse);
-	}
-
-	// Roots stay anchored. Model columns convert the world-space gust into
-	// the instance frame regardless of tuft azimuth or scale.
-	float bend = UV.y * UV.y;
-	vec2 local_flex = vec2(dot(flex, MODEL_MATRIX[0].xz) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz),
-		dot(flex, MODEL_MATRIX[2].xz) / dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz));
-	VERTEX.xz += local_flex * bend * (.77 + .36 * INSTANCE_CUSTOM.g);
-	VERTEX.y *= 1.0 - min(lay, .88) * bend;
-	VERTEX *= fade * fade;
 }
 
 void fragment() {
-	float blade = smoothstep(.08, .91, UV.y);
-	vec3 sage = root_pigment * mix(vec3(1.04,1.07,.98),vec3(1.20,1.15,.98),seed);
-	vec3 pigment = mix(root_pigment,sage,blade);
-	float margin = smoothstep(.24,.50,abs(UV.x-.5));
-	pigment *= mix(vec3(.91,.96,1.0),vec3(1.07,1.04,.91),blade);
-	pigment += vec3(.06,.055,.021)*margin*blade;
+	float blade=smoothstep(.08,.91,UV.y);
+	float sheath=smoothstep(.025,.32,UV.y);
+	vec3 new_growth=mix(vec3(1.02,1.08,.91),vec3(1.26,1.15,.83),seed);
+	vec3 pigment=root_pigment*mix(vec3(.72,.82,.87),new_growth,sheath*.62+blade*.38);
+	// Decorative midrib and softened tip glint, contained inside the
+	// already opaque blade silhouette. Skip subpixel lines.
+	if (genso_visual_quality>.43 && -VERTEX.z<21.) {
+		float edge=abs(UV.x-.5);
+		float wing=smoothstep(.22,.50,edge);
+		float midrib=1.-smoothstep(.025,.045+min(.25,fwidth(UV.x)),edge);
+		float falloff=1.-smoothstep(12.,21.,-VERTEX.z);
+		pigment*=1.-.08*wing*sheath*falloff;
+		pigment+=vec3(.071,.080,.031)*falloff*(.60*wing*blade+.31*midrib*sheath);
+	}
 	// UV2.x assigns the cream ray petals or the small ochre centre. Flower
 	// heads share the tuft shader, wind, fog and opaque rendering path.
 	vec3 petal=seed<.25?vec3(.94,.89,.77):seed<.5?vec3(.97,.78,.41):seed<.75?vec3(.70,.61,.86):vec3(.95,.67,.70);
+	petal*=mix(.79,1.08,smoothstep(.66,.98,UV2.y));
 	pigment = mix(pigment,petal,step(.45,UV2.x));
 	pigment = mix(pigment,vec3(.616,.543,.350),step(.9,UV2.x));
 	ALBEDO = pigment*(1.+(wind_bank-.5)*.16*blade);

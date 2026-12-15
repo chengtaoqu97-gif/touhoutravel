@@ -42,27 +42,36 @@ void fragment() {
 	float depth = sampled_depth > .000001 && geometry_depth >= -.045
 		? clamp(geometry_depth, .0,32.0) : terrain_depth;
 	vec3 refracted_ray = refract(-eye, normal, WATER_ETA);
-	vec3 flat_refraction = refract(-eye, vec3(0.0,1.0,0.0), WATER_ETA);
-	vec2 refraction_offset = (refracted_ray.xz / max(.38, -refracted_ray.y)
-		- flat_refraction.xz / max(.38,-flat_refraction.y)) * min(depth,2.9) * distortion;
-	vec3 shifted_bottom = bottom + vec3(refraction_offset.x,0.0,refraction_offset.y);
-	vec4 refracted_clip = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(shifted_bottom, 1.0));
-	vec2 proposed_uv = refracted_clip.xy / max(refracted_clip.w,.001) * .5 + .5;
-	vec2 uv = clamp(proposed_uv, vec2(.001), vec2(.999));
-	float candidate_depth = texture(scene_depth, uv).r;
-	vec3 candidate = reconstructed_world(uv, candidate_depth, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
-	float candidate_thickness = surface_world.y - candidate.y;
-	// Never refract geometry above the water or pull colours in from the dry
-	// bank. Discontinuous depth (reeds/rocks) keeps the original screen ray.
-	float submerged = smoothstep(.025,.15,candidate_thickness) * step(.000001,candidate_depth);
-	float agreement = 1.0 - smoothstep(.29,1.35,abs(candidate_thickness-depth));
-	float accept = submerged * agreement * smoothstep(.035,.32,depth);
-	vec3 bed = texture(scene_color, mix(SCREEN_UV, uv, accept)).rgb;
+	vec2 bed_uv=SCREEN_UV;
+	// Probe the shifted depth only where a bottom can actually be seen.
+	// Water in the opaque blue basin does not pay for a second depth read.
+	float visible=1.-smoothstep(4.8,9.0,depth);
+	if (sampled_depth>.000001 && geometry_depth>.035 && visible>.001 && footprint<2.5) {
+		vec3 flat_refraction=refract(-eye,vec3(0.,1.,0.),WATER_ETA);
+		vec2 refraction_offset=(refracted_ray.xz/max(.38,-refracted_ray.y)
+			-flat_refraction.xz/max(.38,-flat_refraction.y))*min(depth,2.9)*distortion;
+		vec3 shifted_bottom=bottom+vec3(refraction_offset.x,0.,refraction_offset.y);
+		vec4 refracted_clip=PROJECTION_MATRIX*(VIEW_MATRIX*vec4(shifted_bottom,1.));
+		vec2 uv=clamp(refracted_clip.xy/max(refracted_clip.w,.001)*.5+.5,vec2(.001),vec2(.999));
+		float candidate_depth=texture(scene_depth,uv).r;
+		vec3 candidate=reconstructed_world(uv,candidate_depth,INV_PROJECTION_MATRIX,INV_VIEW_MATRIX);
+		float candidate_thickness=surface_world.y-candidate.y;
+		// Discontinuous depth (dry banks/reeds) keeps the original ray.
+		float submerged=smoothstep(.025,.15,candidate_thickness)*step(.000001,candidate_depth);
+		float agreement=1.-smoothstep(.29,1.35,abs(candidate_thickness-depth));
+		bed_uv=mix(SCREEN_UV,uv,submerged*agreement*smoothstep(.035,.32,depth)*visible);
+	}
+	vec3 volume=water_volume(p,depth);
+	vec3 bed=volume;
+	float bed_visibility=1.-smoothstep(9.,14.,depth);
+	if (bed_visibility>.001) {
+		bed=mix(volume,texture(scene_color,bed_uv).rgb,bed_visibility);
+	}
 	vec3 transmission = water_transmission(depth, refracted_ray);
 	float caustic = water_caustic(p, depth, footprint) * genso_daylight;
 	vec3 dry_edge=bed;
 	bed += vec3(.16,.18,.15) * caustic;
-	vec3 body = bed * transmission + water_volume(p, depth) * (1.0 - transmission);
+	vec3 body = bed * transmission + volume * (1.0 - transmission);
 	vec3 color = mix(body, reflection, water_fresnel(eye, normal, depth));
 	color += water_glints(ray, p, footprint, open_sky);
 	float wash = water_wash(p, depth, footprint);

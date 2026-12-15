@@ -63,17 +63,18 @@ def surface_relief():
         source = Image.open(ROOT / f"terrain_{material}.webp").convert("RGB")
         color = np.asarray(source.resize((size, size), Image.Resampling.LANCZOS), dtype=np.float32) / 255
         luma = color @ np.array([.268, .658, .074], dtype=np.float32)
-        middle = gaussian_filter(luma, 1.2, mode="wrap")
-        broader = gaussian_filter(luma, 4.5, mode="wrap")
-        # A brighter patch is not necessarily a raised patch. The broad
-        # colour is removed before differentiating the remaining grain.
-        relief = (.61 * (luma - middle) + .39 * (middle - broader))
-        gain = (1.02, 1.36, 1.22, 1.32)[i]
+        # Keep a stable paper-like sublayer, soft mounds, and fine tips.
+        # Sand has gentler wavelets; trail and gravel retain larger pits.
+        grain = gaussian_filter(luma, .70, mode="wrap")
+        shape = gaussian_filter(luma, (2.2, 2.9, 1.7, 2.6)[i], mode="wrap")
+        broad = gaussian_filter(luma, (6.0, 7.0, 4.2, 8.3)[i], mode="wrap")
+        cavity = shape - broad
+        relief = (.61 * (grain - shape) + .50 * cavity + .16 * (luma - grain))
+        gain = (1.68, 2.14, 1.52, 2.02)[i]
         gradient_x = (np.roll(relief, 1, axis=1) - np.roll(relief, -1, axis=1)) * gain
         gradient_z = (np.roll(relief, 1, axis=0) - np.roll(relief, -1, axis=0)) * gain
-        # Concavities stay cool while convex strokes catch warm grazing light.
-        cavity = middle - broader
-        contact = np.clip(.50 + relief * 3.8 + cavity * 1.6, .10, .92)
+        # Concavities sit cooler beneath the mounds; crests are less sharp.
+        contact = np.clip(.50 + relief * 3.0 + cavity * 2.6, .12, .88)
         field = np.stack((gradient_x + .5, gradient_z + .5, contact), axis=-1)
         data = np.rint(np.clip(field, 0, 1) * 255).astype(np.uint8)
         y, x = (i // 2) * cell, (i % 2) * cell

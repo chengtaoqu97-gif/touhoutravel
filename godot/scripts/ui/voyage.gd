@@ -54,8 +54,11 @@ func _click() -> void:
 	elif not enabled("clicks"): return
 	clicks.play()
 
+func preference(key: String, default: Variant) -> Variant:
+	return settings.get_value("ui",key,default)
+
 func enabled(key: String) -> bool:
-	return bool(settings.get_value("ui",key,true))
+	return bool(preference(key,true))
 
 func change(key: String, value: Variant) -> void:
 	settings.set_value("ui",key,value)

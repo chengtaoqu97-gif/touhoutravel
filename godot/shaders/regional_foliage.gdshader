@@ -6,6 +6,7 @@ render_mode cull_disabled, diffuse_toon, specular_disabled;
 
 #include "res://shaders/hemisphere.gdshaderinc"
 global uniform float genso_daylight;
+global uniform float genso_visual_quality;
 varying vec3 bounce_tint;
 // Each of the three meshes has its own distance band. The transition for an
 // individual tree is offset from its neighbours, using a stable world-space key.
@@ -64,13 +65,17 @@ void fragment() {
 	if (surface_type > .75) {
 		vec4 leaves = texture(sprigs, UV);
 		if (leaves.a < (detail_level==2 ? .24 : .335)) { discard; }
-		vec3 leaf_ink = mix(vec3(.57,.71,.75),vec3(1.35,1.35,1.16),leaves.rgb);
-		pigment *= mix(leaf_ink,vec3(dot(leaf_ink,vec3(.26,.60,.14))),smoothstep(.27,.65,canopy_pigment));
+		// Existing leaf paint also describes ridges and creases: no extra
+		// texture or transparent pass. Keep the cool blue depth under leaves.
+		float paper=dot(leaves.rgb,vec3(.29,.59,.12));
+		vec3 leaf_ink=mix(vec3(.58,.70,.78),vec3(1.36,1.35,1.09),paper);
+		leaf_ink+=vec3(.069,.054,.007)*smoothstep(.62,.86,paper);
+		pigment*=mix(leaf_ink,vec3(dot(leaf_ink,vec3(.25,.59,.16))),smoothstep(.36,.74,canopy_pigment)*.8);
 	} else if (detail_level == 0) {
 		float bend = sin(local_p.y * 19. + local_p.z * 23.) * .10;
 		vec2 wood_uv = vec2(world_p.x * .8 + world_p.z * .56 + bend, local_p.y * 2.7);
 		vec3 grain = texture(bark, wood_uv).rgb;
-		if (!compact_profile) {
+		if (!compact_profile && genso_visual_quality>.57 && -VERTEX.z<42.) {
 			vec2 cross_grain = vec2(world_p.z * .87 - world_p.x * .26 - bend, local_p.y * 2.5);
 			grain = mix(grain, texture(bark, cross_grain).rgb, .35);
 		}
@@ -81,8 +86,11 @@ void fragment() {
 	}
 	float ridge = smoothstep(1800.,3200.,-world_p.z)*smoothstep(1100.,3200.,-world_p.x);
 	if (surface_type>.15) {
-		float tips = smoothstep(.38,.96,local_p.y);
-		pigment *= mix(vec3(.82,.91,.99),vec3(1.11,1.07,.93),tips);
+		float tips=smoothstep(.38,.96,local_p.y);
+		float rim=smoothstep(.18,.82,dot(local_p.xz,local_p.xz));
+		float crown_depth=clamp(tips*.64+rim*.36,0.,1.);
+		pigment*=mix(vec3(.71,.81,.86),vec3(1.14,1.08,.91),crown_depth);
+		pigment+=vec3(.029,.031,.011)*tips*rim;
 		vec3 alpine = pigment*mix(vec3(.82,.93,1.03),vec3(1.12,1.08,.88),tips);
 		pigment = mix(pigment,alpine,ridge);
 	}
@@ -96,9 +104,15 @@ void light() {
 	float leaves = step(.15,surface_type);
 	float lit = mix(.1 + .78 * smoothstep(-.04, .57, side), woodland_diffuse(side), leaves);
 	vec3 transmission = vec3(0.);
-	if (detail_level == 0 && leaves > .5) {
-		float rim = 1. - abs(dot(NORMAL, VIEW));
-		transmission = woodland_transmission(side, dot(-LIGHT, VIEW), rim);
+	if (detail_level<2 && leaves>.5 && side<.22) {
+		// Bilateral leaf silhouettes remain bright even with polished
+		// transmission disabled; use one smoothstep on compact profiles.
+		float skyward=smoothstep(.06,.64,-side);
+		transmission=vec3(.115,.125,.050)*skyward;
+		if (detail_level==0 && !compact_profile && genso_visual_quality>.42) {
+			float rim=1.-abs(dot(NORMAL,VIEW));
+			transmission+=woodland_transmission(side,dot(-LIGHT,VIEW),rim)*.66;
+		}
 	}
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (vec3(lit) + transmission) / 3.141593;
 }

@@ -1,5 +1,6 @@
 extends Control
 const UI = preload("res://scripts/ui/journey_style.gd")
+const VisualBudget := preload("res://scripts/env/visual_budget.gd")
 const Slots = preload("res://scripts/ui/save_slots.gd")
 const Backdrop = preload("res://scripts/ui/sunrise_backdrop.gd")
 var canvas := Control.new()
@@ -88,6 +89,11 @@ func _settings() -> void:
 	for key: String in ["music","clicks","motion"]:
 		var caption: String = {"music":"背景音乐","clicks":"按键音效","motion":"动态背景"}[key]
 		UI.button(menu, caption+"    /    "+("开启" if services.enabled(key) else "关闭"), _toggle.bind(key))
+	var quality: String = str(services.preference("graphics","auto"))
+	UI.button(menu,"画质    /    "+str(VisualBudget.LABELS.get(quality,"自动")),func():
+		var next: String = VisualBudget.PROFILES[(VisualBudget.PROFILES.find(quality)+1)%VisualBudget.PROFILES.size()]
+		services.change("graphics",next)
+		_settings())
 	var themes := {"stg":"原作","note":"手账","wa":"和风","classic":"经典"}
 	var pref := ConfigFile.new()
 	pref.load("user://ui.cfg")

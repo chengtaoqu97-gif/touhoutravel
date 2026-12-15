@@ -2,6 +2,8 @@ shader_type canvas_item;
 render_mode unshaded, blend_disabled;
 uniform sampler2D resolved : hint_screen_texture, filter_linear, repeat_disable;
 uniform bool edge_filter = false;
+uniform float warmth : hint_range(0.0,1.0) = 0.0;
+global uniform float genso_visual_quality;
 
 float luma(vec3 c) { return dot(c, vec3(.299,.587,.114)); }
 
@@ -29,5 +31,12 @@ void fragment() {
 	float corner=smoothstep(.30,1.92,dot(field,field));
 	ivec2 pixel=ivec2(FRAGCOORD.xy);
 	float threshold=(4.0*bayer2(pixel & ivec2(1))+bayer2((pixel >> ivec2(1)) & ivec2(1))+.5)/16.0;
-	COLOR=vec4(color*(1.-.063*corner)+(threshold-.5)/255.0,1.0);
+	// Subtle split-tone in the existing post pass, washed out toward white.
+	// Avoid adding a second copy of the screen or affecting the canvas HUD.
+	float y=luma(color);
+	float shadow_grade=(1.0-smoothstep(.10,.56,y))*smoothstep(.015,.12,y);
+	float highlight_grade=smoothstep(.44,.84,y)*(1.0-smoothstep(.91,1.0,y));
+	color+=genso_visual_quality*(shadow_grade*vec3(-.011,.006,.020)
+		+highlight_grade*warmth*vec3(.026,.010,-.012));
+	COLOR=vec4(clamp(color*(1.-.045*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
 }

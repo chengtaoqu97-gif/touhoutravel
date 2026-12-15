@@ -27,6 +27,7 @@ const WorldChests = preload("res://scripts/env/world_chests.gd")
 const SummerMusic = preload("res://audio/summer_music.gd")
 const RhythmMode = preload("res://scripts/rhythm/mode.gd")
 const BossVisit = preload("res://scripts/ui/boss_visit.gd")
+const VisualBudget = preload("res://scripts/env/visual_budget.gd")
 const RIDGE_GATES := [
 	Vector3(-5370,1620,-4095), Vector3(-5370,1980,-4504), Vector3(-5370,1660,-4920),
 ]
@@ -113,15 +114,14 @@ var buff := -1
 var buff_until := 0.0
 var cinematic := 0.0
 var displayed_phase := -1
-var _perf_dt_avg := 0.016
-var _over_budget := 0.0
-var _headroom := 0.0
+var visual_budget := VisualBudget.new()
+var _visual_fixed := -1
 var _lake_surface: Water
 const CloudBanks = preload("res://scripts/env/cloud_banks.gd")
 var clouds: CloudBanks
 var meadow: FlightGrass
 var meadow_state := preload("res://scripts/env/meadow_state.gd").new()
-var _perf_tier := 0
+var _perf_tier := -1
 var _native_ui := OS.has_feature("android") or "--native-ui" in OS.get_cmdline_user_args()
 var mats := {}
 var local_meshes := {}
@@ -142,6 +142,8 @@ func _ready() -> void:
 	add_child(music)
 	var avatar := RiderScene.instantiate() as Node3D
 	var mount := _instantiate_rider("res://rider/local_assets/marisa_broom.glb")
+	if mount:
+		preload("res://scripts/player/marisa_appearance.gd").paint_model(mount)
 	pilot.equip_broom(mount if mount else Props.broom())
 	pilot.equip_rider(avatar)
 	face.bind(avatar)
@@ -156,9 +158,12 @@ func _ready() -> void:
 	drops_rng.randomize()
 	if OS.has_feature("web"):
 		api = JavaScriptBridge.get_interface("Genso")
+	for arg: String in OS.get_cmdline_user_args():
+		if arg in ["--visual-tier=0","--visual-tier=1","--visual-tier=2"]:
+			_visual_fixed = int(arg.right(1))
+	get_viewport().size_changed.connect(_update_render_scale)
 	if _native_ui:
-		_apply_tier(2)
-		get_viewport().size_changed.connect(_update_render_scale)
+		_configure_visuals("auto")
 		set_process(false)
 		set_process_input(false)
 		var hud := preload("res://scripts/mobile/android_hud.gd").new()
@@ -173,6 +178,7 @@ func _ready() -> void:
 	else:
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--scene="): region = arg.trim_prefix("--scene=")
+		_configure_visuals("auto")
 		_build(region)
 		_sync_music()
 
@@ -180,6 +186,7 @@ func _start_android() -> void:
 	low = true
 	mobile = true
 	var options: Dictionary = JSON.parse_string(api.options())
+	_configure_visuals(str(options.get("quality","auto")))
 	android_stage.emit("正在生成地形")
 	await get_tree().process_frame
 	var old_slots := _prepare_land()
@@ -212,6 +219,7 @@ func _configure(options: Dictionary) -> void:
 	mobile = options.get("device","desktop") == "mobile"
 	sensitivity = float(options.get("sensitivity",1.0))
 	audio_enabled = bool(options.get("audio", true))
+	_configure_visuals(str(options.get("quality","low" if low and not _native_ui else "auto")))
 	if not progress_loaded:
 		progress_loaded=true
 		var progress: Variant = options.get("flight_save", {})
@@ -363,6 +371,8 @@ func _command(args: Array) -> void:
 			if not paused and not suspended:
 				touch_turn+=Vector2(float(args[4]),float(args[5]))
 				if touch_move.length_squared()>.0025 or touch_rise!=0 or touch_turn.length_squared()>.000001:_set_tour(false)
+		"quality":
+			_configure_visuals(str(args[1]))
 		"lighting":
 			lighting_preview=clampi(int(args[1]),-1,3)
 			_lighting()
@@ -524,7 +534,7 @@ func _finish_land(old_slots: Array[Dictionary]) -> void:
 			items[i].node=null
 			items[i].wait=old_slots[i].wait
 	frog_tick=12
-	_apply_tier(2 if _native_ui else (1 if low else 0))
+	_apply_tier(visual_budget.tier, true)
 
 func _clear_flight_effects() -> void:
 	gold_trail.clear()
@@ -1457,52 +1467,36 @@ func _process(dt:float) -> void:
 		hint_tick=.16
 		_nearby()
 
-func _apply_tier(tier: int) -> void:
+func _configure_visuals(profile: String) -> void:
+	_apply_tier(visual_budget.configure(profile,_native_ui or mobile,android_recovery,_visual_fixed))
+
+func _apply_tier(tier: int, force := false) -> void:
+	if _perf_tier == tier and not force: return
 	_perf_tier = tier
-	_headroom = 0.0
-	_over_budget = 0.0
-	_perf_dt_avg = .022
 	lighting.set_perf_tier(tier)
-	var viewport := get_viewport()
-	viewport.msaa_3d = Viewport.MSAA_2X if tier == 0 else Viewport.MSAA_DISABLED
 	_update_render_scale()
-	if is_instance_valid(_lake_surface):
-		_lake_surface.mirror.set_budget(tier)
+	if is_instance_valid(clouds): clouds.set_perf_tier(tier)
+	if is_instance_valid(terrain_tiles): terrain_tiles.set_shadow_budget(tier)
+	if is_instance_valid(_lake_surface): _lake_surface.mirror.set_budget(tier)
+	if api and (api.has_method("graphicsTier") or (OS.has_feature("web") and api.graphicsTier)):
+		api.graphicsTier(tier)
 
 func _update_render_scale() -> void:
-	# Budget the 3D buffers in physical pixels. Keep the native HUD sharp.
-	var scale_3d: float = [1.0, .84, .72][_perf_tier]
-	if _native_ui:
-		var pixels := get_window().size
-		var limit := 1280.0 * 720.0 if _perf_tier == 2 else 1600.0 * 900.0
-		if android_recovery:
-			limit = 960.0 * 540.0
-			scale_3d = 0.58
-		scale_3d = minf(scale_3d, sqrt(limit / maxi(1, pixels.x * pixels.y)))
-	get_viewport().scaling_3d_scale = maxf(.25, scale_3d)
+	if _perf_tier < 0: return
+	# Budget physical 3D pixels only; CanvasLayer input and HUD remain sharp.
+	var viewport := get_viewport()
+	var pixels := get_window().size
+	var scale := VisualBudget.scale_for(_perf_tier,pixels,_native_ui or mobile,android_recovery)
+	viewport.scaling_3d_scale = scale
+	# The desktop path already used 2x MSAA; do not stack it onto the mobile
+	# bandwidth bottleneck. Restrict larger Web windows to the budgeted scale.
+	viewport.msaa_3d = Viewport.MSAA_2X if _perf_tier == 0 and not (_native_ui or mobile or OS.has_feature("web")) else Viewport.MSAA_DISABLED
+	# Use the existing edge-adaptive finish where hardware MSAA is disabled.
+	lighting.film.set_shader_parameter("edge_filter", _perf_tier < 2 and viewport.msaa_3d == Viewport.MSAA_DISABLED)
 
 func _step_perf_governor(dt: float) -> void:
-	if android_recovery: return
-	# Measure sustained pressure, ignoring single stalls on load / focus changes.
-	if dt <= 0.0 or dt > .25: return
-	var frame := minf(dt, .10)
-	_perf_dt_avg = lerpf(_perf_dt_avg, frame, 1.0 - exp(-frame * 5.0))
 	var shots: int = combat.encounter.field.enemy.count + combat.rumia.field.enemy.count + combat.wild.field.enemy.count + aya_story.fight.field.count
-	var dense := shots >= 160
-	var limit := .029 if dense else .037
-	if _perf_dt_avg > limit:
-		_over_budget += frame
-		_headroom = 0.0
-	elif _perf_dt_avg < .021 and not dense:
-		_headroom += frame
-		_over_budget = 0.0
-	else:
-		_over_budget = maxf(0., _over_budget - frame)
-		_headroom = 0.0
-	if _perf_tier < 2 and _over_budget >= (.40 if dense else .95):
-		_apply_tier(_perf_tier + 1)
-	elif _perf_tier > (1 if low else 0) and _headroom >= 4.0:
-		_apply_tier(_perf_tier - 1)
+	_apply_tier(visual_budget.advance(dt,shots))
 
 func _move_player(dt:float) -> void:
 	if chests.is_locking_player():

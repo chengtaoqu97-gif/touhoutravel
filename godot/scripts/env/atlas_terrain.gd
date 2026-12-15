@@ -20,6 +20,7 @@ var _last_clearance := INF
 var _clock := 0.0
 var _material := ShaderMaterial.new()
 var _batches: Array[MultiMesh] = []
+var _shadow_tiles: Array[MultiMeshInstance3D] = []
 var _origins: Array[PackedVector2Array] = []
 var _previous: Array[PackedVector2Array] = []
 
@@ -58,7 +59,7 @@ func configure(camera: Camera3D, geography: Geography, low: bool) -> void:
 		instance.layers = LAND_LAYER
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if not low and depth >= 6:
-			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			_shadow_tiles.append(instance)
 		add_child(instance)
 		_batches.append(batch)
 		_origins.append(PackedVector2Array())
@@ -66,6 +67,16 @@ func configure(camera: Camera3D, geography: Geography, low: bool) -> void:
 	_add_horizon()
 	SurfaceScatter.decorate(self, _geography, low)
 	_update_tiles()
+
+
+func set_shadow_budget(tier: int) -> void:
+	# On the lower-resolution shadow atlas, the displaced/skirted land
+	# tiles can shadow themselves into visible lines along calm shores.
+	# Keep receiving tree/rider/shrine shadows, and preserve terrain
+	# casting on High rather than increasing global bias for every object.
+	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for batch in _shadow_tiles:
+		batch.cast_shadow = mode
 
 
 func _add_horizon() -> void:

@@ -1,23 +1,24 @@
 extends Node3D
-## Lighting and atmospheric configuration for the single-threaded Web project.
+## Shared day/night exposure, height haze and tiered lighting, including GLES3.
+const QUALITY := preload("res://scripts/env/visual_budget.gd")
 const Clock = preload("res://scripts/env/day_cycle.gd")
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
 const CLOUD_NOISE := preload("res://summer_cloud_noise.png")
-const SOLAR_DAY := Color("#fff0d4")
-const SOLAR_LOW := Color("#ffcf94")
-const SOLAR_EVENING := Color("#f29662")
+const SOLAR_DAY := Color("#fff0dc")
+const SOLAR_LOW := Color("#ffd2a0")
+const SOLAR_EVENING := Color("#ffad77")
 const MOONLIGHT := Color("#b6ccf5")
-const RIM_DAY := Color("#8ec0f2")
+const RIM_DAY := Color("#8cb6ed")
 const RIM_DUSK := Color("#c488b8")
 const RIM_NIGHT := Color("#4f68a8")
-const CLEAR_AMBIENT := Color("#b8c8d8")
-const NIGHT_AMBIENT := Color("#8ea0c8")
-const DAWN_AMBIENT := Color("#d8c8cf")
-const DUSK_AMBIENT := Color("#c0a8bd")
-const CLEAR_HAZE := Color("#9fb7c9")
-const NIGHT_HAZE := Color("#556684")
-const DAWN_HAZE := Color("#d4c8ce")
-const DUSK_HAZE := Color("#b9969e")
+const CLEAR_AMBIENT := Color("#b6cbe4")
+const NIGHT_AMBIENT := Color("#91a4d2")
+const DAWN_AMBIENT := Color("#cdc7de")
+const DUSK_AMBIENT := Color("#b9abd0")
+const CLEAR_HAZE := Color("#a6bbd0")
+const NIGHT_HAZE := Color("#56698b")
+const DAWN_HAZE := Color("#dfcfc7")
+const DUSK_HAZE := Color("#c6a4b3")
 
 var film := ShaderMaterial.new()
 var frame := ColorRect.new()
@@ -31,6 +32,8 @@ var sky_material := ShaderMaterial.new()
 var dusk_arena := 0.
 var _perf_tier := 0
 var limited_shadows := false
+var _moon_is_key := false
+var _uniform_tick := 1.0
 
 func _ready() -> void:
 	name="SummerLighting"
@@ -48,22 +51,22 @@ func _ready() -> void:
 	# GLES3 performs ACES and grading after its downsampled glow chain.
 	atmosphere.tonemap_mode = Environment.TONE_MAPPER_ACES
 	atmosphere.tonemap_exposure = 1.05
-	atmosphere.tonemap_white = 3.8
+	atmosphere.tonemap_white = 4.2
 	atmosphere.adjustment_enabled = true
-	atmosphere.adjustment_saturation = 1.06
-	atmosphere.adjustment_contrast = 1.08
+	atmosphere.adjustment_saturation = 1.04
+	atmosphere.adjustment_contrast = 1.045
 	atmosphere.adjustment_color_correction = preload("res://shaders/paint_curve.tres")
 	atmosphere.glow_enabled = true
-	atmosphere.glow_bloom = 0.045
-	atmosphere.glow_intensity = 0.56
-	atmosphere.glow_hdr_threshold = 1.14
+	atmosphere.glow_bloom = 0.022
+	atmosphere.glow_intensity = 0.49
+	atmosphere.glow_hdr_threshold = 1.22
 	atmosphere.glow_hdr_scale = 0.85
 	atmosphere.glow_hdr_luminance_cap = 4.2
 	atmosphere.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	atmosphere.fog_height = 28.0
+	atmosphere.fog_height = 27.0
 	atmosphere.fog_enabled=true
-	atmosphere.fog_sky_affect=.34
-	atmosphere.fog_aerial_perspective=.32
+	atmosphere.fog_sky_affect=.23
+	atmosphere.fog_aerial_perspective=.56
 	backdrop.environment=atmosphere
 	add_child(backdrop)
 	_attach_light(sun,"Sun")
@@ -79,43 +82,46 @@ func _ready() -> void:
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	film.shader = preload("res://shaders/film_finish.gdshader")
 	frame.material = film
-	set_perf_tier(2 if OS.has_feature("android") else 0)
+	set_perf_tier(2 if OS.has_feature("android") else 1)
 
 func _attach_light(light:DirectionalLight3D, label:String) -> void:
 	light.name=label
 	light.shadow_bias=.024
-	light.shadow_normal_bias=.44
+	light.shadow_normal_bias=.38
 	light.directional_shadow_blend_splits=true
-	light.directional_shadow_fade_start=.82
+	light.directional_shadow_fade_start=.74
 	light.light_angular_distance=.52 if light==sun else .70
 	add_child(light)
 
 ## Performance tier: 0 = High desktop, 1 = Balanced mobile/Web, 2 = Ultra-smooth low-end governor.
 func set_perf_tier(tier: int) -> void:
 	_perf_tier = clampi(tier, 0, 2)
+	_uniform_tick = 1.0
+	RenderingServer.global_shader_parameter_set("genso_visual_quality", QUALITY.STRENGTH[_perf_tier])
 	frame.visible = _perf_tier < 2
 	film.set_shader_parameter("edge_filter", _perf_tier == 1)
-	atmosphere.glow_enabled = _perf_tier < 2
-	rim.visible = _perf_tier < 2
+	# One existing color pass, glow only on the highest budget. Mobile retains tone mapping.
+	atmosphere.glow_enabled = _perf_tier == 0
+	rim.visible = _perf_tier == 0
 	match _perf_tier:
 		0:
 			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 			RenderingServer.directional_shadow_atlas_set_size(2048, true)
 			for light in [sun, moon]:
 				light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-				light.directional_shadow_split_1 = .14
-				light.directional_shadow_split_2 = .30
-				light.directional_shadow_split_3 = .56
-			sun.directional_shadow_max_distance = 220.0
-			moon.directional_shadow_max_distance = 155.0
+				light.directional_shadow_split_1 = .085
+				light.directional_shadow_split_2 = .235
+				light.directional_shadow_split_3 = .49
+			sun.directional_shadow_max_distance = 153.0
+			moon.directional_shadow_max_distance = 105.0
 		1:
 			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 			RenderingServer.directional_shadow_atlas_set_size(1024, true)
 			for light in [sun, moon]:
 				light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 				light.directional_shadow_split_1 = .22
-			sun.directional_shadow_max_distance = 76.0
-			moon.directional_shadow_max_distance = 62.0
+			sun.directional_shadow_max_distance = 78.0
+			moon.directional_shadow_max_distance = 60.0
 		2:
 			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 			RenderingServer.directional_shadow_atlas_set_size(1024, true)
@@ -126,6 +132,12 @@ func set_perf_tier(tier: int) -> void:
 
 func advance(world_time:float, preview:int, dt:float, forest_cover:float, clearance:float) -> int:
 	cycle.update(world_time,preview,dt)
+	# Continue evaluating the gameplay phase every frame, but avoid sending
+	# dozens of near-identical sky/fog/light updates at 90–120 Hz on mobile.
+	if _perf_tier > 0 and dt > 0.0:
+		_uniform_tick += dt
+		if _uniform_tick < (1.0/30.0): return cycle.phase
+	_uniform_tick = 0.0
 	var daylight:=cycle.tones.x
 	var dawn:=cycle.tones.y
 	var dusk:=cycle.tones.z
@@ -142,31 +154,38 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	RenderingServer.global_shader_parameter_set("genso_night",night)
 	RenderingServer.global_shader_parameter_set("genso_sun_visibility",solar_vis)
 	RenderingServer.global_shader_parameter_set("genso_moon_visibility",moon_vis)
-	var sun_energy:=1.28*smoothstep(-.093,.154,solar.y)*lerpf(.54,1.,daylight)
-	var moon_energy:=.76*night*smoothstep(-.09,.31,lunar.y)
-	var sun_color:=SOLAR_LOW.lerp(SOLAR_DAY,smoothstep(.07,.47,solar.y)).lerp(SOLAR_EVENING,dusk*.72)
-	var sun_shadows:=.98*smoothstep(.010,.30,sun_energy)
-	var moon_shadows:=.86*smoothstep(.005,.30,moon_energy)*(1.-smoothstep(.045,.26,sun_energy))
-	_set_light(sun,solar,sun_color,sun_energy,sun_shadows,lerpf(1.85,1.25,smoothstep(.03,.54,solar.y)))
-	_set_light(moon,lunar,MOONLIGHT,moon_energy,moon_shadows,1.85)
-	var key_dir := solar if sun_energy >= moon_energy else lunar
+	# Keep the same clock and color progression. A cooler skylight balances the
+	# directional warmth without making the authored skin and foliage fluorescent.
+	var sun_energy:=1.38*smoothstep(-.086,.172,solar.y)*lerpf(.55,1.,daylight)
+	var moon_energy:=.70*night*smoothstep(-.085,.29,lunar.y)
+	var sun_color:=SOLAR_LOW.lerp(SOLAR_DAY,smoothstep(.055,.51,solar.y)).lerp(SOLAR_EVENING,dusk*.83)
+	var sun_shadows:=.97*smoothstep(.016,.32,sun_energy)
+	var moon_shadows:=.88*smoothstep(.008,.32,moon_energy)*(1.-smoothstep(.044,.275,sun_energy))
+	# At twilight keep both light colors but transfer only one shadow caster.
+	# Hysteresis means brief clock-preview blends cannot thrash the atlas.
+	if sun_shadows > moon_shadows+.11: _moon_is_key = false
+	elif moon_shadows > sun_shadows+.11: _moon_is_key = true
+	_set_light(sun,solar,sun_color,sun_energy,0.0 if _moon_is_key else sun_shadows,lerpf(1.62,1.12,smoothstep(.04,.55,solar.y)))
+	_set_light(moon,lunar,MOONLIGHT,moon_energy,moon_shadows if _moon_is_key else 0.0,1.58)
+	var key_dir := solar if not _moon_is_key else lunar
 	var rim_dir := Vector3(-key_dir.x, maxf(.22, .52 - key_dir.y * .35), -key_dir.z).normalized()
 	var rim_color := RIM_NIGHT.lerp(RIM_DAY, daylight).lerp(RIM_DUSK, maxf(dawn, dusk) * .72)
-	if _perf_tier < 2:
-		_set_light(rim, rim_dir, rim_color, lerpf(.22, .30, daylight) + .06 * maxf(dawn, dusk), 0.0, 1.0)
+	if _perf_tier == 0:
+		_set_light(rim, rim_dir, rim_color, lerpf(.15, .22, daylight) + .045 * maxf(dawn, dusk), 0.0, 1.0)
 	else:
 		rim.visible = false
+	var canopy:=forest_cover*(1.0-smoothstep(4.,160.,clearance))
 	atmosphere.ambient_light_color=NIGHT_AMBIENT.lerp(CLEAR_AMBIENT,daylight).lerp(DAWN_AMBIENT,dawn*.78).lerp(DUSK_AMBIENT,dusk*.65)
-	atmosphere.ambient_light_energy=lerpf(.34,.28,daylight)+.045*dawn+.045*dusk
-	atmosphere.fog_light_color=NIGHT_HAZE.lerp(CLEAR_HAZE,daylight).lerp(DAWN_HAZE,dawn*.82).lerp(DUSK_HAZE,dusk*.82)
-	atmosphere.fog_light_energy=lerpf(.68,.84,daylight)
-	var canopy:=forest_cover*(1.0-smoothstep(8.,175.,clearance))
-	var altitude_thinning := lerpf(1., .42, smoothstep(180., 1650., clearance))
-	var valley_haze := lerpf(.00038, .00044, daylight) * altitude_thinning
-	atmosphere.fog_density = lerpf(valley_haze, .00138, canopy) * (1. + .24*dawn + .16*dusk)
-	atmosphere.fog_height_density = .0024 + .0018*dawn + .0012*dusk
-	atmosphere.fog_sun_scatter = .18 + .20*daylight + .26*(dawn+dusk)
-	atmosphere.tonemap_exposure=lerpf(1.05,.945,daylight)-.11*dusk_arena
+	atmosphere.ambient_light_energy=lerpf(.37,.326,daylight)+.040*dawn+.037*dusk-.038*canopy
+	atmosphere.fog_light_color=NIGHT_HAZE.lerp(CLEAR_HAZE,daylight).lerp(DAWN_HAZE,dawn*.83).lerp(DUSK_HAZE,dusk*.86)
+	atmosphere.fog_light_energy=lerpf(.68,.90,daylight)
+	var altitude_thinning := lerpf(1., .34, smoothstep(100., 1500., clearance))
+	var valley_haze := lerpf(.00036, .00048, daylight) * altitude_thinning
+	atmosphere.fog_density = lerpf(valley_haze, .00164, canopy) * (1. + .34*dawn + .19*dusk)
+	atmosphere.fog_height_density = .0021 + .0028*dawn + .0014*dusk
+	atmosphere.fog_sun_scatter = .12 + .22*daylight + .32*(dawn+dusk)
+	atmosphere.tonemap_exposure=lerpf(1.00,.927,daylight)+.026*dawn-.11*dusk_arena
+	film.set_shader_parameter("warmth", maxf(dawn,dusk))
 	return cycle.phase
 
 func _set_light(light:DirectionalLight3D, direction:Vector3, tint:Color, energy:float, shadows:float, blur:float) -> void:
@@ -176,6 +195,6 @@ func _set_light(light:DirectionalLight3D, direction:Vector3, tint:Color, energy:
 	light.light_energy=energy
 	light.shadow_opacity=shadows
 	light.shadow_blur=blur
-	# Only switch the caster at zero contribution. Twilight blends both lights.
+	# Caster choice is stable across twilight; color still blends continuously.
 	light.shadow_enabled=shadows>.001 and not limited_shadows
 	light.visible=energy>.001

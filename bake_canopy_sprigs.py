@@ -37,11 +37,20 @@ def leaf(p, d, width, shade, kind):
         points = [edge(i/24, side) for i in range(25)]
         points.extend(at(i/8) for i in range(7,0,-1))
         draw.polygon(list(map(xy, points)), ink(brightness))
+        # Broader translucent patches behind the primary veins. Paint them
+        # inside the leaf polygon so card overdraw and mip coverage stay fixed.
+        rim = (0.44, 0.52, 0.61, 0.68)[kind]
+        for t in (.22, .42, .62):
+            a = at(t, .17 * side)
+            b = edge(t + .14, side)
+            v = b - a
+            crest = v * complex(0, (.090 if side == flip else .061) * side)
+            draw.polygon(list(map(xy, (a, a+v*.54+crest, a+v*rim, a+v*.50-crest))),
+                         ink(brightness*(1.10 if side == flip else .91)))
+            draw.line([xy(a), xy(a+v*.77)], ink(brightness*1.045), 2)
         if side == flip:
-            draw.line([xy(edge(i/24, side)) for i in range(9,21)], ink(brightness*1.13), 3)
-        for t in (.21,.41,.61):
-            draw.line([xy(at(t)),xy(edge(t+.18, side))],ink(brightness*1.06),2)
-    draw.line([xy(at(i/12)) for i in range(10)], ink(shade*1.14), 3)
+            draw.line([xy(edge(i/24, side)) for i in range(9,21)], ink(brightness*1.125), 3)
+    draw.line([xy(at(i/12)) for i in range(10)], ink(shade*1.145), 3)
 
 
 def fan(root, angle, length, pairs, size, kind, light):

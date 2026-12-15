@@ -28,7 +28,8 @@ const androidApp = /TouhouTravelAndroid\//.test(navigator.userAgent);
 let chosen=0,device=(androidApp||matchMedia('(pointer:coarse)').matches)?'mobile':'desktop',opened='',inGame=false,gameBound=null,engine=null,cacheReady=androidApp;
 const get=(k,f)=>{try{return JSON.parse(localStorage.getItem('gx-'+k))??f}catch{return f}};
 const save=(k,v)=>{try{localStorage.setItem('gx-'+k,JSON.stringify(v))}catch{}};
-let quality=get('quality','auto'),sensitivity=get('sensitivity',1);
+const normalizeQuality=value=>['auto','high','balanced','low'].includes(value)?value:'auto';
+let quality=normalizeQuality(get('quality','auto')),sensitivity=get('sensitivity',1),actualGraphicsTier=null;
 device=get('controls-v23',device);
 function picture(i,full=false){return 'assets/'+scenes[i].id+(full&&i!==1?'-full':'')+'.webp'}
 const dlg=$('#modal');
@@ -230,7 +231,7 @@ function settings(){
   '<div class="set-line"><div>游戏声音<small>原创夏日配乐、环境音与按键音</small></div><button class="small-btn" id="snd">'+(soundOn?'已开启':'已关闭')+'</button></div>'+
   '<div class="set-line"><div>全屏显示</div><button class="small-btn" id="fullscreen">'+(document.fullscreenElement?'退出全屏':'进入全屏')+'</button></div>'+
   '<div class="set-line"><div>操作方式<small>下次进入场景时应用</small></div><select aria-label="操作方式" id="device"><option value="desktop">键盘和鼠标</option><option value="mobile">触屏摇杆</option></select></div>'+
-  '<div class="set-line"><div>渲染质量<small>下次进入场景时应用（低端机自动动态保帧）</small></div><select aria-label="渲染质量" id="quality"><option value="auto">随设备优化</option><option value="high">高画质</option><option value="low">极速省电模式</option></select></div>'+
+  '<div class="set-line"><div>渲染质量<small>'+(safeBoot?'兼容模式固定使用流畅画质，原偏好仍保留。':'渲染效果即时切换，场景细节密度下次进入时更新；帧率吃紧时自动降档。')+'</small><small id="graphicsTier" hidden></small></div><select aria-label="渲染质量" id="quality"'+(safeBoot?' disabled':'')+'><option value="auto">自动</option><option value="high">精致</option><option value="balanced">均衡</option><option value="low">流畅</option></select></div>'+
   '<div class="set-line"><div>渲染分辨率<small id="renderPixels"></small></div><select aria-label="渲染分辨率" id="resolution"><option value="auto">随设备 · 720p / 1080p</option><option value="720">720p（极速流畅）</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p</option></select></div>'+
   UITheme.settingsRow()+
   '<div class="set-line"><div>观察灵敏度</div><input aria-label="观察灵敏度" type="range" id="sens" min="0.4" max="2" step="0.1" value="'+sensitivity+'"></div>'+
@@ -250,8 +251,16 @@ function settings(){
  sizeCanvas();
  $('#device').value=get('controls-v23',device);
  $('#device').onchange=e=>{save('controls-v23',e.target.value);if(!inGame)device=e.target.value};
- $('#quality').value=quality;
- $('#quality').onchange=e=>{quality=e.target.value;save('quality',quality)};
+ const qualitySelect=$('#quality');
+ qualitySelect.value=safeBoot?'low':quality;
+ refreshGraphicsTier();
+ qualitySelect.onchange=e=>{
+  if(safeBoot){e.target.value='low';return}
+  quality=normalizeQuality(e.target.value);
+  e.target.value=quality;
+  save('quality',quality);
+  gameBound?.('quality',quality);
+ };
  $('#sens').oninput=e=>{sensitivity=+e.target.value;save('sensitivity',sensitivity);gameBound?.('sensitivity',sensitivity)};
  $('#snd').onclick=()=>{setAudio();$('#snd').textContent=soundOn?'已开启':'已关闭'};
  if(inGame)FlightPanel.refreshBossSetting();
@@ -298,8 +307,20 @@ function chooseLighting(){
 }
 $('#dayLabel').onclick=chooseLighting;
 $('#photoCapture').onclick=()=>gameBound?.('photo',0);
-function gameOptions(){return {scene:scenes[chosen].id,device,low:safeBoot||quality==='low'||(quality==='auto'&&device==='mobile'),sensitivity,audio:soundOn,...FlightPanel.options()}}
+function gameOptions(){return {scene:scenes[chosen].id,device,quality:safeBoot?'low':quality,low:safeBoot||quality==='low'||(quality==='auto'&&device==='mobile'),sensitivity,audio:soundOn,...FlightPanel.options()}}
+function refreshGraphicsTier(){
+ const el=$('#graphicsTier');
+ if(!el)return;
+ const names=['精致','均衡','流畅'];
+ el.hidden=actualGraphicsTier===null;
+ el.textContent=el.hidden?'':'当前渲染档位：'+names[actualGraphicsTier];
+}
+function graphicsTier(tier){
+ actualGraphicsTier=Number.isInteger(tier)&&tier>=0&&tier<3?tier:null;
+ refreshGraphicsTier();
+}
 window.Genso={
+ graphicsTier,
  titleReady,startWorld,titleSettings:settings,exitGame,photoMode,ready:worldReady,
  slotInfo:()=>JSON.stringify(WebSaves.info()),
  last_save_ok:true,
@@ -435,6 +456,7 @@ function openPrologue(){
  });
 }
 function titleReady(){
+ graphicsTier(null);
  clearTimeout(bootTimer);
  clearTimeout(hintTimer);
  gameBound=null;
@@ -451,6 +473,7 @@ function titleReady(){
  setScreen('title');
 }
 function startWorld(slot){
+ graphicsTier(null);
  try{
   device=get('controls-v23',device);
   chosen=0;

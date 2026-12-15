@@ -1,5 +1,22 @@
 shader_type sky;
 #include "res://shaders/summer_sky.gdshaderinc"
+global uniform float genso_visual_quality;
+global uniform float genso_cloud_cover;
+
+// Cirrus drifts on an optically thin high plane, distinct from near 3D banks.
+// Use the existing RGB noise tile; no extra sky texture or ray-march.
+float cirrus(vec3 ray, float seconds) {
+	vec2 flow=ray.xz/(max(ray.y,0.0)+.27);
+	vec2 uv=mat2(vec2(.83,-.55),vec2(.55,.83))*flow;
+	uv*=vec2(.49,.74);
+	vec2 wind=seconds*vec2(.0019,.00045);
+	vec3 lowband=textureLod(cloud_noise,uv*.63+wind,2.0).rgb;
+	float filaments=textureLod(cloud_noise,uv*vec2(1.2,1.9)-wind*.39+lowband.rg*.16,1.15).b;
+	float density=.76*lowband.r+.24*filaments;
+	float breakup=smoothstep(.30,.66,lowband.g);
+	return smoothstep(.525-.135*genso_cloud_cover,.655,density)*(.55+.45*breakup)
+		*smoothstep(.025,.21,ray.y);
+}
 
 float night_hash(vec2 p) {
 	vec3 v = fract(vec3(p.xyx) * .1031);
@@ -42,6 +59,15 @@ void sky() {
 	float cloud;
 	vec3 color = painted_summer_sky(ray, TIME, cloud);
 	float moon_facing = max(0.0, dot(ray, genso_moon_direction));
+	if (!AT_CUBEMAP_PASS && genso_visual_quality > .25 && genso_cloud_cover > .06 && ray.y > .025) {
+		cloud=cirrus(ray,TIME)*(genso_visual_quality*.45+.22)*smoothstep(.03,.55,genso_cloud_cover);
+		float solar=clamp(dot(ray,genso_sun_direction),0.0,1.0);
+		float rim=pow(solar,7.0)*genso_sun_visibility;
+		vec3 cool=mix(vec3(.142,.179,.270),vec3(.60,.708,.785),genso_daylight);
+		vec3 glow=mix(vec3(.99,.98,.921),vec3(1.05,.60,.39),max(genso_dawn*.67,genso_dusk*.87));
+		vec3 scattering=mix(cool,glow,.26*genso_daylight+rim*.70)+.17*moon_facing*genso_moon_visibility;
+		color=mix(color,scattering,cloud);
+	}
 	float moon_coverage = sky_disc(moon_facing, GENSO_MOON_RADIUS) * genso_moon_visibility * (1.0-cloud);
 	if (moon_coverage > 0.0) {
 		color = mix(color, lunar_surface(ray) * 1.56, moon_coverage);

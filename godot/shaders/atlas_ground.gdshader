@@ -5,6 +5,7 @@ render_mode cull_back;
 #include "res://shaders/rider_contact.gdshaderinc"
 #include "res://shaders/hemisphere.gdshaderinc"
 global uniform float genso_daylight;
+global uniform float genso_visual_quality;
 uniform sampler2D height_atlas : filter_nearest, repeat_disable;
 uniform sampler2D slope_atlas : filter_linear, repeat_disable;
 uniform sampler2D brush_atlas : repeat_enable, filter_linear_mipmap;
@@ -96,10 +97,11 @@ void vertex() {
 	world_point = vec3(p.x, VERTEX.y, p.y);
 	bounce_tint=hemisphere_fill(normal,world_point,genso_daylight,vec3(1.));
 	far_strata=vec3(.5);
-	if (low_cost && distance(world_point,CAMERA_POSITION_WORLD)>250.) {
-		vec2 macro_uv=p/874.+.067*vec2(sin(p.y*.0021),sin(p.x*.0017));
-		vec2 shift=textureLod(brush_atlas,macro_uv,2.).bg*.12;
-		far_strata=slate_projections(world_point,normal,shift,2.);
+	if ((low_cost || genso_visual_quality < .36) && distance(world_point,CAMERA_POSITION_WORLD)>105.) {
+		// A single broad oblique bed at distant vertices. Nearby cliffs blend
+		// back to the fragment shading before the terrain reaches this range.
+		vec2 strata_uv = vec2(p.x*.70-p.y*.45, world_point.y+p.x*.16+p.y*.09);
+		far_strata = textureLod(geology_atlas,strata_uv/vec2(528.,354.),2.).rgb;
 	}
 	rock_normal = normal.xz;
 	float forest = 1.-smoothstep(.53,1.18,length((p-vec2(-3200.,1100.))/vec2(1700.,1150.)));
@@ -121,6 +123,11 @@ void fragment() {
 	if (CAMERA_POSITION_WORLD.y < 0. && wp.y < .02) { discard; }
 	vec2 p = wp.xz;
 	float eye_dist = distance(wp, CAMERA_POSITION_WORLD);
+	bool compact = low_cost || genso_visual_quality < .36;
+	bool polished = genso_visual_quality > .57 && !low_cost;
+	// Calculate footprints in uniform flow, including for tiles that cross a
+	// material boundary or approach the horizon.
+	vec3 fw = fwidth(wp);
 	float off_atlas = smoothstep(0.,2400.,horizon_distance);
 	// Warp an independent kilometre-scale paint field to break repeated motifs.
 	vec3 regions = texture(brush_atlas, p / 874.0 + .067*vec2(sin(p.y*.0021),sin(p.x*.0017))).rgb;
@@ -163,22 +170,33 @@ void fragment() {
 	vec2 footprint_x = dFdx(uv);
 	vec2 footprint_y = dFdy(uv);
 	// Stable, metre-scale washes break the repeat between the atlas and individual blades.
-	vec3 wash = texture(brush_atlas, p * .031 + regions.rg * .09).rgb;
+	vec3 wash = brush;
+	if (!compact || eye_dist < 255.) {
+		vec3 near_wash = texture(brush_atlas, p * .031 + regions.rg * .09).rgb;
+		wash = mix(brush,near_wash,1.-smoothstep(165.,255.,eye_dist));
+	}
 	float patch = smoothstep(.28,.71,wash.g*.66 + wash.b*.34);
-	float nearby = 1.-smoothstep(low_cost ? 56. : 103., low_cost ? 130. : 235., eye_dist);
+	float nearby = 1.-smoothstep(compact ? 50. : 103., compact ? 120. : 235., eye_dist);
 	if (nearby > .001) {
-		vec3 grass = texture(grass_tile, uv).rgb;
-		if (!low_cost) {
-			vec2 rotated_field = mat2(vec2(.66,-.54),vec2(.54,.66))*uv*.61+.38;
-			float blend = .22+.18*smoothstep(.22,.70,brush.g);
-			grass = mix(grass, texture(grass_tile, rotated_field).rgb,blend);
+		vec3 grass = textureGrad(grass_tile,uv,footprint_x,footprint_y).rgb;
+		if (polished) {
+			// A non-orthogonal second scale, masked by metres-wide pigment
+			// islands instead of blending the same amount into every tile.
+			vec2 rotated_field = mat2(vec2(.77,-.64),vec2(.64,.77))*uv*.734+.38;
+			float blend = .68*smoothstep(.23,.73,wash.g*.65+brush.b*.35);
+			grass = mix(grass,textureGrad(grass_tile,rotated_field,
+				mat2(vec2(.77,-.64),vec2(.64,.77))*footprint_x*.734,
+				mat2(vec2(.77,-.64),vec2(.64,.77))*footprint_y*.734).rgb,blend);
 		}
 		// The source tile contributes brush values; hue comes from the
 		// world pigment field also sampled when building the grass patches.
 		float dry = meadow * .18 + shore_bank * .11;
 		float grass_value = dot(grass,vec3(.25,.59,.16));
-		vec3 earth = texture(earth_tile,uv*.93+.21).rgb;
-		float earth_value = dot(earth,vec3(.29,.55,.16));
+		float earth_value = brush.r;
+		if (!compact || biome.x < 10.1 || woodland > .28) {
+			vec3 earth = textureGrad(earth_tile,uv*.93+.21,footprint_x*.93,footprint_y*.93).rgb;
+			earth_value = dot(earth,vec3(.29,.55,.16));
+		}
 		grass = grass_base * (.72 + grass_value*.64);
 		grass *= mix(vec3(.86,.94,.99),vec3(1.13,1.06,.92),patch);
 		grass += vec3(.036,.032,.008) * smoothstep(.57,.76,grass_value) * patch;
@@ -222,10 +240,17 @@ void fragment() {
 		                      wp.y*.80+dot(p,vec2(.067,.068))+(regions.r-.5)*55.);
 		vec3 N=abs(vec3(rock_normal.x,sqrt(max(.0001,1.-dot(rock_normal,rock_normal))),rock_normal.y));
 		vec3 strata=far_strata;
-		float coarse=low_cost ? smoothstep(320.,520.,eye_dist) : 0.;
+		float coarse=compact ? smoothstep(190.,340.,eye_dist) : 0.;
 		if (coarse<.999) {
-			float mip=max(0.,log2(max(1.,length(fwidth(wp))*.95)));
-			strata=mix(slate_projections(wp,N,regions.bg*.12,mip),far_strata,coarse);
+			float mip=max(0.,log2(max(1.,length(fw)*.95)));
+			vec3 close_bed;
+			if (compact) {
+				vec2 strata_uv=vec2(p.x*.70-p.y*.45,wp.y+p.x*.16+p.y*.09);
+				close_bed=textureLod(geology_atlas,strata_uv/vec2(528.,354.),mip).rgb;
+			} else {
+				close_bed=slate_projections(wp,N,regions.bg*.12,mip);
+			}
+			strata=mix(close_bed,far_strata,coarse);
 		}
 		float lamina = smoothstep(.20,.82,strata.r*.72+brush.r*.28);
 		float mineral = mix(.49,lamina,geology_strength);
@@ -243,10 +268,12 @@ void fragment() {
 		stone *= 1.-fissure*(.18+.14*cool_face)*geology_strength;
 		stone += vec3(.089,.091,.085)*quartz*nearby;
 		stone *= mix(vec3(.91,.96,1.04),vec3(1.09,1.04,.92),patch);
-		vec2 face_xz = texture(slope_atlas,(atlas_uv(p)*1024.+.5)/1025.).rg*2.-1.;
-		vec3 face = vec3(face_xz.x,sqrt(max(.0001,1.-dot(face_xz,face_xz))),face_xz.y);
-		NORMAL = normalize(mix(NORMAL,mat3(VIEW_MATRIX)*face,bare*.88));
-		if (!low_cost && nearby>.01) {
+		if (!compact && eye_dist < 510.) {
+			vec2 face_xz = texture(slope_atlas,(atlas_uv(p)*1024.+.5)/1025.).rg*2.-1.;
+			vec3 face = vec3(face_xz.x,sqrt(max(.0001,1.-dot(face_xz,face_xz))),face_xz.y);
+			NORMAL = normalize(mix(NORMAL,mat3(VIEW_MATRIX)*face,bare*.88*(1.-smoothstep(310.,510.,eye_dist))));
+		}
+		if (polished && nearby>.01) {
 			stone *= mix(vec3(1.), texture(gravel_tile, rock_coord*.24).rgb*.88+.64,nearby*.82);
 		}
 		// Weathered fans retain greener cracks and tawny deposits at the
@@ -267,32 +294,52 @@ void fragment() {
 		stone = mix(stone,mix(schist,vec3(.50,.49,.345),lichen*.52),mountain);
 		cover = mix(cover,stone,bare*(1.-biome.z)*(1.-.85*beach));
 	}
-	// One gradient lookup near the viewer. The coarse terrain (and the
-	// mirror viewport at a distance) never pays for the extra detail.
-	float grain_distance = 1.-smoothstep(low_cost? 13.0 : 25.0, low_cost? 33.0 : 62.0, eye_dist);
+	// Keep distant slopes clean, and fade high-frequency normals by pixel
+	// coverage, not just world distance (prevents sparkle in a fast pan).
+	float grain_distance = (1.-smoothstep(compact ? 11. : 24.,compact ? 27. : 64.,eye_dist))
+		* (1.-smoothstep(.19,.96,length(fw.xz)));
 	if (grain_distance > .001) {
-		vec2 cell = vec2(0.);
-		vec2 detail_uv = uv;
-		float density = 1.0;
-		if (biome.z>.52 || bare>.62) {
-			cell = vec2(1.,1.);
-			density = .35/.33;
-			detail_uv = p*.35;
-		} else if (beach>.49) {
-			cell = vec2(0.,1.);
-			density = 1.29;
-			detail_uv *= density;
-		} else if (path>.46 || woodland>.86) {
-			cell = vec2(1.,0.);
-			density = .93;
-			detail_uv = uv*.93 + .21;
+		float rocky=max(bare,biome.z);
+		float soils=max(path,woodland);
+		vec2 cell=vec2(0.);
+		vec2 detail_uv=uv;
+		float density=1.;
+		float transition=0.;
+		if (rocky>.30 && beach<.58) {
+			cell=vec2(1.,1.);
+			density=.35/.33;
+			detail_uv=p*.35;
+			transition=smoothstep(.30,.73,rocky);
+		} else if (beach>.24) {
+			cell=vec2(0.,1.);
+			density=1.29;
+			detail_uv=uv*density;
+			transition=smoothstep(.24,.73,beach);
+		} else if (soils>.32) {
+			cell=vec2(1.,0.);
+			density=.93;
+			detail_uv=uv*density+.21;
+			transition=smoothstep(.32,.74,soils);
 		}
-		vec3 grain = micro_relief(detail_uv,cell,footprint_x*density,footprint_y*density);
-		vec2 gradient = (grain.rg-.5) * relief_strength * grain_distance * mix(1.,.47,wet);
-		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*vec3(gradient.x,0.,gradient.y));
-		float relief = (grain.b-.5)*grain_distance;
-		cover *= 1. + relief*mix(.39,.20,wet);
-		cover += vec3(.038,.029,.014)*max(0.,relief);
+		vec3 grain;
+		// A second lookup only where polished materials meet. The portable
+		// path softens relief at the edge with a single lookup.
+		if (polished && transition > .001 && transition < .999) {
+			grain=mix(micro_relief(uv,vec2(0.),footprint_x,footprint_y),
+				micro_relief(detail_uv,cell,footprint_x*density,footprint_y*density),transition);
+		} else if (transition > .50) {
+			grain=micro_relief(detail_uv,cell,footprint_x*density,footprint_y*density);
+		} else {
+			grain=micro_relief(uv,vec2(0.),footprint_x,footprint_y);
+		}
+		float fade=polished ? 1. : mix(.54,1.,abs(transition-.5)*2.);
+		float power=relief_strength*grain_distance*fade*mix(1.,.48,wet);
+		vec2 gradient=(grain.rg-.5)*power;
+		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(gradient.x,0.,gradient.y));
+		float concave=max(0.,.50-grain.b)*grain_distance;
+		float crest=max(0.,grain.b-.50)*grain_distance;
+		cover*=1.-concave*mix(.42,.27,wet);
+		cover+=vec3(.086,.069,.039)*crest;
 	}
 	vec3 valley_haze = mix(vec3(.192,.288,.354),vec3(.341,.392,.434),regions.r);
 	cover = mix(cover,valley_haze,off_atlas);

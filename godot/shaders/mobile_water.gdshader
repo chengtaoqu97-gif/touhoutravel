@@ -42,9 +42,10 @@ void fragment() {
 	if (depth < 5.7) {
 		vec2 bottom = p - slope * min(depth,.65);
 		vec3 texture_color = texture(bed_tile,bottom*.423).rgb;
-		float grass = smoothstep(.39,.83,.50+.5*sin(bottom.x*.12 + bottom.y*.083 + sin(bottom.y*.21)));
-		vec3 detail = mix(texture_color * vec3(1.17,1.15,1.11), texture_color * vec3(.73,.91,.77),
-			smoothstep(.26,3.3,depth) * grass * .74);
+		float ribbons=.50+.50*sin(dot(bottom,vec2(.12,.083))+.76*sin(bottom.y*.21));
+		float plants=smoothstep(.38,.91,ribbons*.56+texture_color.g*.44);
+		plants*=smoothstep(.46,2.7,depth)*(1.-smoothstep(3.7,5.5,depth));
+		vec3 detail=texture_color*mix(vec3(1.17,1.15,1.11),vec3(.70,.99,.81),plants*.93);
 		bed = mix(bed, detail, 1.0 - smoothstep(4.1,5.7,depth));
 		caustic = water_caustic(p,depth,footprint) * genso_daylight;
 	}

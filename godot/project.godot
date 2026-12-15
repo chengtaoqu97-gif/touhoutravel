@@ -34,6 +34,8 @@ environment/defaults/default_clear_color=Color(0.47,0.72,0.80,1)
 driver/enable_input=false
 
 [shader_globals]
+genso_visual_quality={"type":"float","value":0.65}
+genso_cloud_cover={"type":"float","value":0.35}
 meadow_origin={"type":"vec2","value":Vector2(0,0)}
 meadow_impact={"type":"vec3","value":Vector3(0,0,0)}
 spark_wind_strength={"type":"float","value":0.0}

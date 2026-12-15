@@ -4,6 +4,7 @@ render_mode cull_disabled;
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/rider_contact.gdshaderinc"
 global uniform float genso_daylight;
+global uniform float genso_visual_quality;
 global uniform float genso_night;
 varying vec3 paint_world;
 global uniform float genso_dusk;
@@ -67,17 +68,21 @@ void fragment() {
 		float timber=clamp(.69+detail.r*.53,.69,1.2);
 		if(surface==0) {
 			base*=timber;
-			base=mix(base,base*.69+vec3(.10,.087,.064),smoothstep(.53,.77,detail.g)*.32);
-			base*=1.+(detail.b-.53)*.27;
-			relief=(detail.r+.28*detail.b)*.0027;
-			rough=.82;
+			float pores=smoothstep(.29,.66,detail.g);
+			base=mix(base,base*vec3(.79,.70,.61),pores*.32);
+			base*=1.+(detail.b-.50)*.42;
+			base+=vec3(.078,.052,.026)*smoothstep(.58,.89,detail.r)*(1.-pores*.6);
+			relief=(detail.r+.42*detail.b-.25*pores)*.0035;
+			rough=.76+.17*pores;
 		} else {
-			vec3 worn=mix(vec3(.37,.205,.127),base,.40);
-			base=mix(base,worn,smoothstep(.55,.81,detail.g)*.68);
-			base*=.82+.30*detail.r;
-			base*=1.-.13*(1.-smoothstep(.25,.94,p.y));
-			relief=detail.r*.0017;
-			rough=mix(.41,.71,smoothstep(.47,.72,detail.g));
+			float peeled=smoothstep(.54,.81,detail.g+.05*sin(p.y*3.8+p.x*.47));
+			vec3 worn=mix(vec3(.385,.235,.157),base,.43);
+			base=mix(base,worn,peeled*.76);
+			base*=.83+.32*detail.r;
+			base*=1.-.15*(1.-smoothstep(.25,.94,p.y));
+			base+=vec3(.052,.028,.011)*smoothstep(.50,.81,detail.b)*(1.-peeled);
+			relief=(detail.r*.67+.35*detail.b-.33*peeled)*.0027;
+			rough=mix(.36,.77,peeled);
 		}
 	} else if(surface==2) {
 		vec2 uv=planar(p,root_normal)*.80;
@@ -85,15 +90,19 @@ void fragment() {
 		float mineral=(stone.b-.48)*.21;
 		base*=.73+stone.r*.44+mineral;
 		base=mix(base,base*vec3(.70,.84,.54),smoothstep(.51,.72,stone.g)*.64);
-		base+=vec3(.044,.044,.028)*smoothstep(.64,.84,stone.b);
-		occlusion*=mix(.87,1.,smoothstep(-.51,.12,local_p.y));
-		relief=(stone.r+.35*stone.b)*.0075;
+		float flecks=smoothstep(.58,.86,stone.b);
+		base+=vec3(.065,.071,.057)*flecks;
+		occlusion*=mix(.81,1.,smoothstep(-.51,.12,local_p.y));
+		relief=(stone.r+.44*stone.b-.12*stone.g)*.0080;
+		rough=mix(.96,.67,flecks);
 	} else if(surface==3) {
 		vec3 clay=texture(patina,planar(p,root_normal)*.94).rgb;
 		base*=.80+clay.r*.31;
-		base=mix(base,base*vec3(.82,.91,.93)+vec3(.027,.044,.047),smoothstep(.48,.80,clay.g)*.57);
-		relief=(clay.r+.21*clay.b)*.0016;
-		rough=.51+.22*clay.g;
+		float salt=smoothstep(.49,.83,clay.g);
+		base=mix(base,base*vec3(.76,.88,.98)+vec3(.039,.052,.065),salt*.52);
+		base+=vec3(.031,.024,.017)*smoothstep(.58,.89,clay.b);
+		relief=(clay.r+.39*clay.b-.18*salt)*.0023;
+		rough=.49+.30*salt;
 	} else if(surface==6) {
 		vec3 cast=texture(patina,planar(p,root_normal)*2.54).rgb;
 		base=mix(base,base*vec3(.57,.69,.62),smoothstep(.47,.73,cast.g)*.39);
@@ -110,11 +119,14 @@ void fragment() {
 	base*=vec3(1.-shelter,1.-shelter*.88,1.-shelter*.59);
 	ALBEDO=max(base*.96*occlusion,vec3(.003));
 	// Height derivatives come from the same mip-filtered material lookup as the colour.
-	vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
-	vec3 right=cross(dy,NORMAL),up=cross(NORMAL,dx);
-	float det=dot(dx,right);
-	vec3 slope=(right*dFdx(relief)+up*dFdy(relief))*sign(det)/max(abs(det),1e-8);
-	NORMAL=normalize(NORMAL-slope/(1.+length(slope)*1.4));
+	if (genso_visual_quality>.43 && -VERTEX.z<65. && (surface<4 || surface==6)) {
+		vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
+		vec3 right=cross(dy,NORMAL),up=cross(NORMAL,dx);
+		float det=dot(dx,right);
+		vec3 slope=(right*dFdx(relief)+up*dFdy(relief))*sign(det)/max(abs(det),1e-8);
+		float detail_weight=1.-smoothstep(31.,65.,-VERTEX.z);
+		NORMAL=normalize(NORMAL-slope*detail_weight/(1.+length(slope)*1.4));
+	}
 	if (surface==8) {
 		EMISSION=vec3(.97,.54,.25)*(.12+.63*genso_night+.31*genso_dusk);
 	}
