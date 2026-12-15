@@ -18,6 +18,7 @@ var materials: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 
 const Grounds := preload("res://scripts/env/shrine_grounds.gd")
+const Approach := preload("res://scripts/env/shrine_approach.gd")
 
 const PAINT := Color("#903b2d")
 const RED := Color("#aa4631")
@@ -66,6 +67,7 @@ func _ready() -> void:
 	_portico()
 	_bell_and_box()
 	_path()
+	_lower_landing()
 	_torii()
 	_lanterns()
 	_kagura_drum()
@@ -478,6 +480,26 @@ func _path() -> void:
 		var z := rng.randf_range(3.3,29.5)
 		var sz := rng.randf_range(.035,.095)
 		_orb(Vector3(x,.016,z),Vector3(sz,.047,sz*.77),MOSS.lerp(GRANITE,rng.randf()),2)
+
+func _lower_landing() -> void:
+	# Low hand-set stones that meet the original bottom step, narrow toward
+	# the existing dirt route, and dissolve into its fine-gravel shoulder.
+	# No change to the sixty existing stair rows or the path above them.
+	for row in 6:
+		var z := 54.075+float(row)*.58
+		var width := lerpf(4.62,2.66,float(row)/5.)
+		var start := -width*.5
+		var y := Approach.stone_height(z)-.044
+		var sizes := [width*.35,width*.30,width*.35] if row%2==0 else [width*.26,width*.44,width*.30]
+		for col in 3:
+			var w: float = sizes[col]
+			var dither := sin(float(5*row+19*col)*2.19)*.025
+			var at := Vector3(start+w*.5,y+dither*.45,z+dither)
+			var mat := GRANITE.lerp(MOSS,.22+float((row+col)%4)*.11)
+			if row<4 or col!=(row%2)*2:
+				var frame := Basis(Vector3.UP,dither*.9).scaled_local(Vector3(w-.044,.122,.565-dither))
+				_put("paver"+str((2*row+col)%5),Transform3D(frame,at),mat,2)
+			start+=w
 
 func _torii() -> void:
 	var z := 25.

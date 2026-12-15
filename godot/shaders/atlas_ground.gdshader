@@ -16,6 +16,14 @@ uniform sampler2D sand_tile : source_color, repeat_enable, filter_linear_mipmap_
 uniform sampler2D surface_relief : filter_linear_mipmap, repeat_disable;
 uniform sampler2D geology_atlas : filter_linear_mipmap, repeat_enable;
 uniform float shrine_floor = 38.0;
+uniform sampler2D hakurei_hills : filter_nearest, repeat_disable;
+uniform vec4 hakurei_region = vec4(-810.,-1050.,1680.,1414.);
+uniform float hakurei_max_delta = 320.;
+uniform sampler2D hakurei_approach_mask : filter_linear_mipmap, repeat_disable;
+uniform vec4 hakurei_approach_region = vec4(-147.,50.,250.,239.);
+uniform vec3 scarlet_terrace = vec3(370., -1880., 22.75);
+uniform vec4 scarlet_trail_region = vec4(-149.,46.,155.,151.);
+uniform sampler2D scarlet_trail_mask : filter_linear_mipmap, repeat_disable;
 uniform bool low_cost = false;
 uniform float relief_strength : hint_range(0.0, 2.0) = 1.15;
 uniform float geology_strength : hint_range(0.0, 1.0) = 0.76;
@@ -26,6 +34,7 @@ varying vec3 far_strata;
 varying vec4 biome;       // signed route validity, forest, courtyard, rocky slope
 varying vec2 rock_normal;
 varying float horizon_distance;
+varying float hakurei_canopy;
 
 vec2 atlas_uv(vec2 world_xz) {
 	return clamp((world_xz - vec2(-8500.0, -5700.0)) / vec2(12000.0, 10000.0), vec2(0.), vec2(1.));
@@ -53,7 +62,43 @@ float terrace_height(vec2 p, float atlas_h) {
 	float pond = length((q - vec2(11., -17.)) / vec2(5.3, 3.8));
 	base -= (1.0 - smoothstep(.60, 1.15, pond)) * 1.3;
 	float distance_to_edge = length(max(abs(q - vec2(3., -9.)) - vec2(49., 57.), vec2(0.)));
-	return mix(atlas_h, base, 1.0 - smoothstep(0., 41., distance_to_edge));
+	float height = mix(atlas_h, base, 1.0 - smoothstep(0., 41., distance_to_edge));
+	// Same 17m transition calculated by ShrineApproach.height for collision.
+	if (abs(q.x)<5.1 && q.y>53.82 && q.y<70.8) {
+		float center=-2.65*smoothstep(60.,70.8,q.y);
+		float width=(1.-smoothstep(2.4,4.9,abs(q.x-center)))*(1.-smoothstep(3.55,5.1,abs(q.x)));
+		float join=smoothstep(53.82,54.4,q.y)*(1.-smoothstep(64.,70.8,q.y));
+		float t=max(0.,q.y-55.);
+		height=mix(height,shrine_floor-9.535+t*.015+t*t*.014,width*join);
+	}
+	return height;
+}
+
+vec2 hakurei_relief_texel(ivec2 i) {
+	vec3 v=texelFetch(hakurei_hills,i,0).rgb;
+	return vec2(dot(v.rg,vec2(65280.,255.))*(hakurei_max_delta/65535.),v.b);
+}
+
+// Decode each corner before the interpolation, exactly as the CPU does.
+vec4 hakurei_relief(vec2 uv) {
+	vec2 dimensions=vec2(textureSize(hakurei_hills,0)-ivec2(1));
+	vec2 at=uv*dimensions;
+	ivec2 i=ivec2(min(floor(at),dimensions-1.));
+	vec2 f=at-vec2(i);
+	vec2 a=hakurei_relief_texel(i);
+	vec2 b=hakurei_relief_texel(i+ivec2(1,0));
+	vec2 c=hakurei_relief_texel(i+ivec2(0,1));
+	vec2 d=hakurei_relief_texel(i+ivec2(1,1));
+	vec2 total=mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+	vec2 gradient=vec2(mix(b.x-a.x,d.x-c.x,f.y),mix(c.x-a.x,d.x-b.x,f.x))*dimensions/hakurei_region.zw;
+	return vec4(total.x,gradient,total.y);
+}
+
+// Match Site.height: a local lawn grade, no shoreline modification or edging.
+float scarlet_height(vec2 q, float atlas_h) {
+	vec2 box=abs(q-vec2(0.,17.5))-vec2(38.,32.5);
+	float edge=max(max(box.x,box.y),(box.x+box.y+2.8)*.70710678);
+	return mix(atlas_h,scarlet_terrace.z-.05,1.-smoothstep(0.,23.,edge));
 }
 
 // Macro strata are band-limited; distant mobile tiles evaluate exactly the
@@ -91,6 +136,30 @@ void vertex() {
 		float dx = terrace_height(p + step_x, terrain.x - normal.x/normal.y*.42);
 		float dz = terrace_height(p + step_z, terrain.x - normal.z/normal.y*.42);
 		normal = normalize(vec3(y-dx,.42,y-dz));
+		// The old stair ditch has a 2:1-grade bank over a short span. Keep
+		// that exact collision/shape and only soften its over-dark rock
+		// shading; do not change the sun, the stairs, or other slopes.
+		float side=abs(local.x);
+		float bank=smoothstep(4.5,5.6,side)*(1.-smoothstep(8.6,11.8,side));
+		bank*=smoothstep(41.,46.,local.y)*(1.-smoothstep(58.5,64.8,local.y));
+		float steep=smoothstep(.54,.87,abs(normal.x));
+		vec3 loam_normal=normalize(vec3(normal.x*.39,normal.y+.50,normal.z*.74));
+		normal=normalize(mix(normal,loam_normal,bank*steep*.83));
+	}
+	hakurei_canopy=0.;
+	vec2 hill_uv=(local-hakurei_region.xy)/hakurei_region.zw;
+	if (all(greaterThan(hill_uv,vec2(0.))) && all(lessThan(hill_uv,vec2(1.)))) {
+		vec4 ridge=hakurei_relief(hill_uv);
+		y+=ridge.x;
+		normal=normalize(vec3(normal.x/max(.035,normal.y)-ridge.y,1.,normal.z/max(.035,normal.y)-ridge.z));
+		hakurei_canopy=ridge.w;
+	}
+	vec2 manor=p-scarlet_terrace.xy;
+	if (abs(manor.x)<62. && manor.y>-39. && manor.y<74.) {
+		y=scarlet_height(manor,terrain.x);
+		float dx=scarlet_height(manor+vec2(.42,0.),terrain.x-normal.x/normal.y*.42);
+		float dz=scarlet_height(manor+vec2(0.,.42),terrain.x-normal.z/normal.y*.42);
+		normal=normalize(vec3(y-dx,.42,y-dz));
 	}
 	VERTEX.y += y;
 	NORMAL = normal;
@@ -105,6 +174,7 @@ void vertex() {
 	}
 	rock_normal = normal.xz;
 	float forest = 1.-smoothstep(.53,1.18,length((p-vec2(-3200.,1100.))/vec2(1700.,1150.)));
+	forest=max(forest,hakurei_canopy*.68);
 	float yard = (1.-smoothstep(43.,49.,abs(local.x-3.)))
 	            * (1.-smoothstep(49.,56.,abs(local.y+7.)));
 	biome = vec4(terrain.y, forest, yard, 1.-normal.y);
@@ -158,6 +228,13 @@ void fragment() {
 	heath *= smoothstep(4.,42.,wp.y)*(1.-smoothstep(350.,680.,wp.y));
 	cover = mix(cover, mix(vec3(.370,.352,.323),vec3(.482,.457,.412),brush.g), heath*.48);
 	float path = 0.;
+	vec2 shrine_route_uv=(p-vec2(2040.,630.)-hakurei_approach_region.xy)/hakurei_approach_region.zw;
+	vec2 shrine_route_dx=dFdx(shrine_route_uv);
+	vec2 shrine_route_dy=dFdy(shrine_route_uv);
+	vec3 shrine_track=vec3(0.);
+	if (all(greaterThan(shrine_route_uv,vec2(0.))) && all(lessThan(shrine_route_uv,vec2(1.)))) {
+		shrine_track=textureGrad(hakurei_approach_mask,shrine_route_uv,shrine_route_dx,shrine_route_dy).rgb;
+	}
 	// Salt-free river and lake shore: the dry transition follows the same
 	// absolute water datum as the mesh, independent of the camera or tide tint.
 	float bank_height = wp.y + (brush.r-.5)*.46;
@@ -220,6 +297,7 @@ void fragment() {
 		path = (1.-smoothstep(1.8-softness,1.8+softness,abs(signed_offset)+(brush.g-.5)*.83+edge_wear))*range_mask;
 	}
 	cover *= mix(vec3(.92,.96,.97),vec3(1.064,1.037,.963),smoothstep(.24,.74,regions.b));
+	path*=1.-shrine_track.g;
 	cover = mix(cover, soil*mix(.87,1.13,patch)*mix(.94,1.07,regions.r), path);
 	if (biome.z > .001) {
 		vec3 gravel = texture(gravel_tile,p*.35).rgb;
@@ -271,7 +349,7 @@ void fragment() {
 		if (!compact && eye_dist < 510.) {
 			vec2 face_xz = texture(slope_atlas,(atlas_uv(p)*1024.+.5)/1025.).rg*2.-1.;
 			vec3 face = vec3(face_xz.x,sqrt(max(.0001,1.-dot(face_xz,face_xz))),face_xz.y);
-			NORMAL = normalize(mix(NORMAL,mat3(VIEW_MATRIX)*face,bare*.88*(1.-smoothstep(310.,510.,eye_dist))));
+			NORMAL = normalize(mix(NORMAL,mat3(VIEW_MATRIX)*face,bare*.88*(1.-smoothstep(310.,510.,eye_dist))*(1.-hakurei_canopy*.84)));
 		}
 		if (polished && nearby>.01) {
 			stone *= mix(vec3(1.), texture(gravel_tile, rock_coord*.24).rgb*.88+.64,nearby*.82);
@@ -294,6 +372,49 @@ void fragment() {
 		stone = mix(stone,mix(schist,vec3(.50,.49,.345),lichen*.52),mountain);
 		cover = mix(cover,stone,bare*(1.-biome.z)*(1.-.85*beach));
 	}
+	if (hakurei_canopy>.008) {
+		// Ground understory on the new forested slopes, including in the
+		// compact profile and before distant tree batches finish streaming.
+		// Rocky ravines and exposed spurs still show their original strata.
+		float moss_belt=clamp(hakurei_canopy*1.72,0.,1.);
+		moss_belt*=1.-smoothstep(.25,.62,slope)*.58;
+		float leaf_wash=smoothstep(.17,.87,regions.g*.41+brush.b*.59);
+		vec3 understory=mix(vec3(.121,.219,.153),vec3(.263,.355,.217),leaf_wash);
+		cover=mix(cover,understory,moss_belt*.88*(1.-biome.z));
+	}
+	// Packed earth on the existing forest switchback, washing into worn
+	// gravel only at the foot of the original stone staircase.
+	if (shrine_track.r>.003) {
+		vec2 grit_uv=p*.44+vec2(.19,-.27);
+		vec2 gdx=shrine_route_dx*hakurei_approach_region.zw*.44;
+		vec2 gdy=shrine_route_dy*hakurei_approach_region.zw*.44;
+		vec3 grit=textureGrad(gravel_tile,grit_uv,gdx,gdy).rgb;
+		float grain=dot(grit,vec3(.26,.58,.16));
+		vec3 warm=mix(vec3(.302,.250,.171),vec3(.485,.420,.301),grain);
+		vec3 toe=mix(vec3(.335,.346,.309),vec3(.548,.530,.479),grain);
+		vec3 lane=mix(warm,toe,shrine_track.b*.90);
+		lane*=mix(.88,1.10,patch);
+		cover=mix(cover,lane,shrine_track.r*.94);
+	}
+	// One local route stamp, painted onto the same continuous terrain: no
+	// extra mesh, gray ring or raised edges. The stamp contains soft borders.
+	vec2 trail_uv=(p-scarlet_terrace.xy-scarlet_trail_region.xy)/scarlet_trail_region.zw;
+	vec2 grad_x=dFdx(trail_uv);
+	vec2 grad_y=dFdy(trail_uv);
+	if (trail_uv.x>0. && trail_uv.x<1. && trail_uv.y>0. && trail_uv.y<1.) {
+		float track=textureGrad(scarlet_trail_mask,trail_uv,grad_x,grad_y).r;
+		if (track>.004) {
+			vec2 gravel_uv=p*.47+vec2(.29,.41);
+			vec3 grit=textureGrad(gravel_tile,gravel_uv,grad_x*scarlet_trail_region.zw*.47,
+				grad_y*scarlet_trail_region.zw*.47).rgb;
+			float grains=dot(grit,vec3(.24,.58,.18));
+			vec3 fines=mix(vec3(.450,.390,.300),vec3(.635,.572,.469),grains);
+			vec3 worn=fines*mix(.90,1.10,patch);
+			worn=mix(worn,worn*vec3(.82,.87,.87),wet*.6+smoothstep(.90,1.,trail_uv.y)*.20);
+			cover=mix(cover,worn,track*.96);
+		}
+	}
+
 	// Keep distant slopes clean, and fade high-frequency normals by pixel
 	// coverage, not just world distance (prevents sparkle in a fast pan).
 	float grain_distance = (1.-smoothstep(compact ? 11. : 24.,compact ? 27. : 64.,eye_dist))

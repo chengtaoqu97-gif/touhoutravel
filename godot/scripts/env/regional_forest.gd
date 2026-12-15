@@ -195,6 +195,11 @@ func _tree(ix: int, iz: int, far_tree: bool) -> TreePlacement:
 	var open_east := smoothstep(-1600., 2200., p.x) * (1. - forest)
 	var probability := clampf(.32 + .35 * west + .47 * forest + .15 * riparian + patch * 1.05 + relief_patch * .28 - open_east * .18, .015, .98)
 	probability *= 1. - smoothstep(640.+mountain*180.,timberline,elevation)
+	var estate_grove := Geography.Scarlet.grove(p)
+	var shrine_wood := geo.hills.woodland(p)
+	var shrine_density := shrine_wood*.72
+	probability=lerpf(probability,minf(.96,probability+.59),estate_grove)
+	probability=lerpf(probability,minf(.96,probability+.70),shrine_density)
 	var noise := _hash(seed_value)
 	if float(noise & 65535) / 65535. > probability:
 		return null
@@ -203,17 +208,31 @@ func _tree(ix: int, iz: int, far_tree: bool) -> TreePlacement:
 		if slope > 1.03:
 			return null
 	var variation := _hash(noise)
-	var species := int(float((noise >> 15) & 65535) / 65535. < clampf(.045 + smoothstep(85., 680., elevation) * .71 + maxf(0., -patch) * .23, .045, .85))
+	var species := int(float((noise >> 15) & 65535) / 65535. < clampf(.045 + smoothstep(85., 680., elevation) * .71 + maxf(0., -patch) * .23 + shrine_wood*.29, .045, .85))
 	var s := float(variation & 65535) / 65535.
 	var h := lerpf(8.7, 17.5, s) + 2.4 * forest
 	h *= 1.-.48*mountain*smoothstep(690.,1340.,elevation)
+	# Existing procedural geometry, shared draw batches and collision volumes.
+	# Grow a few taller silhouettes locally without changing world-wide density.
+	h=lerpf(h,clampf(h*1.39+1.25,18.5,26.0),estate_grove)
+	h=lerpf(h,clampf(h*1.44+2.5,16.,28.),shrine_wood)
 	var width := h * (.85 + .31 * jitter.x)
 	if far_tree:
 		# A distant mesh describes several adjoining crowns in a stand.
 		width = spacing * lerpf(.63, 1.03, s)
+	if Geography.Scarlet.excludes_tree(p,width*(.46 if far_tree else .36)):
+		return null
+	# Far clusters are wider than ordinary trunks. Keep their overlapping
+	# canopies back from the existing route/clearing, not just their roots.
+	if shrine_wood>.10 and shrine_local.y> -80. and shrine_local.y<125.:
+		var sight_padding := 14. if far_tree else 9.
+		if absf(shrine_local.x) < sight_padding or geo.path_distance(p)<sight_padding*.83:
+			return null
+	if shrine_wood>.10 and (absf(shrine_local.x-3.)<65.+width*.26 and shrine_local.y>=-82.-width*.22 and shrine_local.y<64.):
+		return null
 	var scale3 := Vector3(width, h * (1.10 if species == 1 else 1.), width * (.86 + .20 * jitter.y))
 	var angle := TAU * float((variation >> 15) & 65535) / 65535.
-	var tint := clampf(.42 * patch + .38 * s + .46 * relief_patch, -.35, .53)
+	var tint := clampf(.42 * patch + .38 * s + .46 * relief_patch - shrine_wood*.15, -.35, .53)
 	# Use the spare instance channel for pigment family, equally at all LODs.
 	var pigment := .13
 	var grove := patch * .64 + relief_patch * .36

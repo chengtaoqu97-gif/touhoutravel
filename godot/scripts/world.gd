@@ -17,6 +17,7 @@ const Props = preload("res://scripts/env/flight_props.gd")
 const Lighting = preload("res://scripts/env/day_lighting.gd")
 const Terrain = preload("res://scripts/env/atlas_terrain.gd")
 const RegionalForest = preload("res://scripts/env/regional_forest.gd")
+const ScarletEstate = preload("res://scripts/env/scarlet_exterior.gd")
 const Water = preload("res://scripts/env/atlas_water.gd")
 const FlightAtmosphere = preload("res://scripts/env/flight_atmosphere.gd")
 const FlightGrass = preload("res://scripts/env/flight_grass.gd")
@@ -54,6 +55,7 @@ var lighting := Lighting.new()
 var geo := Geography.new()
 var combat := preload("res://scripts/combat/marisa_combat.gd").new()
 var shrine_lights: Array[OmniLight3D] = []
+var hakurei_woodland := PackedVector3Array()
 var speed_mode:=0
 var touch_turn:=Vector2.ZERO
 var sim_accum:=0.0
@@ -71,6 +73,7 @@ var lighting_preview:=-1
 var land: Node3D
 var nature: Nature
 var shrine: Shrine
+var scarlet: ScarletEstate
 var rng := RandomNumberGenerator.new()
 var drops_rng := RandomNumberGenerator.new()
 var items: Array[Dictionary] = []
@@ -633,19 +636,39 @@ func _lake() -> void:
 	for i in 5:_spawn_frog(drops_rng.randf()<.005)
 
 func _mansion() -> void:
-	var p:=_point(185,-1200)
-	while p.y<4 and p.z> -2340:p=_point(p.x,p.z-8)
-	_box(p+Vector3.UP*5.3,Vector3(39,10.6,14),"b77e7b")
-	var roof:=_cone(p+Vector3.UP*13,12,0,6,4,"913e45")
-	roof.scale=Vector3(2.6,1,1)
-	roof.rotation.y=PI/4
-	for side in [-1.,1.]:
-		var foot:=p+Vector3(side*19,0,2)
-		_cone(foot+Vector3.UP*8,4,4,16,8,"c2958e")
-		_cone(foot+Vector3.UP*20,5.6,0,8,8,"a04e4d")
-	_box(p+Vector3(0,9,7.06),Vector3(3.4,3.4,.21),"efd9be")
-	for i in 11:
-		_box(p+Vector3(-16+i*3.3,4.8,7.1),Vector3(1.02,2.4,.17),"5b565a")
+	var center := Geography.Scarlet.ORIGIN
+	var p := Vector3(center.x,geo.atlas_height(center),center.y)
+	scarlet = ScarletEstate.new()
+	scarlet.name = "ScarletMansionExterior"
+	land.add_child(scarlet)
+	if not scarlet.place(p,cam):
+		scarlet.queue_free()
+		scarlet = null
+		push_warning("Scarlet Mansion exterior asset unavailable")
+
+	else:
+		_scarlet_trail_sign()
+
+func _scarlet_trail_sign() -> void:
+	var center := Geography.Scarlet.ORIGIN+Geography.Scarlet.TRAIL_SIGN
+	var signpost := Node3D.new()
+	signpost.name = "ScarletShoreTrailhead"
+	land.add_child(signpost)
+	signpost.position = geo.point(center)
+	signpost.rotation.y = -.52
+	_box(Vector3(0.,.89,0.),Vector3(.14,1.78,.15),"71573c",signpost)
+	var board := _box(Vector3(0.,1.53,0.),Vector3(1.82,.48,.11),"806044",signpost)
+	board.rotation.z = -.025
+	var face := PlaneMesh.new()
+	face.size = Vector2(1.66,.43)
+	var ink := StandardMaterial3D.new()
+	ink.albedo_texture = preload("res://architecture/scarlet/scarlet_trailhead.png")
+	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	ink.alpha_scissor_threshold = .40
+	ink.roughness = 1.
+	var letter := _mesh(face,ink,Vector3(0.,1.53,.059),signpost)
+	letter.rotation = Vector3(PI/2.,0.,-.025)
+	letter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _aquatic() -> void:
 	for i in (12 if low else 24):
@@ -816,6 +839,53 @@ func _shrine() -> void:
 			var uv:=center+Vector2.from_angle(a)*spread*.76
 			var flower:=Nature.FLOWER_LILAC if i%3==1 else Nature.FLOWER_ROSE
 			nature.add_flower(geo.point(uv),rng.randf_range(.62,1.54),flower)
+
+	_hakurei_sacred_grove()
+
+func _hakurei_sacred_grove() -> void:
+	# These few adjacent foothill clusters are loaded with the sanctuary, so
+	# its forest still reads immediately before the regional stream catches
+	# up. Reuse existing spatial batches, lower LOD and solid tree trunks.
+	hakurei_woodland.clear()
+	var held_seed := nature.rng.state
+	nature.rng.seed = 290872
+	var scat := RandomNumberGenerator.new()
+	scat.seed = 457667
+	var occupied := PackedVector2Array()
+	for key: String in nature._placements:
+		if not key.begins_with("tree_"):
+			continue
+		for xf: Transform3D in nature._placements[key]:
+			var q := Vector2(xf.origin.x,xf.origin.z)-Geography.SHRINE
+			if absf(q.x)<230. and q.y>=-225. and q.y<65.:
+				occupied.append(q)
+	for iz in range(-12,3):
+		for ix in range(-12,13):
+			var offset := Vector2(ix*16.3,iz*16.8)+Vector2(scat.randf_range(-6.4,6.4),scat.randf_range(-6.8,6.8))
+			var rear := offset.y< -77. and Vector2(offset.x/193.,(offset.y+127.)/88.).length()<1.12
+			var flank := offset.x>101. and offset.x<174. and offset.y>=-106. and offset.y<28.
+			if not rear and not flank:
+				continue
+			var p := Geography.SHRINE+offset
+			var toss := scat.randf()
+			if geo.path_distance(p)<7.5 or toss<(.26 if low else .16):
+				continue
+			var crowded := false
+			for existing: Vector2 in occupied:
+				if existing.distance_squared_to(offset)<64.:
+					crowded=true
+					break
+			if crowded:
+				continue
+			var at := geo.point(p)
+			var rise: float = absf(geo.height(p+Vector2(4.,3.))-at.y)
+			if rise>4.4:
+				continue
+			var h := scat.randf_range(13.8,22.8)
+			nature.add_tree(at,h,1 if toss>.58 else 0)
+			occupied.append(offset)
+			hakurei_woodland.append(at)
+	nature.rng.state=held_seed
 
 func _instantiate_rider(path:String) -> Node3D:
 	if not ResourceLoader.exists(path):
@@ -1531,7 +1601,11 @@ func _move_player(dt:float) -> void:
 func _tree_hit(a: Vector3,b: Vector3,radius: float) -> Vector4:
 	var hit := regional.tree_contact(a,b,radius)
 	var prop := combat.terrain.rider_contact(a,b,radius)
-	return prop if prop.w<hit.w else hit
+	if prop.w<hit.w: hit=prop
+	if is_instance_valid(scarlet):
+		var manor := scarlet.contact(a,b,radius)
+		if manor.w<hit.w: hit=manor
+	return hit
 
 func limit_rider_motion(start: Vector3) -> void:
 	var delta := pilot.position-start
@@ -1605,7 +1679,8 @@ func _toggle_mount() -> void:
 	_set_tour(false)
 	var floor_y:=_camera_floor(pilot.position)
 	if pilot.mounted:
-		if pilot.position.y - floor_y > 2.6 or _walk_blocked(pilot.position):
+		var estate_obstacle := is_instance_valid(scarlet) and scarlet.blocks(Vector3(pilot.position.x,floor_y,pilot.position.z))
+		if pilot.position.y - floor_y > 2.6 or _walk_blocked(pilot.position) or estate_obstacle:
 			if api:api.message("请先降到陆地上方，再收起扫帚")
 			return
 		_set_mount(false)
@@ -1630,6 +1705,7 @@ func _walk_blocked(pos:Vector3) -> bool:
 	return geo.height(xz)<-.13 or _solid_scenery(pos)
 
 func _solid_scenery(pos:Vector3) -> bool:
+	if is_instance_valid(scarlet) and scarlet.blocks(pos): return true
 	var local:=pos-shrine.position
 	if absf(local.y - Shrine.DRUM.y) < 1.35 and Vector2(local.x - Shrine.DRUM.x,local.z - Shrine.DRUM.z).length_squared() < .95:
 		return true
@@ -1645,6 +1721,12 @@ func _solid_scenery(pos:Vector3) -> bool:
 
 func _camera_floor(pos:Vector3)->float:
 	var floor_y:=_height(pos.x,pos.z)
+	if is_instance_valid(scarlet):
+		if Geography.Scarlet.on_deck(Vector2(pos.x,pos.z)):
+			return maxf(floor_y,scarlet.walk_height(pos))
+		var p := Vector2(pos.x,pos.z)-Geography.Scarlet.ORIGIN
+		if absf(p.x)<2.55 and p.y>50. and p.y<51.5:
+			return maxf(floor_y,lerpf(Geography.Scarlet.DECK,floor_y,smoothstep(50.,51.5,p.y)))
 	var local:=pos-shrine.position
 	if shrine.contains_floor(local.x,local.z):
 		floor_y=maxf(floor_y,shrine.position.y+shrine.ground_height(local.x,local.z))

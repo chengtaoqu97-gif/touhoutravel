@@ -4,7 +4,7 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.25.0 · Boss 再战**　[网页游玩（当前版本）](https://chengtaoqu97-gif.github.io/touhoutravel/?v=250) · [Android 发行列表](https://github.com/chengtaoqu97-gif/touhoutravel/releases)
+**v0.26.0 · 雾湖红馆与山林神社**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=260) · [Android 并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.26.0) · [更新说明](docs/release-v0.26.0.md)
 
 首次击败琪露诺、露米娅或射命丸文后，等她们复活，再在各自活动范围内找她们交谈。可选「再战」「闲聊」或「离开」。再战可选普通、困难或最高难度。最高难度为 3 倍血量、2 倍普通弹幕、2 倍特殊攻击，特殊攻击间隔缩短 25%。
 

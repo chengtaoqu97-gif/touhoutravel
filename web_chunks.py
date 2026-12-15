@@ -5,9 +5,10 @@ import json
 from pathlib import Path
 
 
-BUILD = "v25.0"
+BUILD = "v26.0"
 ENGINE = f"game-{BUILD}"
 BOOT = f"boot-{BUILD}.json"
+PACK = f"summer-{BUILD}.pck"
 
 
 def split_assets(world: Path, wasm: bytes, pack: bytes) -> None:
@@ -15,7 +16,7 @@ def split_assets(world: Path, wasm: bytes, pack: bytes) -> None:
     included = {f"{ENGINE}{suffix}" for suffix in (".js", ".audio.worklet.js", ".audio.position.worklet.js")}
     included.add(BOOT)
     step = 4 * 1024**2
-    for asset, raw in ((f"{ENGINE}.wasm", wasm), ("summer-v21.2.pck", pack)):
+    for asset, raw in ((f"{ENGINE}.wasm", wasm), (PACK, pack)):
         parts = []
         for offset in range(0, len(raw), step):
             block = raw[offset:offset+step]

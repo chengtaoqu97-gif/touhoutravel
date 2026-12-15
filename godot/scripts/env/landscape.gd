@@ -6,12 +6,16 @@ const MAX_BOUND := Vector2(3500,4300)
 const FOREST := Vector2(-3200,1100)
 const SHRINE := Vector2(2040,630)
 const SAMPLES := 2049
+const Scarlet = preload("res://scripts/env/scarlet_site.gd")
+const ShrineHills = preload("res://scripts/env/shrine_hills.gd")
+const Approach = preload("res://scripts/env/shrine_approach.gd")
 const HEIGHT_STEP := 2048.0 / 65535.0
 var road_mask: Image = preload("res://atlas_slopes.png").get_image()
 var trail := Curve2D.new()
 var data:Dictionary
 var pixels:PackedByteArray
 var temple_floor:float
+var hills := ShrineHills.new()
 var lake_spawn:Vector2
 var lake_offset:float
 var islands:Array[Vector2]=[]
@@ -77,12 +81,12 @@ func shrine_weight(p:Vector2)->float:
 func height(p:Vector2)->float:
 	var base:=atlas_height(p)
 	var w:=shrine_weight(p)
-	if w<=0:return base
+	if w<=0:return Scarlet.height(p,base)+hills.height(p)
 	var v:=p-SHRINE
 	var stair_mask:=(1.-smoothstep(4.,10.,absf(v.x)))*(1.-smoothstep(54.,81.,v.y))
 	var floor_y:=temple_floor-clampf(v.y-30,0,24)*.4*stair_mask-.085
 	floor_y-=(1.-smoothstep(.60,1.15,((v-Vector2(11,-17))/Vector2(5.3,3.8)).length()))*1.3
-	return lerpf(base,floor_y,w)
+	return Approach.height(v,temple_floor,lerpf(base,floor_y,w))+hills.height(p)
 
 func point(p:Vector2)->Vector3:
 	return Vector3(p.x,height(p),p.y)

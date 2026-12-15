@@ -42,6 +42,17 @@ func configure(camera: Camera3D, geography: Geography, low: bool) -> void:
 	_material.set_shader_parameter("surface_relief", load("res://atlas_surface_relief.png"))
 	_material.set_shader_parameter("geology_atlas", load("res://atlas_geology.png"))
 	_material.set_shader_parameter("shrine_floor", geography.temple_floor)
+	_material.set_shader_parameter("hakurei_hills", Geography.ShrineHills.ATLAS)
+	var hill_region := Geography.ShrineHills.ENVELOPE
+	_material.set_shader_parameter("hakurei_region", Vector4(hill_region.position.x,hill_region.position.y,hill_region.size.x,hill_region.size.y))
+	_material.set_shader_parameter("hakurei_max_delta", Geography.ShrineHills.MAX_DELTA)
+	var trail_region := Geography.Approach.TEXTURE_RECT
+	_material.set_shader_parameter("hakurei_approach_region", Vector4(trail_region.position.x,trail_region.position.y,trail_region.size.x,trail_region.size.y))
+	_material.set_shader_parameter("hakurei_approach_mask", Geography.Approach.MASK)
+	_material.set_shader_parameter("scarlet_terrace", Vector3(Geography.Scarlet.ORIGIN.x, Geography.Scarlet.ORIGIN.y, Geography.Scarlet.DECK))
+	var route := Geography.Scarlet.TRAIL_RECT
+	_material.set_shader_parameter("scarlet_trail_region", Vector4(route.position.x,route.position.y,route.size.x,route.size.y))
+	_material.set_shader_parameter("scarlet_trail_mask", preload("res://architecture/scarlet/scarlet_trail_mask.png"))
 	_material.set_shader_parameter("low_cost", low)
 	var divisions := 16 if low else 24
 	for depth in range(MAX_DEPTH + 1):
