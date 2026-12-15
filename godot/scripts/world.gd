@@ -261,6 +261,7 @@ func _open_rhythm() -> void:
 	touch_rise = 0.
 	running_touch = false
 	rhythm = RhythmMode.new()
+	rhythm.stage.world = self
 	rhythm.hud.muted = not audio_enabled
 	rhythm.hud.touch = mobile
 	rhythm.closed.connect(_close_rhythm)
@@ -268,6 +269,7 @@ func _open_rhythm() -> void:
 	if api: api.rhythmMode(true)
 
 func _close_rhythm() -> void:
+	rhythm.stage.restore()
 	rhythm.queue_free()
 	rhythm = null
 	cam.make_current()
@@ -1486,18 +1488,27 @@ func _look(delta:Vector2) -> void:
 	pilot.look(delta*radians_per_pixel)
 	overview=false
 
-func _lighting(dt:float=0.0) -> void:
+func _lighting(dt:float=0.0, song_time:float=-1.) -> void:
 	var xz:=Vector2(cam.position.x,cam.position.z)
 	var clearance:=cam.position.y-geo.height(xz)
 	lighting.dusk_arena=combat.rumia.level
-	var stage:=lighting.advance(world_time,lighting_preview,dt,geo.forest_weight(xz),clearance)
+	var stage:=lighting.advance(song_time if song_time>=0. else world_time,
+		-1 if song_time>=0. else lighting_preview,dt,geo.forest_weight(xz),clearance)
 	var lantern_glow:=1.-smoothstep(.13,.81,lighting.cycle.tones.x)
 	for lantern in shrine_lights:
 		lantern.visible=lantern_glow>.003
 		lantern.light_energy=lantern_glow*.86
-	if api and displayed_phase!=stage:
+	if song_time<0. and api and displayed_phase!=stage:
 		displayed_phase=stage
 		api.clockPhase(stage)
+
+func _flight_effects(dt: float, powered_flight: bool) -> void:
+	var contact := FlightAtmosphere.update(geo, pilot.global_position, pilot.velocity,
+		powered_flight, pilot.launch_origin, pilot.launch_impact, pilot.launch_age, dt)
+	flight_spray.update_spray(dt, pilot.global_position, pilot.velocity, contact)
+	var tip:=pilot.broom_visual.to_global(Vector3(0,0,1.25))
+	gold_trail.update_trail(dt, tip, powered_flight,
+		pilot.velocity.length(),cam.global_position)
 
 func _process(dt:float) -> void:
 	if paused or suspended:return
@@ -1546,12 +1557,7 @@ func _process(dt:float) -> void:
 	var powered_flight := pilot.mounted and not pilot.is_summoning() and not overview and cinematic <= 0.0
 	var kick := 6.5 * pilot.boost_weight if powered_flight and not tour_running else 0.
 	cam.fov = lerpf(cam.fov,69.+kick+combat.fov_kick,1.-exp(-dt*4.6))
-	var contact := FlightAtmosphere.update(geo, pilot.global_position, pilot.velocity,
-		powered_flight, pilot.launch_origin, pilot.launch_impact, pilot.launch_age, dt)
-	flight_spray.update_spray(dt, pilot.global_position, pilot.velocity, contact)
-	var tip:=pilot.broom_visual.to_global(Vector3(0,0,1.25))
-	gold_trail.update_trail(dt, tip, powered_flight,
-		pilot.velocity.length(),cam.global_position)
+	_flight_effects(dt,powered_flight)
 	for i in items.size():
 		if items[i].node==null:
 			items[i].wait-=dt

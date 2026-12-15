@@ -113,34 +113,3 @@ func sleeve(side: float) -> ArrayMesh:
 			box(Vector3(x,y-.07,.225),Vector3(.17,.028,.025),INK)
 			box(Vector3(x,y-.27,.08),Vector3(.054,.30,.055),RED)
 	return finish()
-
-func swallow() -> ArrayMesh:
-	for side: int in [-1, 1]:
-		var tip := Vector3(side*.91,.38,-.16)
-		var tail := Vector3(side*.33,-.53,.07)
-		tri(Vector3.ZERO,tip,tail,Color("3bcddd"))
-		tri(Vector3(0,.38,.04),tip,Vector3(.21*side,-.13,.21),WHITE)
-		tri(Vector3.ZERO,tail,Vector3(0,-.13,.29),GOLD)
-	return finish()
-
-func gates() -> ArrayMesh:
-	for k in 5:
-		var z := -29. - k * 10.
-		var width := 31. + k * 1.45
-		var top := 18.5 + k * .5
-		var lacquer := Color("a84152").darkened(k * .13)
-		for s: int in [-1,1]:
-			box(Vector3(width*s,-16.,z),Vector3(1.48,69.+k,1.36),lacquer)
-			box(Vector3(width*s,top-.86,z),Vector3(1.08,.32,1.04),INK)
-			box(Vector3((width-1.6)*s,top-1.5,z),Vector3(.06,3.,.06),INK)
-			var lamp := Vector3((width-1.6)*s,top-3.,z)
-			fold(lamp,Vector2(.58,.58),Vector2(.58,.58),1.23,Color("ff8850"),8)
-			for j: int in [-1,1]:
-				box(lamp+Vector3.UP*.66*j,Vector3(.86,.14,.93),INK)
-			box(lamp+Vector3.FORWARD*(-.56),Vector3(.20,.93,.12),Color("fff794"))
-		box(Vector3(0,top,z),Vector3(width*2.+9.,1.4,1.45),lacquer)
-		box(Vector3(0,top+.99,z),Vector3(width*2.+11.,.69,2.52),INK)
-		box(Vector3(0,top-1.93,z),Vector3(width*2.+5.,.66,1.22),lacquer)
-		box(Vector3(0,top-1.,z),Vector3(1.62,2.,.95),INK)
-		box(Vector3(0,top-1.,z+.49),Vector3(.9,1.43,.16),GOLD)
-	return finish()

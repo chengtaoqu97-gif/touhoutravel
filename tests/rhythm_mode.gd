@@ -26,13 +26,17 @@ func run() -> void:
 	check(world.selected.get("action")=="rhythm" and world.prompt=="神乐之夜","shrine drum interaction")
 	var hero: Vector3 = world.pilot.position
 	var time: float = world.world_time
+	var look: Transform3D = world.cam.transform
+	var fov: float = world.cam.fov
+	var mounted: bool = world.pilot.mounted
+	var terrain: Node = world.land
 	world.dialogue_active = true
 	world._command(["rhythm"])
 	check(not world.rhythm,"no dialogue interruption")
 	world.dialogue_active = false
 	world._command(["interact",0])
 	var mode: Mode = world.rhythm
-	check(mode != null and world.paused and mode.stage.camera.current,"arena camera and pause")
+	check(mode != null and world.paused and mode.stage.camera==world.cam and world.cam.current,"use current exploration camera")
 	world._command(["rhythm"])
 	check(mode==world.rhythm,"no duplicate mode")
 	mode.action("song2")
@@ -42,19 +46,24 @@ func run() -> void:
 	mode.action("reroll")
 	mode.action("start")
 	await create_timer(.3).timeout
+	var start: Vector3 = world.pilot.position
+	check(world.land==terrain and world.pilot.mounted and world.geo.area(Vector2(start.x,start.z))=="lake","fly over original lake")
 	mode._point(1,Vector2(300,220),true)
 	mode._drag(1,Vector2(420,220))
 	await create_timer(.17).timeout
 	var d := mode.hud.duel
 	check(d.beat>0. and d.player.x>0.,"audio clock and relative touch")
+	check(world.pilot.position.distance_to(start)>1.,"pilot moves with song")
+	check(world.cam.position.distance_to(world.pilot.position)<17.,"chase camera")
 	d.charge = 100.
 	mode._press(KEY_X)
 	check(d.charge==0. and mode.finger==1,"cast without losing movement")
 	world._command(["pause",true])
 	world._command(["pause",false])
 	var frozen := d.beat
+	var stop: Vector3 = world.pilot.position
 	await create_timer(.20).timeout
-	check(d.beat==frozen and mode.music.stream_paused and world.paused,"focus loss requires explicit resume")
+	check(world.pilot.position==stop and d.beat==frozen and mode.music.stream_paused and world.paused,"focus loss requires explicit resume")
 	mode.back()
 	await create_timer(.32).timeout
 	check(d.beat>frozen and mode.finger==Mode.NO_POINTER,"resume with fresh input")
@@ -72,8 +81,22 @@ func run() -> void:
 	check(world.pack.snapshot()==before and world.pilot.position==hero and world.world_time==time,"world state isolated")
 	mode.action("close")
 	check(not world.paused and world.cam.current and not world.rhythm,"exploration restored")
+	check(world.cam.transform.is_equal_approx(look) and is_equal_approx(world.cam.fov,fov) and world.pilot.mounted==mounted,"view and mount restored")
 	await process_frame
-	check(not is_instance_valid(mode),"arena freed")
+	check(not is_instance_valid(mode),"mode freed")
+	# Leave from a paused flight with a first-person broom already equipped.
+	world.pilot.set_mounted(true)
+	world.pilot.snap(hero,drum)
+	world.pilot.first_person = true
+	world._update_pilot_camera()
+	var mask: int = world.cam.cull_mask
+	var heading: float = world.pilot.yaw
+	world._command(["rhythm"])
+	world.rhythm.action("start")
+	world.rhythm.pause()
+	world.rhythm.action("close")
+	check(world.pilot.position==hero and world.pilot.mounted and world.pilot.yaw==heading,"early exit restores rider")
+	check(world.pilot.first_person and world.cam.cull_mask==mask,"first person restored")
 	world.queue_free()
 	await create_timer(.3).timeout
 	quit(1 if failures else 0)
@@ -84,7 +107,7 @@ func _play(mode: Mode) -> void:
 	mode.finger = 2
 	while mode.hud.page==Hud.Page.PLAY and Time.get_ticks_msec()<until:
 		await process_frame
-		mode.goal = d.chart.gap(d.beat+.02)
+		mode.goal = d.opening(d.beat+.02)
 		if d.next_note<d.chart.notes.size() and d.beat>=d.chart.notes[d.next_note]:
 			mode.action("tap")
 		if d.charge>=100.: mode.action("cast")

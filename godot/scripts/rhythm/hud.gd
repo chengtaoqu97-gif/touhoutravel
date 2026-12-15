@@ -1,6 +1,7 @@
 extends Control
 ## Draw and hit-test in the same logical coordinates, including native touch.
 const Chart = preload("res://scripts/rhythm/chart.gd")
+const Route = preload("res://scripts/rhythm/route.gd")
 const Duel = preload("res://scripts/rhythm/duel.gd")
 const CJK = preload("res://scripts/rhythm/Kagura.otf")
 const BRUSH = preload("res://ui/themes/fonts/ui-Brush.ttf")
@@ -23,6 +24,7 @@ var preview := false
 var muted := false
 var touch := false
 var duel: Duel
+var camera: Camera3D
 var zones := {}
 var factor := 1.
 var offset := Vector2.ZERO
@@ -85,13 +87,13 @@ func _selection() -> void:
 		draw_rect(Rect2(36,430,374,81),Color(INK,.84))
 		_text(55,461,"守铃巫女",24,GOLD)
 		_text(390,461,song.spell,18,tint,1.)
-		_text(55,491,"沿青色光环移动，随拍击破结界。",16)
+		_text(55,491,"岔路左右选线，低飞击拍有加成。",16)
 		_button("close",Rect2(34,24,110,43),"返回巡游",false,16)
 	draw_rect(Rect2(450,14,480,512),Color("0e0e23f5"))
 	draw_rect(Rect2(455,19,470,502),Color(GOLD,.31),false,1.)
 	_text(480,69,"神乐之夜",39,PAPER,0.,BRUSH)
 	_text(899,48,"R H Y T H M    /    0%d" % (track+1),13,tint,1.)
-	_text(899,72,"点击曲名试听" if not muted else "静音模式",15,MUTED,1.)
+	_text(899,72,"试听中" if preview else "点击曲名试听" if not muted else "静音模式",15,MUTED,1.)
 	for i in Chart.SONGS.size():
 		var entry: Dictionary = Chart.SONGS[i]
 		var y := 90 + 53*i
@@ -106,7 +108,7 @@ func _selection() -> void:
 		_diamond(Vector2(505,y+24),9.,color)
 		if not selected: _diamond(Vector2(505,y+24),7.,INK)
 		_text(530,y+32,entry.name,22,color if selected else PAPER)
-		if selected and preview: _text(635,y+30,"试听",14,tint)
+		_text(638,y+30,Route.NAMES[i],15,color)
 		var secs := roundi(60.*entry.beats/entry.bpm)
 		_text(810,y+30,"%d BPM" % entry.bpm,15,MUTED,1.)
 		_text(882,y+30,"%02d:%02d" % [floori(secs/60.),secs%60],16,PAPER,1.)
@@ -115,16 +117,16 @@ func _selection() -> void:
 	for i in 4:
 		_button("level%d"%i,Rect2(480+i*106,286,101,41),Chart.LEVELS[i],level==i,16)
 	if touch:
-		_text(480,357,"拖动星燕，跟随青色光环避开弹幕。",16)
+		_text(480,357,"拖动扫帚升降和转向，穿过青色光环。",16)
 		_text(480,385,"右手击拍，左侧释放大招。",16)
 	else:
-		_text(480,357,"移动    WASD  /  拖动",16)
+		_text(480,357,"飞行    WASD  /  拖动",16)
 		_text(480,385,"击拍    Z  /  空格",16)
 		_text(712,357,"慢速    Shift",16)
 		_text(712,385,"大招    X",16)
 	_text(480,413,"金色音符到达圆心时击拍，满灵力后清弹。",15,tint)
 	_button("reroll",Rect2(480,433,108,52),"随机变奏" if variation==0 else "还原谱面",false,16)
-	_button("start",Rect2(598,433,302,52),"开始演奏",true,21)
+	_button("start",Rect2(598,433,302,52),"起飞",true,21)
 	if portrait:
 		_button("close",Rect2(480,493,420,44),"返回巡游",false,15)
 	else:
@@ -148,28 +150,34 @@ func _battle() -> void:
 	_text(841,top+53,"擦弹  %03d"%duel.grazes,16,CYAN,1.)
 	_button("pause",Rect2(858,top+10,68,46),"暂停",false,16)
 	draw_rect(Rect2(0,top+65,960*t/c.end,2.4),tint)
-	# The ring is a safe route, not a lane restriction. The smaller dot is the hitbox.
-	var gap := c.gap(t)*Vector2(40.,-40.)+CENTER
-	var player := duel.player*Vector2(40.,-40.)+CENTER
-	var radius: float = Chart.GAP[level]*32.
-	draw_rect(Rect2(180,110,600,320),Color(PAPER,.22),false,1.)
-	for j in 4:
-		var theta := t*.33+j*PI*.5
-		draw_arc(gap,radius,theta,theta+1.23,18,Color(CYAN,.88),2.,true)
-		draw_arc(gap,radius+4.,theta,theta+.54,12,Color(CYAN,.46),1.,true)
-	draw_circle(player,10.,INK)
-	draw_circle(player,7.3,Color.WHITE)
-	draw_circle(player,4.6,Color("ff2f54"))
-	draw_arc(player,Duel.GRAZE*40.,0.,TAU,32,Color(PAPER,.49),1.,true)
+	# Project the rider and the safe opening from world coordinates. The
+	# moving camera also changes their separation on screen.
+	var player := _project(duel.player)
+	var unit := player.distance_to(_project(duel.player+Vector2.RIGHT))
+	if t>=8. and t<Route.SPLIT:
+		_guide(Vector2(-3,0),CYAN,unit*Route.RADIUS)
+		_guide(Vector2(3,0),GOLD,unit*Route.RADIUS)
+		draw_rect(Rect2(303,75,354,40),Color(INK,.84))
+		_text(390,102,"左  ·  "+Route.FORKS[track][0],18,CYAN,.5)
+		_text(570,102,Route.FORKS[track][1]+"  ·  右",18,GOLD,.5)
+	else:
+		_guide(duel.opening(t),CYAN,unit*Chart.GAP[level]*.78)
+	draw_circle(player,9.,INK)
+	draw_circle(player,6.6,Color.WHITE)
+	draw_circle(player,4.4,Color("ff2f54"))
+	draw_arc(player,Duel.GRAZE*unit,0.,TAU,32,Color(PAPER,.69),1.,true)
+	_altimeter()
 	if t-duel.damage_at<.65:
 		draw_rect(Rect2(0,0,960,540),Color(PINK,(.65-t+duel.damage_at)*.7),false,12.)
 	if t<3.6:
-		_text(480,296,str(4-floori(t)),58,GOLD,.5)
-		_text(480,323,"跟随青色光环，金色音符到圆心时击拍",16,PAPER,.5)
+		draw_rect(Rect2(300,228,360,104),Color(INK,.74))
+		_text(480,286,str(4-floori(t)),58,GOLD,.5)
+		_text(480,323,"穿环积攒灵力，金色音符到圆心时击拍",16,PAPER,.5)
 	if spell and t<c.end-Chart.FINALE:
 		_banner(c.song.spell, tint)
 	if t-duel.cast_at < Duel.PIERCING: _banner("星祓「天河返照」",GOLD)
 	_lane(t,pad)
+	draw_rect(Rect2(23,75,130,74),Color(INK,.75))
 	_text(88,118,str(duel.combo),38,GOLD,.5)
 	_text(88,140,"COMBO",15,PAPER,.5)
 	if t-duel.feedback_at < 1.:
@@ -178,8 +186,33 @@ func _battle() -> void:
 		_text(88,177-4.*(t-duel.feedback_at),duel.feedback,20,col,.5)
 	var charged := duel.charge >= 100.
 	_seal("cast",Vector2(94,407+pad),"大招" if touch else "大招  X",GOLD,duel.charge*.01,charged)
+	draw_rect(Rect2(36,468+pad,116,26),Color(INK,.75))
 	_text(94,486+pad,"灵力  %d%%" % int(duel.charge),15,GOLD,.5)
 	_seal("tap",Vector2(866,411+pad),"击拍" if touch else "击拍  Z",CYAN,1.-fmod(t,1.),t-duel.strike_at<.32)
+
+func _project(p: Vector2) -> Vector2:
+	return logical(camera.unproject_position(duel.position_at(duel.beat,p)))
+
+func _guide(p: Vector2, color: Color, radius: float) -> void:
+	var gap := _project(p)
+	for j in 4:
+		var theta := duel.beat*.33+j*PI*.5
+		draw_arc(gap,radius,theta,theta+1.23,18,Color(INK,.8),4.,true)
+		draw_arc(gap,radius,theta,theta+1.23,18,color,2.,true)
+		draw_arc(gap,radius+4.,theta,theta+.54,12,Color(color,.7),1.,true)
+
+func _altimeter() -> void:
+	var r := duel.route
+	var nameplate: String = Route.NAMES[track]
+	if duel.beat>=Route.SPLIT:
+		nameplate += " · "+Route.FORKS[track][int(duel.take_right)]
+	var pos := duel.position_at(duel.beat,duel.player)
+	var h := r.clearance(pos)
+	draw_rect(Rect2(766,129,169,61),Color(INK,.78))
+	_text(920,152,nameplate,16,PAPER,1.)
+	var low := r.low_pass(pos)
+	var label := "低飞加成" if low else "穿环 %02d"%duel.rings
+	_text(920,178,"%s    %.1f m"%[label,h],15,GOLD if low or duel.beat-duel.ring_at<.6 else CYAN,1.)
 
 func _seal(id: String, p: Vector2, label: String, color: Color, amount: float, lit: bool) -> void:
 	zones[id] = Rect2(p-Vector2(62,62),Vector2(124,124))
@@ -230,7 +263,7 @@ func _summary() -> void:
 	_text(480,203,"%07d"%duel.score,40,PAPER,.5)
 	_text(480,243,"PERFECT %d    GOOD %d    MISS %d    EARLY %d"%[duel.perfect,duel.good,duel.missed,duel.early],15,GOLD,.5)
 	_text(480,282,"准确率   %.1f%%     最高连击   %d"%[duel.accuracy(),duel.best_combo],18,PAPER,.5)
-	_text(480,317,"擦弹   %d     剩余结界   %d%%"%[duel.grazes,ceili(duel.barrier*100./duel.maximum)],16,CYAN,.5)
+	_text(480,317,"穿环 %d    擦弹 %d    剩余结界 %d%%"%[duel.rings,duel.grazes,ceili(duel.barrier*100./duel.maximum)],16,CYAN,.5)
 	_button("resume" if paused else "start",Rect2(296,350,368,52),"继续演奏" if paused else "再来一次",true,20)
 	_button("select",Rect2(296,414,179,46),"重新选曲",false,17)
 	_button("close",Rect2(485,414,179,46),"返回巡游",false,17)

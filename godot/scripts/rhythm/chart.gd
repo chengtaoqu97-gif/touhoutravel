@@ -62,6 +62,9 @@ func _init(index: int, difficulty: int, variation := 0) -> void:
 		phase += rng.randf_range(.8, 1.5)
 	for bar in range(1, int(end / 4)):
 		_score_bar(bar)
+		# Leave a musical phrase open for the fork. Both branches
+		# remain reachable without dropping the player's combo.
+		if bar in [2,3]: continue
 		var spell := bar * 4 >= end - FINALE
 		var shape := (index + floori(bar * .25)) % 3
 		if spell: shape = 3 + track
