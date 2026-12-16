@@ -17,6 +17,7 @@ const Props = preload("res://scripts/env/flight_props.gd")
 const Lighting = preload("res://scripts/env/day_lighting.gd")
 const Terrain = preload("res://scripts/env/atlas_terrain.gd")
 const RegionalForest = preload("res://scripts/env/regional_forest.gd")
+const ScarletVisit = preload("res://scripts/interior/scarlet_visit.gd")
 const ScarletEstate = preload("res://scripts/env/scarlet_exterior.gd")
 const Water = preload("res://scripts/env/atlas_water.gd")
 const FlightAtmosphere = preload("res://scripts/env/flight_atmosphere.gd")
@@ -75,6 +76,13 @@ var land: Node3D
 var nature: Nature
 var shrine: Shrine
 var scarlet: ScarletEstate
+var mansion_visit: ScarletVisit
+var boot_render_pending := false
+var resume_mansion := false
+var resume_room := "mansion"
+var world_day := 0
+var _parked_children := {}
+var _parked_viewports := {}
 var rng := RandomNumberGenerator.new()
 var drops_rng := RandomNumberGenerator.new()
 var items: Array[Dictionary] = []
@@ -232,18 +240,29 @@ func _configure(options: Dictionary) -> void:
 		pack.restore(progress if progress is Dictionary else {}, options.get("legacy_bag"))
 		if progress is Dictionary:
 			resume_pose = progress
+			resume_mansion = progress.get("scarlet_interior", false) == true
+			resume_room = str(progress.get("scarlet_room","mansion"))
+			world_day = maxi(0,int(progress.get("world_day",0)))
 			ridge_leg=clampi(int(progress.get("ridge_leg",0)),0,RIDGE_GATES.size()-1)
 	pilot.first_person=bool(options.get("first_person",false))
 	pilot.chase_distance=clampf(float(options.get("chase_distance",4.35)),1.85,8.0)
 	_build(str(options.get("scene","forest")))
 	shrines.sync_visuals()
 	chests.sync_from_pack()
+	if resume_mansion:
+		resume_mansion = false
+		if pack.quest_flags.get("meiling_defeated", false):
+			_enter_mansion()
+			if is_instance_valid(mansion_visit) and resume_room in ["library","feast"]:
+				mansion_visit.enter_annex(resume_room)
+		resume_room = "mansion"
 	_sync_journal()
 	_sync_music()
 
 
 func _sync_music() -> void:
-	music.set_enabled(audio_enabled and not suspended and not paused and not web_boss_music)
+	var quiet := is_instance_valid(mansion_visit) and mansion_visit.room_id=="library"
+	music.set_enabled(audio_enabled and not suspended and not paused and not web_boss_music and not quiet)
 
 func _at_drum() -> bool:
 	return is_instance_valid(shrine) and pilot.eye_anchor().distance_squared_to(shrine.to_global(Shrine.DRUM)) <= 16.0
@@ -275,6 +294,31 @@ func _close_rhythm() -> void:
 	_command(["pause", false])
 
 func _command(args: Array) -> void:
+	if is_instance_valid(mansion_visit):
+		match str(args[0]):
+			"interact":
+				mansion_visit.interact()
+				return
+			"touch":
+				if not paused and not suspended:
+					mansion_visit.axis = Vector2(float(args[1]), float(args[2])).limit_length()
+					mansion_visit.turn(Vector2(float(args[4]), float(args[5])) * sensitivity)
+				return
+			"combat":
+				if not paused and not suspended: mansion_visit.attack(str(args[1]))
+				return
+			"run":
+				mansion_visit.running = bool(args[1]) and not paused and not suspended
+				return
+			"load":
+				_leave_mansion(false)
+			"pause", "suspend":
+				mansion_visit.stopped = bool(args[1]) or (paused if args[0]=="suspend" else suspended)
+				mansion_visit.running = false
+				mansion_visit.axis = Vector2.ZERO
+				mansion_visit.drag = false
+			"save", "audio", "title", "save_rest", "sensitivity", "track_quest", "quality": pass
+			_: return
 	if rhythm:
 		match str(args[0]):
 			"pause":
@@ -340,7 +384,10 @@ func _command(args: Array) -> void:
 			suspended = false
 			paused = false
 			RenderingServer.render_loop_enabled = true
-			_configure(JSON.parse_string(str(args[1])))
+			var options: Variant = JSON.parse_string(str(args[1]))
+			if options is Dictionary:
+				if options.has("flight_save"): progress_loaded = false
+				_configure(options)
 		"suspend":
 			suspended = bool(args[1])
 			touch_move = Vector2.ZERO
@@ -968,6 +1015,7 @@ func _sync_journal(autosave := true) -> void:
 		var p:=pilot.position
 		data["saved_at"]=int(Time.get_unix_time_from_system())
 		data["world_time"]=world_time
+		data["world_day"]=world_day
 		data["location"]=[p.x,p.y,p.z]
 		data["region"]=region
 		data["heading"]=pilot.yaw
@@ -984,6 +1032,9 @@ func _sync_journal(autosave := true) -> void:
 		data["circles"]=shrines.metadata_list()
 		data["quest_state"]=quests.snapshot()
 		data["chest_stats"]=chests.stats()
+		if is_instance_valid(mansion_visit):
+			data["scarlet_interior"] = true
+			data["scarlet_room"] = mansion_visit.room_id
 		journal_snapshot = data
 		if autosave: api.progress(JSON.stringify(data))
 
@@ -1263,8 +1314,105 @@ func _social_available() -> bool:
 	return (not combat.current_boss().active and not combat.is_frozen()
 		and not pilot.is_summoning() and not tour_running and rhythm == null and not chests.is_locking_player())
 
+func scarlet_front_door() -> Vector3:
+	var front := Vector3(370.0, 0.0, -1860.78)
+	front.y = _camera_floor(front)
+	return front
+
+func _door_available() -> bool:
+	return is_instance_valid(scarlet) and _social_available() and pilot.position.distance_to(scarlet_front_door()) < 4.45
+
+func _enter_mansion() -> void:
+	if is_instance_valid(mansion_visit): return
+	if not pack.quest_flags.get("meiling_defeated", false):
+		if api: api.message("红美铃仍守着大门。先和她谈谈。")
+		return
+	if not ResourceLoader.exists(ScarletVisit.SCENE_PATH):
+		if api: api.message("馆内场景暂不可用")
+		return
+	var scene := load(ScarletVisit.SCENE_PATH) as PackedScene
+	if scene == null: return
+	var visit := ScarletVisit.new()
+	add_child(visit)
+	if not visit.build(scene, self):
+		visit.queue_free()
+		return
+	mansion_visit = visit
+	visit.left.connect(_leave_mansion)
+	visit.room_changed.connect(_on_mansion_room)
+	_park_outside()
+	_sync_root_viewport()
+	_reset_motion_input()
+	combat.set_enabled(false)
+	_clear_flight_effects()
+	pack.mark_quest_flag("scarlet_interior_visited")
+	_sync_journal()
+	if api: api.interior_mode(true)
+
+func _on_mansion_room(id: String) -> void:
+	if api and (api.has_method("scarletRoom") or (OS.has_feature("web") and api.scarletRoom)): api.scarletRoom(id)
+	_sync_music()
+	_sync_journal()
+
+func _park_outside() -> void:
+	# Artwork and AI descendants stop as a group, including the lake mirror.
+	# Keep the HUD, audio fader and the active visit outside this sleep set.
+	for node in get_children():
+		if node==mansion_visit or node==api or node==music or node==journey_overlay: continue
+		_parked_children[node] = node.process_mode
+		node.process_mode = Node.PROCESS_MODE_DISABLED
+		for view: SubViewport in node.find_children("*","SubViewport",true,false):
+			_parked_viewports[view] = view.render_target_update_mode
+			view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+func _wake_outside() -> void:
+	for node in _parked_children:
+		if is_instance_valid(node): node.process_mode = _parked_children[node]
+	for view in _parked_viewports:
+		if is_instance_valid(view): view.render_target_update_mode = _parked_viewports[view]
+	_parked_viewports.clear()
+	_parked_children.clear()
+	if is_instance_valid(scarlet): scarlet.set_world_time(world_time)
+
+func _leave_mansion(save := true) -> void:
+	if not is_instance_valid(mansion_visit): return
+	var visit := mansion_visit
+	mansion_visit = null
+	visit.hide()
+	visit.set_physics_process(false)
+	visit.queue_free()
+	_sync_root_viewport()
+	_reset_motion_input()
+	_set_hint("")
+	_wake_outside()
+	# Exterior raster budget may have changed while its rendering was parked.
+	_apply_tier(visual_budget.tier,true)
+	if api:
+		api.interior_mode(false)
+		if OS.has_feature("web"): api.flightMode(pilot.mounted)
+	_sync_music()
+	_update_pilot_camera()
+	if save: _sync_journal()
+
+# The boot overlay and an indoor visit both veto the outdoor renderer.
+# Releasing one must leave the other owner's veto intact.
+func finish_boot_render() -> void:
+	boot_render_pending = false
+	_sync_root_viewport()
+
+func _sync_root_viewport() -> void:
+	get_viewport().disable_3d = boot_render_pending or is_instance_valid(mansion_visit)
+
+func _exit_tree() -> void:
+	if boot_render_pending or is_instance_valid(mansion_visit):
+		get_viewport().disable_3d = false
+
 func _nearby() -> void:
 	selected={}
+	if _door_available():
+		selected = {"action": "scarlet_enter", "text": "推开红魔馆的正门" if pack.quest_flags.get("meiling_defeated", false) else "红魔馆正门 · 门番尚未放行"}
+		_set_hint(str(selected.text))
+		return
 	if _at_drum():
 		selected = {"action":"rhythm", "text":"神乐之夜"}
 		_set_hint("神乐之夜")
@@ -1379,10 +1527,16 @@ func _finish_dialogue(id: String) -> void:
 		api.message("获得天狗的相机 · 在留影中自拍")
 
 func _interact() -> void:
+	if is_instance_valid(mansion_visit):
+		mansion_visit.interact()
+		return
 	if paused or suspended or dialogue_active or cinematic>0 or overview or chests.is_locking_player():return
 	_nearby()
 	if selected.is_empty():return
 	match selected.action:
+		"scarlet_enter":
+			_enter_mansion()
+			return
 		"chest", "chest_lantern":
 			_set_tour(false)
 			chests.interact(selected)
@@ -1450,6 +1604,9 @@ func _interact() -> void:
 
 func _input(e:InputEvent) -> void:
 	if paused or suspended or dialogue_active:return
+	if is_instance_valid(mansion_visit):
+		mansion_visit.handle(e)
+		return
 	if chests.is_mimic_trapped():
 		if (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed):
 			chests.struggle_mimic()
@@ -1499,14 +1656,25 @@ func _lighting(dt:float=0.0) -> void:
 		displayed_phase=stage
 		api.clockPhase(stage)
 
+func _advance_world_clock(dt: float) -> void:
+	var total := world_time+dt
+	world_day += floori(total/Lighting.Clock.SECONDS)
+	world_time = fposmod(total,Lighting.Clock.SECONDS)
+
 func _process(dt:float) -> void:
 	if paused or suspended:return
+	if is_instance_valid(mansion_visit):
+		_advance_world_clock(dt)
+		mansion_visit.set_clock(world_time)
+		# Use the current room's frame budget only, not parked outdoor bullets.
+		_apply_tier(visual_budget.advance(dt,mansion_visit.raster_load()))
+		return
 	if dialogue_active:
 		meiling_story.step_dialogue(dt)
 		return
 	combat.set_enabled(not overview and cinematic <= 0.0 and not pilot.is_summoning())
 	combat.prepare_pose()
-	world_time=fposmod(world_time+dt,Lighting.Clock.SECONDS)
+	_advance_world_clock(dt)
 	if is_instance_valid(scarlet): scarlet.set_world_time(world_time)
 	if clouds: clouds.advance(world_time, dt)
 	if not pack.rest_seconds.is_empty():
@@ -1583,7 +1751,12 @@ func _configure_visuals(profile: String) -> void:
 func _apply_tier(tier: int, force := false) -> void:
 	if _perf_tier == tier and not force: return
 	_perf_tier = tier
+	if is_instance_valid(mansion_visit):
+		_update_render_scale()
+		mansion_visit.adjust_size()
+		return
 	lighting.set_perf_tier(tier)
+	# Order matters: the mobile edge finish overrides the lighting defaults.
 	_update_render_scale()
 	if is_instance_valid(clouds): clouds.set_perf_tier(tier)
 	if is_instance_valid(terrain_tiles): terrain_tiles.set_shadow_budget(tier)

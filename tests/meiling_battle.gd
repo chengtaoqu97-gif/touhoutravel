@@ -97,6 +97,60 @@ func check(condition: bool, label: String) -> void:
 
 func _initialize() -> void: run.call_deferred()
 
+func gap_count(angles: Array[float], clearance: float) -> int:
+	angles.sort()
+	var gaps := 0
+	for i in angles.size():
+		if fposmod(angles[(i+1)%angles.size()]-angles[i],TAU)>clearance:
+			gaps += 1
+	return gaps
+
+func check_spell_corridors() -> void:
+	var w := Harness.new()
+	root.add_child(w)
+	var f := w.fight
+	var field := f.field
+	f.begin()
+	f.actor.global_position = w.arena_center
+	f._focus = f.core()+Vector3.BACK*20.
+	f.cycle = 0
+	var angles: Array[float] = []
+	var aim := Vector3.BACK
+	var side := f._right(aim)
+	var up := side.cross(aim)
+	for layer in 4:
+		f._flower(layer)
+	for i in field.count:
+		var v := field.velocities[i]
+		angles.append(atan2(v.dot(up),v.dot(side)))
+	check(field.count==224 and gap_count(angles,.24)==7,"four lotus shells keep seven seams")
+	field.clear_enemy()
+	f._rain(0)
+	var high: Array[float] = []
+	var low: Array[float] = []
+	for i in field.count:
+		var v := field.velocities[i]
+		if field.turns[i] > 0.:
+			high.append(atan2(v.z,v.x))
+			check(v.normalized().y>.25,"high typhoon crown")
+		else:
+			low.append(atan2(v.z,v.x))
+			check(v.normalized().y<0.,"low typhoon wake")
+	check(high.size()==12 and low.size()==12 and gap_count(high,.90)==2 and gap_count(low,.90)==2,
+		"counterturning typhoon keeps opposite open sectors")
+	field.clear_enemy()
+	var turn_counts := [0,0]
+	for beat in 18:
+		f._spiral(beat)
+		for i in field.count:
+			var dot := field.velocities[i].normalized().dot(aim)
+			check(dot<.85,"ordinary spiral leaves a corridor around the locked aim")
+			turn_counts[0 if field.turns[i]>0. else 1] += 1
+		field.clear_enemy()
+	check(turn_counts==[126,126],"both counterwinding ribbons fire every beat")
+	f._end()
+	w.free()
+
 func check_3d_shots() -> void:
 	var w := Harness.new()
 	root.add_child(w)
@@ -217,6 +271,7 @@ func check_melee() -> void:
 func run() -> void:
 	check_3d_shots()
 	check_melee()
+	check_spell_corridors()
 	var w := Harness.new()
 	root.add_child(w)
 	var f := w.fight
@@ -269,6 +324,7 @@ func run() -> void:
 			var preview := PackedVector3Array()
 			var warnings := 0.
 			var prior_drops := field.dropped
+			var prior_emitted := field.emitted
 			check(f.active and f.phase==p and f.prep>0.,"phase order")
 			for frame in 365:
 				var dt := 1./30.
@@ -284,8 +340,13 @@ func run() -> void:
 				high = maxi(high,field.count)
 				check(field.count<=field.budget and field.shots.visible_instance_count==field.count,"pool matches drawn shots")
 				check(f.actor.global_position.y>w.arena_center.y,"above terrain")
-			print("difficulty ",level," phase ",p," peak ",high,"/",field.budget," rejected ",field.dropped-prior_drops)
-			check(field.dropped==prior_drops and high>0,"budget / visible phase "+str(p))
+			print("difficulty ",level," phase ",p," emitted ",field.emitted-prior_emitted," peak ",high,"/",field.budget," rejected ",field.dropped-prior_drops)
+			check(field.dropped==prior_drops and high<field.budget-22 and high>0,
+				"pool leaves headroom in phase "+str(p))
+			if level<=1:
+				var old: int = [0,60,432,224,330,315,537][p]
+				var minimum := 1.75 if p in [2,4,6] else 1.10
+				check(field.emitted-prior_emitted>=ceilf(old*minimum),"phase density increase "+str(p))
 			if p in [3,4,5]:
 				check(charged and warnings>=Battle.CHARGE[p]-.045,"full warning phase "+str(p))
 			f.damage(100000)

@@ -105,6 +105,15 @@ func _evaluate_all() -> Array:
 	var aya_met: bool = flags.get("aya_met", false) == true
 	var aya_done: bool = flags.get("aya_defeated", false) == true
 	var apos := _aya_pos()
+	var met_meiling := bool(flags.get("meiling_met", false))
+	var won_meiling := bool(flags.get("meiling_defeated", false))
+	var entered := bool(flags.get("scarlet_interior_visited", false))
+	var front := Vector3(370.0, 0.0, -1860.78)
+	if stage != null and stage.has_method("scarlet_front_door"):
+		front = stage.scarlet_front_door()
+	var mpos := front
+	if not won_meiling and stage != null and stage.get("meiling_story") != null and stage.meiling_story.home != Vector3.ZERO:
+		mpos = stage.meiling_story.home
 
 	var cpos := _cirno_pos()
 	var r_shore := _rumia_shore_pos()
@@ -170,6 +179,16 @@ func _evaluate_all() -> Array:
 			],
 		},
 	]
+	list.append({
+		"id": "main_anomaly_meiling", "category": "main", "chapter": "主线 · 调查异变 · 其四",
+		"title": "虹彩门番 · 红美铃", "short_title": "其四 · 红美铃",
+		"summary": "已经进入红魔馆，继续调查馆中线索" if entered else ("沿庭院通向主楼，推开红魔馆正门" if won_meiling else "前往雾之湖北岸，向红美铃打听异变"),
+		"description": "取得射命丸文的线索后，顺着雾之湖北岸前往红魔馆。说服门番红美铃后，穿过庭院，从主楼正门进入红魔馆。",
+		"location": "雾之湖畔 · 红魔馆", "time_hint": "全天均可从正门进入", "reward": "华彩乱战",
+		"status": "completed" if entered else ("active" if aya_done or won_meiling else "locked"),
+		"target": [roundi(mpos.x), roundi(mpos.y), roundi(mpos.z)],
+		"steps": [{"text": "与红美铃对话", "done": met_meiling or won_meiling}, {"text": "在虹彩结界中击败红美铃", "done": won_meiling}, {"text": "从主楼正门进入红魔馆", "done": entered}],
+	})
 	return list
 
 func active_quest() -> Dictionary:

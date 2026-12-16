@@ -1,5 +1,5 @@
 extends Node3D
-## Four Gensokyo teleportation magic circles:
+## Gensokyo teleportation magic circles:
 ## Forest of Magic (spawn), Misty Lake shore, Hakurei Shrine entrance, North Youkai Mountain.
 const Geography = preload("res://scripts/env/landscape.gd")
 const CIRCLE_SHADER := preload("res://shaders/boss/boss_magic_circle.gdshader")
@@ -11,6 +11,7 @@ const DEFINITIONS := [
 	{"id": "forest", "name": "魔法森林 · 魔法阵", "short": "魔法森林"},
 	{"id": "lake", "name": "雾之湖 · 湖畔魔法阵", "short": "雾之湖"},
 	{"id": "shrine", "name": "博丽神社 · 参道魔法阵", "short": "博丽神社"},
+	{"id": "scarlet_gate", "name": "红魔馆 · 门前魔法阵", "short": "红魔馆"},
 	{"id": "mountain", "name": "妖怪之山 · 北岭魔法阵", "short": "妖怪之山北面"},
 ]
 
@@ -34,6 +35,7 @@ func setup(world: Node) -> void:
 		"forest": geo.forest_entry + Vector2(6.5, -5.5),
 		"lake": geo.lake_spawn + Vector2(16.0, 6.0),
 		"shrine": Geography.SHRINE + Vector2(0.0, 48.0),
+		"scarlet_gate": Vector2(393.0, -1795.0),
 		"mountain": Vector2(-5370.0, -4960.0),
 	}
 	for def: Dictionary in DEFINITIONS:

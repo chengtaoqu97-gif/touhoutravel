@@ -19,6 +19,7 @@ var origin: Vector3
 var budget := LIMIT
 var count := 0
 var dropped := 0
+var emitted := 0
 var positions := PackedVector3Array()
 var velocities := PackedVector3Array()
 var kinds := PackedByteArray()
@@ -43,6 +44,7 @@ func prepare(center: Vector3, fight: Node, low: bool, difficulty: int) -> void:
 	global_position = center
 	budget = 320 if low and difficulty < 3 else LIMIT
 	dropped = 0
+	emitted = 0
 	if shots: return
 	for store in [positions,velocities,kinds,colors,turns,lifts,ages,lifetimes,grazed]:
 		store.resize(LIMIT)
@@ -145,6 +147,7 @@ func fire(at: Vector3, velocity: Vector3, color: int, kind := Kind.ORB, ttl := 3
 		return
 	var i := count
 	count += 1
+	emitted += 1
 	positions[i] = at
 	velocities[i] = velocity
 	kinds[i] = kind

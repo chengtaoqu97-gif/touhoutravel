@@ -18,6 +18,12 @@ const RUSH := [0.,0.,0.,.34,1.66,.28,0.]
 const TRACK_SEGMENTS := 18
 const LEG := .72
 const TURN := .22
+const FLOWER_PIECES := [8,8,9,11]
+const FLOWER_LIFE := [2.42,2.42,2.21,1.91]
+const RAIN_PIECES := [12,12,14,22]
+const RAIN_LIFE := [1.84,1.84,1.57,1.47]
+const SPIRAL_PIECES := [7,7,8,12]
+const SPIRAL_LIFE := [2.07,2.07,1.79,1.89]
 
 var story: Node3D
 var actor: Node3D
@@ -259,7 +265,7 @@ func _probe(player: Vector3) -> void:
 		_pulse(player,cycle)
 	else:
 		var tint: int = [0,2,4][(cycle/2)%3]
-		var n := _density(9)
+		var n := _density(13)
 		var start: Vector3 = actor.anchor("palm")
 		var aim := _forward(start,player)
 		var up := _right(aim).cross(aim)
@@ -268,62 +274,94 @@ func _probe(player: Vector3) -> void:
 			var c: int = [0,2,4][i%3]
 			field.fire(start,aim.rotated(up,angle)*(16.+float(tint)*.5),c)
 
-## Three seven-lobed rosettes inclined to the target's own flight plane.
-## The seams between their petals rotate, leaving transverse escape routes.
+func _probe_echo(player: Vector3) -> void:
+	var start: Vector3 = actor.anchor("palm")
+	var aim := _forward(start,player)
+	var up := _right(aim).cross(aim)
+	var n := _density(6)
+	for i in n:
+		var a := lerpf(-.78,.78,float(i)/(n-1))
+		var dir := (aim.rotated(up,a)+up*(.15+.1*cos(a*TAU))).normalized()
+		field.fire(start,dir*19.,[4,2,0][i%3],Barrage.Kind.ORB,2.65)
+
+## Four nested lotus corollas, with interleaved rising and sinking lips.
+## Leave the same seven broad seams through all four layers.
 func _flower(layer: int) -> void:
 	var start := core()
 	var aim := _forward(start,_focus)
 	var side := _right(aim)
 	var up := side.cross(aim)
-	var pieces := _density(5)
+	var pieces: int = FLOWER_PIECES[rematch_difficulty]
+	var ttl: float = FLOWER_LIFE[rematch_difficulty]
 	var sign_dir := 1. if layer%2==0 else -1.
 	for lobe in 7:
-		var axis := TAU*lobe/7.+cycle*.25+layer*.155
+		var axis := TAU*lobe/7.+cycle*.25+sin(layer*1.64)*.085
 		for j in pieces:
-			var u := TAU*j/pieces
-			var a := axis+.242*sin(u)
-			var radius := .49+.22*cos(u)+layer*.16
+			var u := TAU*(j+.25*layer)/pieces
+			var a := axis+.217*sin(u)
+			var radius := .40+.17*cos(u)+layer*.17
 			var spoke := side*cos(a)+up*sin(a)
 			var dir := (aim+spoke*radius).normalized()
-			field.fire(start,dir*(15.+2.*cos(u)+layer*1.65),lobe+layer,Barrage.Kind.PETAL,2.61,sign_dir*.17)
+			var speed := 14.8+2.8*cos(u)+layer*1.56
+			field.fire(start,dir*speed,lobe+layer,Barrage.Kind.PETAL,ttl,sign_dir*.112)
 
 func _ring(player: Vector3, layer: int, needles: bool) -> void:
 	var start := core()
-	var count := _density(28 if needles else 32)
+	var count := _density(36 if needles else 38)
 	var speed := 22. if needles else 13.+layer*2.4
 	var tilt := clampf((player.y-start.y)/maxf(start.distance_to(player),5.),-.62,.62)
 	for i in count:
 		var a := TAU*i/count+layer*.22+cycle*.38
-		var y := tilt+.18*sin(4.*a+layer*1.67)
+		var y := tilt+.19*sin(4.*a+layer*1.67)+.11*float(layer-1)
 		var dir := Vector3(cos(a),y,sin(a)).normalized()
+		var ttl := (2.24 if rematch_difficulty==3 else 2.55) if needles else 3.45
 		field.fire(start,dir*speed,i+layer,Barrage.Kind.NEEDLE if needles else Barrage.Kind.ORB,
-			2.55 if needles else 3.45,.18 if layer%2==0 else -.18)
+			ttl,.18 if layer%2==0 else -.18)
 
+## Staggered counter-rotating rain: a high petal crown and a low bead
+## wake. Each ring has two open sectors rather than sealing the whole sky.
 func _rain(volley: int) -> void:
-	var n := _density(10)
-	for strand in _specials():
+	var n: int = RAIN_PIECES[rematch_difficulty]
+	var ttl: float = RAIN_LIFE[rematch_difficulty]
+	var start := core()
+	var half := n/2
+	var gap := .49
+	for strand in 2:
 		var twist := 1. if strand==0 else -1.
 		for i in n:
-			var a := TAU*(i+.5*strand)/n+volley*.45*twist
-			var dir := Vector3(cos(a),.18+.35*sin(a*3.+volley*.7),sin(a)).normalized()
-			field.fire(core(),dir*(14.+float(volley%3)*1.85),i+volley+strand,
-				Barrage.Kind.ORB,2.56 if strand==0 else 1.88,.49*twist,-5.7)
+			var stage_angle := cycle*.42+.18*sin(volley*.31)+twist*.08
+			var sector := float(i/half)*PI
+			var interval := (PI-gap*2.)/float(half)
+			var a := stage_angle+sector+gap+(float(i%half)+.25+.50*strand)*interval
+			var y := (.42 if strand==0 else -.14)+.136*sin(a*3.+volley*.61)
+			var dir := Vector3(cos(a),y,sin(a)).normalized()
+			var speed := (15. if strand==0 else 17.)+float(volley%3)*1.41
+			field.fire(start,dir*speed,i+volley+strand*3,
+				Barrage.Kind.PETAL if strand==0 else Barrage.Kind.ORB,ttl,.37*twist,-4.2 if strand==0 else -2.7)
 
-func _spiral(player: Vector3, volley: int) -> void:
+## Each beat stamps two opposing ribbons. The inner strand opens and the
+## outer one folds behind her, creating an actual 3D counterwinding shell.
+## The locked aim keeps the middle free of spiral shots; only the signalled
+## palm bursts cross it. Separation is angular, not cosmetic transparency.
+func _spiral(volley: int) -> void:
 	var start := core()
-	var aim := _forward(start,player)
+	var aim := _forward(start,_focus)
 	var side := _right(aim)
 	var up := side.cross(aim)
-	var n := _density(7)
-	var sense := -1. if volley%2 else 1.
-	for j in n:
-		var angle := TAU*j/n+sense*(age*2.56)
-		var spread := .27+1.18*(.5+.5*sin(2.4*age+j*.8))
-		var radial := side*cos(angle)+up*sin(angle)
-		var dir := (aim+radial*spread).normalized()
-		if (j+volley)%4==0: dir = (radial-aim*.32).normalized()
-		var speed := 16.+5.*sin(j*1.31+age*6.4)
-		field.fire(start,dir*speed,volley+j,Barrage.Kind.SPIRAL,2.9,sense*.26)
+	var n: int = SPIRAL_PIECES[rematch_difficulty]
+	var ttl: float = SPIRAL_LIFE[rematch_difficulty]
+	for strand in 2:
+		var sense := 1. if strand==0 else -1.
+		var axle := cycle*.37+strand*PI+sense*.43*volley
+		for j in n:
+			var u := float(j)/maxi(1,n-1)
+			var angle := axle+(u-.5)*.82
+			var reach := .86+.61*u+.20*sin(.64*volley+u*PI)
+			var radial := side*cos(angle)+up*sin(angle)
+			var front := 1. if strand==0 else lerpf(.71,-.24,smoothstep(.30,.96,u))
+			var dir := (aim*front+radial*reach).normalized()
+			var speed := 15.+6.4*u+2.1*sin(.69*volley+sense*u*PI)
+			field.fire(start,dir*speed,volley+j+strand*4,Barrage.Kind.SPIRAL,ttl,sense*.16)
 
 ## Build the complete world-space track once, including terrain clearance.
 ## Preview and contact traverse exactly these vertices. No retarget after lock.
@@ -465,23 +503,26 @@ func _ranged(player: Vector3) -> void:
 			if elapsed>=_next and _beat==0:
 				_probe(player)
 				_beat = 1
+			elif _beat==1 and cycle%2==0 and elapsed>=windup+.18:
+				_probe_echo(player)
+				_beat = 2
 		2:
 			if _progress<1.: _move = "spin"
-			if _beat<3 and elapsed>=_next:
+			if _beat<4 and elapsed>=_next:
 				_flower(_beat)
 				_next += .21
 				_beat += 1
-			elif _beat==3 and elapsed>=1.5:
+			elif _beat==4 and elapsed>=1.64:
 				_fan(player,3*_specials(),.32,17.,cycle,Barrage.Kind.GUIDED)
 				_beat += 1
 		6:
 			_move = "dance"
 			_progress = fposmod(elapsed/.90,1.)
 			if elapsed>=_next:
-				_spiral(player,_beat)
+				_spiral(_beat)
 				_beat += 1
 				if _beat==9: _pulse(player,cycle)
-				_next += .118
+				_next += .108
 
 func _tick(dt: float, old: Vector3, player: Vector3) -> void:
 	_gust = Vector3.ZERO

@@ -41,6 +41,7 @@ var muzzle := Transform3D.IDENTITY
 var _damage_clock := 0.0
 var _hud_clock := 0.0
 var _previous_hud: Array = []
+var library_magic := preload("res://scripts/patchouli/outdoor.gd").new()
 var gale := preload("res://scripts/combat/maple_gale.gd").new()
 var rainbow := preload("res://scripts/combat/rainbow_rush.gd").new()
 var _field_live := false
@@ -79,6 +80,7 @@ func _ready() -> void:
 	add_child(pool)
 	add_child(gale)
 	add_child(rainbow)
+	add_child(library_magic)
 	add_child(art)
 	add_child(_waist_markers)
 	add_child(encounter)
@@ -261,6 +263,7 @@ func _sound(event: String) -> void:
 		stage.api.combatEvent(event,1)
 
 func cancel() -> void:
+	library_magic.reset()
 	rainbow.cancel()
 	held = false
 	pending_shot = false
@@ -789,6 +792,7 @@ func _set_field(active: bool) -> void:
 	_field_live = active
 
 func advance(dt: float) -> void:
+	library_magic.advance(dt)
 	rumia.field.nearby_fire = false
 	encounter.field.nearby_fire = false
 	rumia.step(dt)

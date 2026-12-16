@@ -31,6 +31,7 @@ func run() -> void:
 	root.add_child(w)
 	await process_frame
 	w.set_process(false)
+	w.low=true
 	var s:Node=w.meiling_story
 	var f:Node=s.fight
 	check(s.home.z>Site.ORIGIN.y+Site.FRONT and s.home.y>5.,"gatekeeper stands by the exterior gate on dry ground")
@@ -67,9 +68,25 @@ func run() -> void:
 	f.strike()
 	check(w.combat.hp==2,"melee contact costs one heart, repeat contact respects invulnerability")
 	var stages: Array[int]=[]
+	perch(w,s.arena_center+Vector3.BACK*17.)
+	# Start from the real gate interaction, then exercise each phase while
+	# walking the dry apron. Preserve the earlier one-life loss for victory.
+	f.immune=999.
+	var fpool: Node = f.field
 	for i in range(1,7):
-		f.prep=0.
+		var before: int = fpool.emitted
+		var peak := 0
+		for frame in 156:
+			var rotation := float(frame)/30.*.31+float(i)*.51
+			var at: Vector3 = s.arena_center+Vector3(sin(rotation),0.,cos(rotation))*17.
+			at.y = w._camera_floor(at)
+			w.pilot.position = at
+			take_a_turn(w,1./30.,1)
+			peak=maxi(peak,fpool.count)
 		stages.append(f.phase)
+		print("world phase %d: %d 3D projectiles, peak %d/%d" % [i,fpool.emitted-before,peak,fpool.budget])
+		check(fpool.emitted>before and peak>0 and peak<fpool.budget-22 and fpool.dropped==0,
+			"real ground-level phase %d stays inside low-quality pool" % i)
 		f.damage(f.hud_max_hp()+1)
 	check(stages==[1,2,3,4,5,6] and not f.active,"all six parts visited in order and end cleanly")
 	check(f.field.count==0 and s.can_rematch() and w.pack.rainbow_unlocked,"first clear grants skill, clears shots and makes the guard neutral")

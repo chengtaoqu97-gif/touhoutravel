@@ -1,0 +1,878 @@
+[gd_scene load_steps=83 format=3]
+
+[ext_resource type="PackedScene" path="res://architecture/scarlet_interior/scarlet_interior.glb" id="1_art"]
+[ext_resource type="PackedScene" path="res://architecture/scarlet_interior/remilia_door.glb" id="2_door"]
+
+[sub_resource type="BoxShape3D" id="Collider_0"]
+size = Vector3(15, 0.228, 20)
+
+[sub_resource type="BoxShape3D" id="Collider_1"]
+size = Vector3(15, 0.28, 20)
+
+[sub_resource type="BoxShape3D" id="Collider_2"]
+size = Vector3(5.3, 8.15, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_3"]
+size = Vector3(4.4, 2.21, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_4"]
+size = Vector3(5.3, 8.15, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_5"]
+size = Vector3(4, 8.15, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_6"]
+size = Vector3(4, 3, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_7"]
+size = Vector3(12, 8.15, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_8"]
+size = Vector3(15, 8.15, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_12"]
+size = Vector3(0.59, 6.6, 0.59)
+
+[sub_resource type="BoxShape3D" id="Collider_20"]
+size = Vector3(8, 0.228, 8)
+
+[sub_resource type="BoxShape3D" id="Collider_21"]
+size = Vector3(8, 0.28, 8)
+
+[sub_resource type="BoxShape3D" id="Collider_22"]
+size = Vector3(0.9, 4.8, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_23"]
+size = Vector3(3.6, 0.31, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_24"]
+size = Vector3(3.5, 4.8, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_25"]
+size = Vector3(8, 4.8, 0.31)
+
+[sub_resource type="ConvexPolygonShape3D" id="Collider_27"]
+points = PackedVector3Array(-14.6, 0, -13, -11, 0, -13, -14.6, -4.5, -25, -11, -4.5, -25, -14.6, -0.44, -13, -11, -0.44, -13, -14.6, -4.94, -25, -11, -4.94, -25)
+
+[sub_resource type="BoxShape3D" id="Collider_28"]
+size = Vector3(12, 8.35, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_30"]
+size = Vector3(3.84, 0.28, 12)
+
+[sub_resource type="BoxShape3D" id="Collider_35"]
+size = Vector3(0.9, 4.8, 0.31)
+
+[sub_resource type="ConvexPolygonShape3D" id="Collider_38"]
+points = PackedVector3Array(11, 0, -13, 14.6, 0, -13, 11, 4.5, -25, 14.6, 4.5, -25, 11, -0.44, -13, 14.6, -0.44, -13, 11, 4.06, -25, 14.6, 4.06, -25)
+
+[sub_resource type="BoxShape3D" id="Collider_42"]
+size = Vector3(6, 0.228, 9)
+
+[sub_resource type="BoxShape3D" id="Collider_43"]
+size = Vector3(6, 0.28, 9)
+
+[sub_resource type="BoxShape3D" id="Collider_44"]
+size = Vector3(0.7, 4.62, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_45"]
+size = Vector3(4.6, 0.07, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_47"]
+size = Vector3(9, 4.62, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_48"]
+size = Vector3(1, 4.62, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_49"]
+size = Vector3(3.6, 0.17, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_50"]
+size = Vector3(1.4, 4.62, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_52"]
+size = Vector3(7, 0.228, 3)
+
+[sub_resource type="BoxShape3D" id="Collider_53"]
+size = Vector3(7, 0.28, 3)
+
+[sub_resource type="BoxShape3D" id="Collider_54"]
+size = Vector3(2.44, 3.85, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_55"]
+size = Vector3(2.72, 0.37, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_56"]
+size = Vector3(1.84, 3.85, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_57"]
+size = Vector3(3, 3.85, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_58"]
+size = Vector3(1.4, 3.85, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_59"]
+size = Vector3(3.6, 0.02, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_60"]
+size = Vector3(2, 3.85, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_62"]
+size = Vector3(4.64, 4.65, 0.34)
+
+[sub_resource type="BoxShape3D" id="Collider_63"]
+size = Vector3(4.4, 0.228, 10)
+
+[sub_resource type="BoxShape3D" id="Collider_64"]
+size = Vector3(4.4, 0.28, 10)
+
+[sub_resource type="BoxShape3D" id="Collider_65"]
+size = Vector3(4.4, 5.37, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_66"]
+size = Vector3(1.18, 5.37, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_67"]
+size = Vector3(2.74, 1.82, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_68"]
+size = Vector3(6.08, 5.37, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_69"]
+size = Vector3(4.685, 5.37, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_70"]
+size = Vector3(2.63, 1.835, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_71"]
+size = Vector3(2.685, 5.37, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_72"]
+size = Vector3(7.8, 0.228, 7.7)
+
+[sub_resource type="BoxShape3D" id="Collider_73"]
+size = Vector3(7.8, 0.28, 7.7)
+
+[sub_resource type="BoxShape3D" id="Collider_74"]
+size = Vector3(7.8, 4.3, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_76"]
+size = Vector3(7.7, 4.3, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_77"]
+size = Vector3(1.32, 0.94, 2.54)
+
+[sub_resource type="BoxShape3D" id="Collider_78"]
+size = Vector3(5.7, 1.36, 0.72)
+
+[sub_resource type="BoxShape3D" id="Collider_80"]
+size = Vector3(7.6, 0.228, 16.2)
+
+[sub_resource type="BoxShape3D" id="Collider_81"]
+size = Vector3(7.6, 0.28, 16.2)
+
+[sub_resource type="BoxShape3D" id="Collider_82"]
+size = Vector3(7.6, 4.12, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_83"]
+size = Vector3(16.2, 4.12, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_85"]
+size = Vector3(2.25, 4.12, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_86"]
+size = Vector3(2.74, 0.57, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_87"]
+size = Vector3(11.21, 4.12, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_88"]
+size = Vector3(2.29, 0.96, 2.29)
+
+[sub_resource type="BoxShape3D" id="Collider_90"]
+size = Vector3(0.43, 1.1, 0.37)
+
+[sub_resource type="BoxShape3D" id="Collider_100"]
+size = Vector3(3.27, 3.56, 0.34)
+
+[sub_resource type="BoxShape3D" id="Collider_101"]
+size = Vector3(10, 0.228, 11)
+
+[sub_resource type="BoxShape3D" id="Collider_102"]
+size = Vector3(10, 0.28, 11)
+
+[sub_resource type="BoxShape3D" id="Collider_103"]
+size = Vector3(10, 4.18, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_104"]
+size = Vector3(11, 4.18, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_105"]
+size = Vector3(3.64, 4.18, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_106"]
+size = Vector3(2.72, 0.7, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_109"]
+size = Vector3(3.11, 0.86, 4.23)
+
+[sub_resource type="BoxShape3D" id="Collider_110"]
+size = Vector3(0.28, 3.08, 0.28)
+
+[sub_resource type="BoxShape3D" id="Collider_114"]
+size = Vector3(1.044, 0.94, 0.986)
+
+[sub_resource type="BoxShape3D" id="Collider_115"]
+size = Vector3(0.95, 0.848, 1.58)
+
+[sub_resource type="BoxShape3D" id="Collider_116"]
+size = Vector3(9.34, 0.228, 8.16)
+
+[sub_resource type="BoxShape3D" id="Collider_117"]
+size = Vector3(9.34, 0.28, 8.16)
+
+[sub_resource type="BoxShape3D" id="Collider_118"]
+size = Vector3(9.34, 4.26, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_119"]
+size = Vector3(8.16, 4.26, 0.31)
+
+[sub_resource type="BoxShape3D" id="Collider_122"]
+size = Vector3(3.11, 0.86, 3.67164)
+
+[sub_resource type="BoxShape3D" id="Collider_128"]
+size = Vector3(2.714, 3.516, 0.201)
+
+[node name="ScarletInteriorSet" type="Node3D"]
+
+[node name="Architecture" parent="." instance=ExtResource("1_art")]
+
+[node name="InteriorStatics" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="RemiliaDoor" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="DoorMesh" parent="RemiliaDoor" instance=ExtResource("2_door")]
+
+[node name="Shape_0" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_0")
+position = Vector3(0, -0.114, -5)
+
+[node name="Shape_1" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_1")
+position = Vector3(0, 8.29, -5)
+
+[node name="Shape_2" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_2")
+position = Vector3(-4.85, 4.075, -15.155)
+
+[node name="Shape_3" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_3")
+position = Vector3(0, 7.045, -15.155)
+
+[node name="Shape_4" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_4")
+position = Vector3(4.85, 4.075, -15.155)
+
+[node name="Shape_5" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_5")
+position = Vector3(7.655, 4.075, -13)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_6" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_6")
+position = Vector3(7.655, 6.65, -9)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_7" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_7")
+position = Vector3(7.655, 4.075, -1)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_8" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_8")
+position = Vector3(1.8982025e-17, 4.075, 5.155)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_9" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_7")
+position = Vector3(-7.655, 4.075, -1)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_10" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_6")
+position = Vector3(-7.655, 6.65, -9)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_11" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_5")
+position = Vector3(-7.655, 4.075, -13)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_12" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_12")
+position = Vector3(-7.19, 3.3, -14.18)
+
+[node name="Shape_13" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_12")
+position = Vector3(-7.19, 3.3, -6.25)
+
+[node name="Shape_14" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_12")
+position = Vector3(-7.19, 3.3, -0.72)
+
+[node name="Shape_15" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_12")
+position = Vector3(-7.19, 3.3, 4.11)
+
+[node name="Shape_16" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_12")
+position = Vector3(7.19, 3.3, -14.18)
+
+[node name="Shape_17" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_12")
+position = Vector3(7.19, 3.3, -6.25)
+
+[node name="Shape_18" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_12")
+position = Vector3(7.19, 3.3, -0.72)
+
+[node name="Shape_19" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_12")
+position = Vector3(7.19, 3.3, 4.11)
+
+[node name="Shape_20" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_20")
+position = Vector3(-11.5, -0.114, -9)
+
+[node name="Shape_21" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_21")
+position = Vector3(-11.5, 4.94, -9)
+
+[node name="Shape_22" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_22")
+position = Vector3(-15.05, 2.4, -13.155)
+
+[node name="Shape_23" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_23")
+position = Vector3(-12.8, 4.645, -13.155)
+
+[node name="Shape_24" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_24")
+position = Vector3(-9.25, 2.4, -13.155)
+
+[node name="Shape_25" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_25")
+position = Vector3(-11.5, 2.4, -4.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_26" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_25")
+position = Vector3(-15.655, 2.4, -9)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_27" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_27")
+
+[node name="Shape_28" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_28")
+position = Vector3(-14.755, -0.325, -19)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_29" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_28")
+position = Vector3(-10.845, -0.325, -19)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_30" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_30")
+position = Vector3(-12.8, 3.99, -19)
+
+[node name="Shape_31" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_20")
+position = Vector3(11.5, -0.114, -9)
+
+[node name="Shape_32" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_21")
+position = Vector3(11.5, 4.94, -9)
+
+[node name="Shape_33" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_24")
+position = Vector3(9.25, 2.4, -13.155)
+
+[node name="Shape_34" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_23")
+position = Vector3(12.8, 4.645, -13.155)
+
+[node name="Shape_35" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_35")
+position = Vector3(15.05, 2.4, -13.155)
+
+[node name="Shape_36" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_25")
+position = Vector3(15.655, 2.4, -9)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_37" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_25")
+position = Vector3(11.5, 2.4, -4.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_38" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_38")
+
+[node name="Shape_39" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_28")
+position = Vector3(10.845, 4.175, -19)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_40" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_28")
+position = Vector3(14.755, 4.175, -19)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_41" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_30")
+position = Vector3(12.8, 8.49, -19)
+
+[node name="Shape_42" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_42")
+position = Vector3(-13, -4.614, -29.5)
+
+[node name="Shape_43" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_43")
+position = Vector3(-13, 0.26, -29.5)
+
+[node name="Shape_44" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_44")
+position = Vector3(-15.65, -2.19, -34.155)
+
+[node name="Shape_45" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_45")
+position = Vector3(-13, 0.085, -34.155)
+
+[node name="Shape_46" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_44")
+position = Vector3(-10.35, -2.19, -34.155)
+
+[node name="Shape_47" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_47")
+position = Vector3(-9.845, -2.19, -29.5)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_48" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_48")
+position = Vector3(-10.5, -2.19, -24.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_49" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_49")
+position = Vector3(-12.8, 0.035, -24.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_50" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_50")
+position = Vector3(-15.3, -2.19, -24.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_51" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_47")
+position = Vector3(-16.155, -2.19, -29.5)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_52" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_52")
+position = Vector3(12.5, 4.386, -26.5)
+
+[node name="Shape_53" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_53")
+position = Vector3(12.5, 8.49, -26.5)
+
+[node name="Shape_54" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_54")
+position = Vector3(10.22, 6.425, -28.155)
+
+[node name="Shape_55" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_55")
+position = Vector3(12.8, 8.165, -28.155)
+
+[node name="Shape_56" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_56")
+position = Vector3(15.08, 6.425, -28.155)
+
+[node name="Shape_57" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_57")
+position = Vector3(16.155, 6.425, -26.5)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_58" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_58")
+position = Vector3(15.3, 6.425, -24.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_59" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_59")
+position = Vector3(12.8, 8.34, -24.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_60" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_60")
+position = Vector3(10, 6.425, -24.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_61" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_57")
+position = Vector3(8.845, 6.425, -26.5)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_62" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_62")
+position = Vector3(-13, -2.21, -34)
+
+[node name="Shape_63" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_63")
+position = Vector3(0, -0.114, -20)
+
+[node name="Shape_64" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_64")
+position = Vector3(0, 5.51, -20)
+
+[node name="Shape_65" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_65")
+position = Vector3(0, 2.685, -25.155)
+
+[node name="Shape_66" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_66")
+position = Vector3(2.355, 2.685, -24.41)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_67" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_67")
+position = Vector3(2.355, 4.46, -22.45)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_68" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_68")
+position = Vector3(2.355, 2.685, -18.04)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_69" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_69")
+position = Vector3(-2.355, 2.685, -17.3425)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_70" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_70")
+position = Vector3(-2.355, 4.4525, -21)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_71" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_71")
+position = Vector3(-2.355, 2.685, -23.6575)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_72" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_72")
+position = Vector3(-6.1, -0.114, -21.15)
+
+[node name="Shape_73" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_73")
+position = Vector3(-6.1, 4.44, -21.15)
+
+[node name="Shape_74" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_74")
+position = Vector3(-6.1, 2.15, -25.155)
+
+[node name="Shape_75" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_74")
+position = Vector3(-6.1, 2.15, -17.145)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_76" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_76")
+position = Vector3(-10.155, 2.15, -21.15)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_77" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_77")
+position = Vector3(-6.53, 0.47, -21.13)
+
+[node name="Shape_78" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_78")
+position = Vector3(-6.18, 0.68, -24.56)
+
+[node name="Shape_79" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_78")
+position = Vector3(-6.18, 0.68, -17.74)
+
+[node name="Shape_80" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_80")
+position = Vector3(6, -0.114, -26.9)
+
+[node name="Shape_81" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_81")
+position = Vector3(6, 4.26, -26.9)
+
+[node name="Shape_82" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_82")
+position = Vector3(6, 2.06, -35.155)
+
+[node name="Shape_83" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_83")
+position = Vector3(9.955, 2.06, -26.9)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_84" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_82")
+position = Vector3(6, 2.06, -18.645)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_85" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_85")
+position = Vector3(2.045, 2.06, -19.925)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_86" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_86")
+position = Vector3(2.045, 3.835, -22.42)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_87" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_87")
+position = Vector3(2.045, 2.06, -29.395)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_88" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_88")
+position = Vector3(6.12, 0.48, -30.44)
+
+[node name="Shape_89" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_88")
+position = Vector3(6.12, 0.48, -25.74)
+
+[node name="Shape_90" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(7.73, 0.55, -30.44)
+
+[node name="Shape_91" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(6.6175174, 0.55, -28.908799)
+
+[node name="Shape_92" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(4.8174826, 0.55, -29.493666)
+
+[node name="Shape_93" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(4.8174826, 0.55, -31.386334)
+
+[node name="Shape_94" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(6.6175174, 0.55, -31.971201)
+
+[node name="Shape_95" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(7.73, 0.55, -25.74)
+
+[node name="Shape_96" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(6.6175174, 0.55, -24.208799)
+
+[node name="Shape_97" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(4.8174826, 0.55, -24.793666)
+
+[node name="Shape_98" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(4.8174826, 0.55, -26.686334)
+
+[node name="Shape_99" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_90")
+position = Vector3(6.6175174, 0.55, -27.271201)
+
+[node name="Shape_100" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_100")
+position = Vector3(0, 1.78, -24.722)
+
+[node name="Shape_101" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_101")
+position = Vector3(12.8, 4.386, -33.5)
+
+[node name="Shape_102" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_102")
+position = Vector3(12.8, 8.82, -33.5)
+
+[node name="Shape_103" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_103")
+position = Vector3(12.8, 6.59, -39.155)
+
+[node name="Shape_104" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_104")
+position = Vector3(17.955, 6.59, -33.5)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_105" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_105")
+position = Vector3(15.98, 6.59, -27.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_106" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_106")
+position = Vector3(12.8, 8.33, -27.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_107" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_105")
+position = Vector3(9.62, 6.59, -27.845)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_108" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_104")
+position = Vector3(7.645, 6.59, -33.5)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_109" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_109")
+position = Vector3(13.07, 4.93, -35.61)
+
+[node name="Shape_110" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_110")
+position = Vector3(11.522, 6.04, -37.721)
+
+[node name="Shape_111" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_110")
+position = Vector3(11.522, 6.04, -33.499)
+
+[node name="Shape_112" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_110")
+position = Vector3(14.618, 6.04, -37.721)
+
+[node name="Shape_113" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_110")
+position = Vector3(14.618, 6.04, -33.499)
+
+[node name="Shape_114" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_114")
+position = Vector3(10.7, 4.97, -36.72)
+
+[node name="Shape_115" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_115")
+position = Vector3(16.27, 4.923, -32.81)
+
+[node name="Shape_116" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_116")
+position = Vector3(-20.71, -4.614, -28.73)
+
+[node name="Shape_117" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_117")
+position = Vector3(-20.71, -0.1, -28.73)
+
+[node name="Shape_118" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_118")
+position = Vector3(-20.71, -2.37, -32.965)
+
+[node name="Shape_119" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_119")
+position = Vector3(-15.885, -2.37, -28.73)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Shape_120" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_118")
+position = Vector3(-20.71, -2.37, -24.495)
+rotation = Vector3(0, -3.1415927, 0)
+
+[node name="Shape_121" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_119")
+position = Vector3(-25.535, -2.37, -28.73)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="Shape_122" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_122")
+position = Vector3(-21.98, -4.07, -29.19)
+
+[node name="Shape_123" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_110")
+position = Vector3(-23.528, -2.96, -31.022348)
+
+[node name="Shape_124" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_110")
+position = Vector3(-23.528, -2.96, -27.357652)
+
+[node name="Shape_125" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_110")
+position = Vector3(-20.432, -2.96, -31.022348)
+
+[node name="Shape_126" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_110")
+position = Vector3(-20.432, -2.96, -27.357652)
+
+[node name="Shape_127" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("Collider_114")
+position = Vector3(-24.35, -4.03, -30.3)
+
+[node name="Shape_128" type="CollisionShape3D" parent="RemiliaDoor"]
+shape = SubResource("Collider_128")
+position = Vector3(12.8, 6.26, -28)
+
+[node name="PlayerSpawn" type="Marker3D" parent="."]
+position = Vector3(0, 0, 2.4)
+rotation = Vector3(0, 0, 0)
+
+[node name="ExitPoint" type="Marker3D" parent="."]
+position = Vector3(0, 0, 4.15)
+rotation = Vector3(0, 3.1415927, 0)
+
+[node name="FeastPoint" type="Marker3D" parent="."]
+position = Vector3(0, 0, -24)
+rotation = Vector3(0, 0, 0)
+
+[node name="LibraryPoint" type="Marker3D" parent="."]
+position = Vector3(-13, -4.5, -33.1)
+rotation = Vector3(0, 0, 0)
+
+[node name="FlandrePoint" type="Marker3D" parent="."]
+position = Vector3(-14.85, -4.5, -28.4)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="RemiliaPoint" type="Marker3D" parent="."]
+position = Vector3(12.8, 4.5, -27.25)
+rotation = Vector3(0, -0, 0)
+
+[node name="TeaPoint" type="Marker3D" parent="."]
+position = Vector3(3.25, 0, -22.45)
+rotation = Vector3(0, -1.3734008, 0)
+
+[node name="KitchenPoint" type="Marker3D" parent="."]
+position = Vector3(-3.25, 0, -21)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="HallCamera" type="Marker3D" parent="."]
+position = Vector3(0, 1.59, 3.6)
+rotation = Vector3(0.11134314, 0, 0)
+
+[node name="LibraryCamera" type="Marker3D" parent="."]
+position = Vector3(-13, -2.75, -35.36)
+rotation = Vector3(0.28737142, 0, 0)
+
+[node name="LibraryGalleryCamera" type="Marker3D" parent="."]
+position = Vector3(-25, 5.84, -52.2)
+rotation = Vector3(-0.38524943, -1.7309513, 0)
+
+[node name="RemiliaCamera" type="Marker3D" parent="."]
+position = Vector3(12.8, 6.15, -28.8)
+rotation = Vector3(0.0266592, -0.084306733, 0)
+
+[node name="TeaCamera" type="Marker3D" parent="."]
+position = Vector3(4.1, 1.58, -22.65)
+rotation = Vector3(0.0084629143, -0.23178295, 0)
+
+[node name="KitchenCamera" type="Marker3D" parent="."]
+position = Vector3(-3.32, 1.58, -20.59)
+rotation = Vector3(0.10274926, 1.2735035, 0)
+
+[node name="FlandreCamera" type="Marker3D" parent="."]
+position = Vector3(-17.53, -2.92, -26.31)
+rotation = Vector3(-0.075405844, 0.93038587, 0)

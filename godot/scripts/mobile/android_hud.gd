@@ -1200,7 +1200,7 @@ func hint(value: String) -> void:
 		return
 	var gate := value.contains("红美铃")
 	var regular := _title_font() if ui_theme in ["wa","note"] else BODY_FONT
-	interact_button.add_theme_font_override("font", GATE_FONT if gate else regular)
+	interact_button.add_theme_font_override("font", preload("res://scripts/interior/scarlet_ui.otf") if is_instance_valid(world.mansion_visit) or value.contains("红魔馆") else (GATE_FONT if gate else regular))
 	interact_button.text = ("采 · " + value) if not gate and ui_theme != "classic" and not value.is_empty() else value
 	interact_button.visible = not value.is_empty()
 func message(value: String) -> void:
@@ -1870,3 +1870,22 @@ func _show_quests(filter_cat: String = "all", selected_id: String = "") -> void:
 		int(tally.get("points", 0)), int(tally.get("fairy", 0)), int(tally.get("kedama", 0)),
 		int(tally.get("sunflower", 0)), int(tally.get("phantom", 0))], 14))
 	_button(bag_rows, "关闭", bag.hide, false)
+
+func scarletRoom(id: String) -> void:
+	run_button.button_pressed = false
+	run_button.visible = id == "library"
+	if run_button.visible:
+		run_button.disabled = false
+		_place(run_button,8,96)
+		(run_button.get_node("Art") as TextureRect).texture = _tex("run")
+
+func interior_mode(active: bool) -> void:
+	run_button.button_pressed = false
+	run_button.visible = not active
+	up_button.visible = not active and mounted_now
+	down_button.visible = not active and mounted_now
+	if not active: flightMode(mounted_now)
+	minimap.visible = not active
+	mount_button.visible = not active
+	jump_button.visible = not active and not mounted_now
+	seat_button.visible = not active and mounted_now

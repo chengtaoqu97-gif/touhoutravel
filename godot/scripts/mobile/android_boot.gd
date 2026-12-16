@@ -62,6 +62,7 @@ func _open_world(has_request: bool) -> void:
 		_stage("场景初始化失败 · A02，请检查安装包版本")
 		return
 	world.set("android_recovery", _recovery)
+	world.set("boot_render_pending", true)
 	world.connect("android_stage", _stage)
 	world.connect("android_ready", _reveal.bind(world), CONNECT_ONE_SHOT)
 	get_tree().root.add_child(world)
@@ -77,7 +78,7 @@ func _reveal(world: Node) -> void:
 	_stage("正在绘制第一帧")
 	await RenderingServer.frame_post_draw
 	await get_tree().process_frame
-	get_viewport().disable_3d = false
+	world.finish_boot_render()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	get_parent().hide()

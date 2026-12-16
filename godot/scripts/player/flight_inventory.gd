@@ -50,6 +50,7 @@ const RECIPES := {
 const WILD_KEYS := ["points", "fairy", "kedama", "sunflower", "phantom", "offerings"]
 const GOALS := ["hotpot", "alchemy", "ridge", "visit"]
 
+var study := preload("res://scripts/patchouli/study.gd").new()
 var amounts := PackedInt32Array()
 var completed := {}
 const DAY_SECONDS := preload("res://scripts/env/day_cycle.gd").SECONDS
@@ -100,6 +101,7 @@ static func is_attack_potion(item: int) -> bool:
 	return item >= POTION_STARBOMB and item <= POTION_METEOR
 
 func restore(data: Dictionary, legacy: Variant = null) -> void:
+	study.restore(data.get("patchouli_study", {}))
 	var source: Variant = data.get("items", legacy)
 	if source is Array:
 		for i in mini(source.size(), ITEMS.size()):
@@ -305,6 +307,6 @@ static func category_of(item: int) -> String:
 	return "daily"
 
 func snapshot() -> Dictionary:
-	return {"camera_drop":[camera_drop.x,camera_drop.y,camera_drop.z], "wind_unlocked":wind_unlocked, "rainbow_unlocked":rainbow_unlocked, "feather_drops":feather_drops,
+	return {"patchouli_study":study.save(), "camera_drop":[camera_drop.x,camera_drop.y,camera_drop.z], "wind_unlocked":wind_unlocked, "rainbow_unlocked":rainbow_unlocked, "feather_drops":feather_drops,
 		"feather_pos":[feather_pos.x,feather_pos.y,feather_pos.z],
 		"dusk_drops":dusk_drops,"moon_unlocked":moon_unlocked,"rumia_met_day":rumia_met_day,"dusk_pos":[dusk_pos.x,dusk_pos.y,dusk_pos.z],"rest_seconds":rest_seconds.duplicate(),"pending_crystals":pending_crystals,"ice_unlocked":ice_unlocked,"crystal_pending":crystal_pending,"crystal_pos":[crystal_pos.x,crystal_pos.y,crystal_pos.z],"items": Array(amounts), "wild": wild.duplicate(), "seen": seen.keys(), "capacity": CAPACITY, "used": total(), "goals": completed.duplicate(), "activated_circles": activated_circles.duplicate(), "last_circle": last_circle, "equipped_skills": equipped_skills.duplicate(), "quest_flags": quest_flags.duplicate(), "tracked_quest": tracked_quest, "opened_chests": opened_chests.duplicate(), "unsealed_chests": unsealed_chests.duplicate()}

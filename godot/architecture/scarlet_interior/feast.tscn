@@ -1,0 +1,258 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="PackedScene" path="res://architecture/scarlet_interior/feast.glb" id="1_art"]
+[ext_resource type="Script" path="res://scripts/interior/scarlet_annex.gd" id="2_logic"]
+
+[sub_resource type="BoxShape3D" id="Collider_0"]
+size = Vector3(46, 0.228, 94)
+
+[sub_resource type="BoxShape3D" id="Collider_1"]
+size = Vector3(5.7, 5, 0.55)
+
+[sub_resource type="BoxShape3D" id="Collider_2"]
+size = Vector3(0.34, 20.54, 94)
+
+[sub_resource type="BoxShape3D" id="Collider_3"]
+size = Vector3(46, 20.54, 0.34)
+
+[sub_resource type="BoxShape3D" id="Collider_6"]
+size = Vector3(46, 0.52, 94)
+
+[sub_resource type="BoxShape3D" id="Collider_7"]
+size = Vector3(1.07, 15.02, 1.07)
+
+[sub_resource type="BoxShape3D" id="Collider_32"]
+size = Vector3(6.11, 4.49, 1.57)
+
+[sub_resource type="BoxShape3D" id="Collider_33"]
+size = Vector3(1.61, 16.81, 94)
+
+[sub_resource type="BoxShape3D" id="Collider_34"]
+size = Vector3(5.3, 1.18, 11.89)
+
+[sub_resource type="BoxShape3D" id="Collider_47"]
+size = Vector3(1.21, 14.98, 1.21)
+
+[node name="Feast" type="Node3D"]
+script = ExtResource("2_logic")
+
+[node name="Kit" parent="." instance=ExtResource("1_art")]
+
+[node name="Solids" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="Shape_0" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_0")
+position = Vector3(0, -0.114, 0)
+
+[node name="Shape_1" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_1")
+position = Vector3(0, 2.47, 46.75)
+
+[node name="Shape_2" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_2")
+position = Vector3(-23.17, 10.27, 0)
+
+[node name="Shape_3" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_3")
+position = Vector3(0, 10.27, -47.17)
+
+[node name="Shape_4" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_2")
+position = Vector3(23.17, 10.27, 0)
+
+[node name="Shape_5" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_3")
+position = Vector3(0, 10.27, 47.17)
+
+[node name="Shape_6" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_6")
+position = Vector3(0, 20.81, 0)
+
+[node name="Shape_7" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, -42)
+
+[node name="Shape_8" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, -35)
+
+[node name="Shape_9" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, -28)
+
+[node name="Shape_10" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, -21)
+
+[node name="Shape_11" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, -14)
+
+[node name="Shape_12" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, -7)
+
+[node name="Shape_13" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, 0)
+
+[node name="Shape_14" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, 7)
+
+[node name="Shape_15" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, 14)
+
+[node name="Shape_16" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, 21)
+
+[node name="Shape_17" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, 28)
+
+[node name="Shape_18" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, 35)
+
+[node name="Shape_19" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(-15, 7.51, 42)
+
+[node name="Shape_20" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, -42)
+
+[node name="Shape_21" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, -35)
+
+[node name="Shape_22" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, -28)
+
+[node name="Shape_23" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, -21)
+
+[node name="Shape_24" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, -14)
+
+[node name="Shape_25" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, -7)
+
+[node name="Shape_26" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, 7)
+
+[node name="Shape_27" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, 14)
+
+[node name="Shape_28" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, 21)
+
+[node name="Shape_29" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, 28)
+
+[node name="Shape_30" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, 35)
+
+[node name="Shape_31" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_7")
+position = Vector3(15, 7.51, 42)
+
+[node name="Shape_32" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_32")
+position = Vector3(0, 2.28, -46.06)
+
+[node name="Shape_33" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_33")
+position = Vector3(-22.54, 8.41, 0)
+
+[node name="Shape_34" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(-10, 0.59, -35)
+
+[node name="Shape_35" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(-10, 0.59, -21)
+
+[node name="Shape_36" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(-10, 0.59, -7)
+
+[node name="Shape_37" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(-10, 0.59, 7)
+
+[node name="Shape_38" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(-10, 0.59, 21)
+
+[node name="Shape_39" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(-10, 0.59, 35)
+
+[node name="Shape_40" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_33")
+position = Vector3(22.54, 8.41, 0)
+
+[node name="Shape_41" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(10, 0.59, -35)
+
+[node name="Shape_42" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(10, 0.59, -21)
+
+[node name="Shape_43" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(10, 0.59, -7)
+
+[node name="Shape_44" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(10, 0.59, 7)
+
+[node name="Shape_45" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(10, 0.59, 21)
+
+[node name="Shape_46" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_34")
+position = Vector3(10, 0.59, 35)
+
+[node name="Shape_47" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_47")
+position = Vector3(-14.18, 7.49, -44.12)
+
+[node name="Shape_48" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_47")
+position = Vector3(-8.09, 7.49, -44.12)
+
+[node name="Shape_49" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_47")
+position = Vector3(8.09, 7.49, -44.12)
+
+[node name="Shape_50" type="CollisionShape3D" parent="Solids"]
+shape = SubResource("Collider_47")
+position = Vector3(14.18, 7.49, -44.12)
+
+[node name="PlayerSpawn" type="Marker3D" parent="."]
+position = Vector3(0, 0.05, 44.5)
+
+[node name="ExitPoint" type="Marker3D" parent="."]
+position = Vector3(0, 0, 46.3)
+
+[node name="Clock" type="Marker3D" parent="."]
+position = Vector3(0, 10.82, -45.33)
+
+[node name="Portrait" type="Marker3D" parent="."]
+position = Vector3(22.75, 9.8, 0)
