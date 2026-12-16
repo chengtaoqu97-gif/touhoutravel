@@ -3,6 +3,7 @@ extends CanvasLayer
 ## v0.16: three switchable skins (原作 / 手账 / 和风) plus the v0.15 look ("经典").
 
 const Inventory = preload("res://scripts/player/flight_inventory.gd")
+const SkillPower = preload("res://scripts/combat/skill_power.gd")
 const Meter = preload("res://scripts/boss/health_meter.gd")
 const PrologueManga = preload("res://scripts/mobile/prologue_manga.gd")
 const GalgameDialogue = preload("res://scripts/mobile/galgame_dialogue.gd")
@@ -495,7 +496,7 @@ func _build() -> void:
 	hp_meter.custom_minimum_size = Vector2(74, 20)
 	hp_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hp_row.add_child(hp_meter)
-	heal_button = _button(hp_row, "治愈-50P", func(): world._command(["combat","heal"]), false)
+	heal_button = _button(hp_row, "治愈-%dP" % SkillPower.HEAL_COST, func(): world._command(["combat","heal"]), false)
 	heal_button.custom_minimum_size = Vector2(76, 24)
 	heal_button.visible = current_hp < current_max_hp
 	autofire_button = _button(hp_row, "自射:开", func(): world._command(["combat","autofire"]), false)
@@ -617,7 +618,7 @@ func _build() -> void:
 	shoot_button.button_up.connect(func(): world._command(["combat","release"]))
 	var skill := Vector2(59,118) if ui_theme == "wa" else Vector2(70,70)
 	laser_button = _icon_button(cluster,"激光","laser",func(): world._command(["combat","laser"]),skill)
-	spark_button = _icon_button(cluster,"极限火花","spark",func(): world._command(["combat","spark"]),skill)
+	spark_button = _icon_button(cluster,"极限火花 · Q · %d P" % SkillPower.SPARK_COST,"spark",func(): world._command(["combat","spark"]),skill)
 	ice_button = _icon_button(cluster,"冰锥","ice",func(): world._command(["combat","ice"]),skill)
 	moon_button = _icon_button(cluster,"宵暗月光弹","moon",func(): world._command(["combat","moon"]),skill)
 	if ui_theme == "wa":
@@ -638,7 +639,7 @@ func _build() -> void:
 	else:
 		_place(wind_button,167,160)
 	wind_button.hide()
-	rainbow_button = _icon_button(cluster,"华彩乱战 · N · 0 P · 冷却 4.5 秒","rainbow",func(): world._command(["combat","rainbow"]),Vector2(65,65))
+	rainbow_button = _icon_button(cluster,"华彩乱战 · N · %d P · 冷却 4.5 秒" % SkillPower.RAINBOW_COST,"rainbow",func(): world._command(["combat","rainbow"]),Vector2(65,65))
 	# Top of the same arc, left of the broom and the side-seat toggle.
 	if ui_theme=="wa":
 		_place(rainbow_button,200,242)
@@ -1253,7 +1254,7 @@ func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String 
 	_refresh_stats()
 func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3,auto_fire: bool = true,locked_name: String = "",freeze_left: float = 0.0, wind_on: bool = false, wind_cd: float = 0.0, mimic_progress: float = -1.0, rainbow_on: bool = false, rainbow_cd: float = 0.0) -> void:
 	var dirty := false
-	if absf(pmeter.power - power) > 0.2:
+	if pmeter.power != power:
 		pmeter.power = power
 		pmeter.queue_redraw()
 		dirty = true
@@ -1267,7 +1268,7 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 		dirty = true
 	if is_instance_valid(heal_button):
 		heal_button.visible = hp < max_hp
-		heal_button.disabled = power < 50.0
+		heal_button.disabled = not enabled or hp >= max_hp or power < SkillPower.HEAL_COST
 	if is_instance_valid(autofire_button):
 		autofire_button.text = "自射:开" if auto_fire else "自射:关"
 	if is_instance_valid(lock_label):
@@ -1288,19 +1289,23 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 	var laser_eq: bool = world.pack.is_skill_equipped("laser") if world != null else true
 	var spark_eq: bool = world.pack.is_skill_equipped("spark") if world != null else true
 	wind_button.visible = wind_on
-	wind_button.disabled = not enabled or mode!="idle" or wind_cd>.001 or freeze_left>0.
+	wind_button.disabled = power < SkillPower.SKILL_COST or not enabled or mode!="idle" or wind_cd>.001 or freeze_left>0.
 	_seal(wind_button,wind_cd/4.)
 	rainbow_button.visible = rainbow_on
-	rainbow_button.disabled = not enabled or mode!="idle" or rainbow_cd>.001 or freeze_left>0.0 or mimic_progress>=0.0
+	rainbow_button.disabled = power < SkillPower.RAINBOW_COST or not enabled or mode!="idle" or rainbow_cd>.001 or freeze_left>0.0 or mimic_progress>=0.0
 	if rainbow_on:
 		_seal(rainbow_button,rainbow_cd/4.5)
 	laser_button.visible = laser_eq
-	laser_button.disabled = not enabled or not laser_eq or (mode!="laser" and laser_wait>0.01)
+	laser_button.disabled = not enabled or not laser_eq or (mode!="laser" and (power < SkillPower.SKILL_COST or mode!="idle" or laser_wait>0.01 or freeze_left>0.))
 	_highlight(laser_button, mode == "laser")
 	_seal(laser_button,left/5. if mode=="laser" else laser_wait/7.)
 	spark_button.visible = spark_eq
-	spark_button.disabled = not enabled or not spark_eq or power < 100.0 or spark_wait>0.01
-	_seal(spark_button,spark_wait/4.,power>=199.5 and spark_wait<=0.01)
+	spark_button.disabled = not enabled or not spark_eq or power < SkillPower.SPARK_COST or mode not in ["idle","laser"] or spark_wait>0.01 or freeze_left>0.
+	_seal(spark_button,spark_wait/4.,power>=SkillPower.MAX_POWER and spark_wait<=0.01)
+
+	if not last_boss.is_empty():
+		ice_button.disabled = power < SkillPower.SKILL_COST or last_boss[8] > .01
+		moon_button.disabled = power < SkillPower.SKILL_COST or last_boss[11] > .01
 
 func _seal(button: Button, remaining: float, charged := false) -> void:
 	var mat := button.get_meta("seal") as ShaderMaterial
@@ -1341,10 +1346,10 @@ func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: in
 		create_tween().tween_property(boss_caption,"modulate:a",1.,.25)
 	last_caption=label
 	moon_button.visible=moon_learned
-	moon_button.disabled=moon_cd>.01
+	moon_button.disabled=pmeter.power < SkillPower.SKILL_COST or moon_cd>.01
 	_seal(moon_button,moon_cd/4.)
 	ice_button.visible = learned
-	ice_button.disabled = cooldown>.01
+	ice_button.disabled = pmeter.power < SkillPower.SKILL_COST or cooldown>.01
 	_seal(ice_button,cooldown/3.5)
 
 func ice_chime(kind: String) -> AudioStreamWAV:
@@ -1701,7 +1706,7 @@ func _show_circle(cid: String) -> void:
 	var skills := [["laser", "激光魔法", true], ["spark", "恋符「极限火花」", true], ["ice", "冰锥攻击", world.pack.ice_unlocked], ["moon", "宵暗月光弹", world.pack.moon_unlocked], ["wind","疾风红叶刃",world.pack.wind_unlocked], ["rainbow","华彩乱战",world.pack.rainbow_unlocked]]
 	for sk in skills:
 		var sid: String = str(sk[0])
-		var sname: String = str(sk[1])
+		var sname: String = "%s · %dP" % [sk[1],SkillPower.cost(sid)]
 		var unlocked: bool = bool(sk[2])
 		if not unlocked:
 			var locked_btn := _button(skill_grid, sname + "（未领悟）", Callable(), false)
@@ -1716,7 +1721,7 @@ func _show_circle(cid: String) -> void:
 			rainbow_row.add_theme_font_override("font", GATE_FONT)
 			rainbow_row.icon = preload("res://scripts/mobile/rainbow.svg")
 			rainbow_row.add_theme_constant_override("icon_max_width",30)
-			rainbow_row.tooltip_text = "N · 扇形七彩星弹 · 0 P · 冷却 4.5 秒"
+			rainbow_row.tooltip_text = "N · 扇形七彩星弹 · %d P · 冷却 4.5 秒" % SkillPower.RAINBOW_COST
 	bag_rows.add_child(_panel_label("③ 传送 · 前往已激活魔法阵（传送后自动设为复活点）", 19, true))
 	for c in circles:
 		if not (c is Dictionary): continue

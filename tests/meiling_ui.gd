@@ -76,7 +76,36 @@ func run() -> void:
 		hud.combatState(0.,0.,0.,0.,"idle",true,3,3,true,"",0.,true,0.,-1.,true,4.5)
 		check(hud.rainbow_button.visible and hud.rainbow_button.disabled,"cooldown blocks input")
 		hud.combatState(0.,0.,0.,0.,"idle",true,3,3,true,"",0.,true,0.,-1.,true,0.)
-		check(not hud.rainbow_button.disabled and hud.spark_button.disabled,"0 P leaves only free skill ready")
+		check(hud.rainbow_button.disabled and hud.spark_button.disabled,"0 P blocks skills")
+		hud.combatState(9.,0.,0.,0.,"idle",true,2,3,true,"",0.,true,0.,-1.,true,0.)
+		var command_count := world.commands.size()
+		touch.position = hud.spark_button.get_global_rect().get_center()
+		touch.pressed = true
+		hud._input(touch)
+		touch.pressed = false
+		hud._input(touch)
+		check(hud.spark_button.disabled and hud.rainbow_button.disabled and hud.heal_button.disabled and world.commands.size()==command_count,"9 P: native tap blocked "+theme)
+		hud.combatState(10.,0.,0.,0.,"idle",true,2,3,true,"",0.,true,0.,-1.,true,0.)
+		check(not hud.rainbow_button.disabled and hud.spark_button.disabled and hud.heal_button.disabled,"10 P Rainbow, not Spark or heal "+theme)
+		hud.combatState(99.,0.,0.,0.,"idle",true,2,3,true,"",0.,true,0.,-1.,true,0.)
+		touch.pressed = true
+		hud._input(touch)
+		touch.pressed = false
+		hud._input(touch)
+		check(hud.spark_button.disabled and world.commands.size()==command_count,"99 P: native Spark blocked "+theme)
+		hud.combatState(100.,0.,0.,0.,"idle",true,2,3,true,"",0.,true,0.,-1.,true,0.)
+		check(not hud.spark_button.disabled,"100 P enables Spark "+theme)
+		touch.pressed = true
+		hud._input(touch)
+		touch.pressed = false
+		hud._input(touch)
+		check(world.commands.size()==command_count+1 and world.commands.back()==["combat","spark"],"100 P: native tap Spark once "+theme)
+		hud.combatState(100.,0.,0.,4.,"charge",true,2,3,true,"",0.,true,0.,-1.,true,0.)
+		check(hud.spark_button.disabled,"Spark cooldown still blocks touch "+theme)
+		hud.combatState(49.,0.,0.,0.,"idle",true,2,3,true,"",0.,true,0.,-1.,true,0.)
+		check(hud.heal_button.disabled and hud.heal_button.text.contains("50P"),"heal disabled at 49 P "+theme)
+		hud.combatState(50.,0.,0.,0.,"idle",true,2,3,true,"",0.,true,0.,-1.,true,0.)
+		check(not hud.heal_button.disabled,"heal enabled at 50 P "+theme)
 		hud.bossState(true,250,600,4,3,9,Battle.TITLES[4],true,0.,"红美铃",true,0.)
 		check(hud.boss_line.text=="红美铃  ★★☆" and is_equal_approx(hud.boss_meter.fraction,250./600.),"one bar, spent star visible")
 		var rect := hud.rainbow_button.get_global_rect()

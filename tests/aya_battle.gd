@@ -125,7 +125,10 @@ func check_gale(w: Node, combat: Node) -> void:
 	combat.power=0.
 	combat.set_enabled(true)
 	combat.command("wind")
-	check(gale.cooldown==4. and combat.power==0. and gale.active,"no P cost, 4s cooldown")
+	check(gale.cooldown==0. and not gale.active,"wind cannot start without P")
+	combat.power=10.
+	combat.command("wind")
+	check(gale.cooldown==4. and combat.power==0. and gale.active,"10 P, 4s cooldown")
 	var from: Vector3=loc+Vector3.UP*55.
 	gale.at=from
 	gale.facing=Basis.IDENTITY

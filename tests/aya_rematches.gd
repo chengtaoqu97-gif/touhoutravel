@@ -92,5 +92,5 @@ func run() -> void:
 	check(w.pack.feather_drops==0 and w.pack.camera_drop==Vector3.ZERO and not w.dialogue_active,"rematch does not repeat first rewards or story epilogue")
 	print("Top ridge mobile budget peak: ",peak)
 	w.queue_free()
-	await process_frame
+	for _frame in 5: await process_frame
 	quit(failed)

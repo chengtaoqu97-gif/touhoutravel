@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 
-BUILD = "v29.0"
+BUILD = "v30.0"
 ENGINE_BUILD = "v26.0"  # Reuse the unchanged Godot 4.6.3 Web runtime.
 ENGINE = f"game-{ENGINE_BUILD}"
 BOOT = f"boot-{BUILD}.json"

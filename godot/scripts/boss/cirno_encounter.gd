@@ -1,4 +1,5 @@
 extends Node3D
+var duty := preload("res://scripts/boss/character_schedule.gd").new("cirno")
 const Pose = preload("res://scripts/boss/cirno_pose.gd")
 const Field = preload("res://scripts/boss/ice_field.gd")
 const Patterns = preload("res://scripts/boss/ice_patterns.gd")
@@ -114,7 +115,7 @@ func configure(world: Node, caster: Node) -> void:
 	field.friendly.publish_bounds()
 	reward.visible = stage.pack.crystal_pending
 	reward.position = stage.pack.crystal_pos if stage.pack.crystal_pending else home
-	actor.visible = not stage.pack.rest_seconds.has("cirno")
+	duty.reset(stage, actor)
 	last_player = core()
 	hud.clear()
 	publish()
@@ -153,22 +154,22 @@ func reset_fight() -> void:
 
 func return_to_lake() -> void:
 	reset_fight()
-	actor.show()
+	duty.reset(stage, actor)
 	last_player = core()
 	publish()
-	announce("琪露诺已在雾之湖恢复元气")
+	announce("琪露诺已在雾之湖恢复元气" if duty.present() else "琪露诺休息好了，下一次当值时会回到雾之湖")
 
 func announce(text: String) -> void:
 	if stage.api:stage.api.message(text)
 
 func can_rematch() -> bool:
-	return stage != null and not active and actor.visible and stage.pack.quest_flags.has("cirno_defeated") and not stage.pack.rest_seconds.has("cirno")
+	return stage != null and not active and duty.present() and actor.visible and stage.pack.quest_flags.has("cirno_defeated") and not stage.pack.rest_seconds.has("cirno")
 
 func max_hp() -> int:
 	return MAX_HP * maxi(1, rematch_difficulty)
 
 func begin() -> void:
-	if stage.pack.quest_flags.has("cirno_defeated") or stage.pack.rest_seconds.has("cirno") or active or not actor.visible: return
+	if stage.pack.quest_flags.has("cirno_defeated") or stage.pack.rest_seconds.has("cirno") or active or not actor.visible or not duty.present(): return
 	_begin(0)
 
 func begin_rematch(difficulty: int) -> void:
@@ -303,9 +304,15 @@ func step(dt: float) -> void:
 	var player := core()
 	if field.friendly.count>0:field.step_friendly(dt,combat)
 	if reward.visible:claim(dt,player)
-	if not active and stage.pack.rest_seconds.has("cirno"): actor.hide()
 	if active or barrier.level>0.:barrier.advance(dt,active)
-	if actor.visible and (active or player.distance_squared_to(actor.position)<220.*220.):
+	var on_duty := active or duty.advance(stage,actor,home,dt)
+	if not on_duty:
+		if duty.travelling() and player.distance_squared_to(actor.position)<220.*220.:
+			actor.animate(dt,duty.velocity,(duty.velocity-velocity).limit_length(1.)/maxf(.02,dt),
+				actor.position+duty.velocity,0,0.,patterns)
+		velocity = duty.velocity
+		patrol_goal = home
+	if on_duty and actor.visible and (active or player.distance_squared_to(actor.position)<220.*220.):
 		clock += dt
 		if not active and not stage.pack.quest_flags.has("cirno_defeated") and not combat.current_boss().active and not stage.dialogue_active and player.distance_squared_to(actor.position)<=35.*35.:
 			stage.start_dialogue("cirno_intro", INTRO_LINES)

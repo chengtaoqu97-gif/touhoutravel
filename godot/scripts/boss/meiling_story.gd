@@ -1,4 +1,5 @@
 extends Node3D
+var duty := preload("res://scripts/boss/character_schedule.gd").new("meiling")
 ## Scarlet Mansion gatekeeper. A deliberate interaction, not a proximity ambush.
 const Site = preload("res://scripts/env/scarlet_site.gd")
 const Pose = preload("res://scripts/boss/meiling_pose.gd")
@@ -66,6 +67,7 @@ func configure(world: Node) -> void:
 	arena_center.y = stage._camera_floor(arena_center)
 	fight.bind(self)
 	battle_reset()
+	duty.reset(stage,actor)
 
 func is_defeated() -> bool:
 	return stage != null and stage.pack.quest_flags.get("meiling_defeated",false)==true
@@ -74,10 +76,10 @@ func has_pending_reward() -> bool:
 	return is_defeated() and not stage.pack.rainbow_unlocked
 
 func can_rematch() -> bool:
-	return is_defeated() and not has_pending_reward() and not fight.active and not talking
+	return duty.present() and is_defeated() and not has_pending_reward() and not fight.active and not talking
 
 func can_talk() -> bool:
-	return stage != null and not fight.active and not talking and not can_rematch()
+	return stage != null and duty.present() and not fight.active and not talking and not can_rematch()
 
 func begin_rematch(level: int) -> void:
 	if can_rematch() and level in [1,2,3] and _reachable():
@@ -162,11 +164,23 @@ func step(dt: float, player: Vector3) -> void:
 		_label.hide()
 		fight.step(dt)
 		return
+	if talking:
+		step_dialogue(dt)
+		return
 	var close := player.distance_squared_to(home)<145.*145.
+	if not duty.advance(stage,actor,home,dt):
+		_label.hide()
+		actor.visible = close and duty.travelling()
+		if actor.visible:
+			if duty.velocity.length_squared() > .01:
+				actor.rotation.y=lerp_angle(actor.rotation.y,atan2(duty.velocity.x,duty.velocity.z),1.-exp(-dt*6.))
+			actor.step(dt,"travel",0.,duty.velocity)
+		return
 	actor.visible=close
 	_label.visible=close and player.distance_squared_to(home)<28.*28.
 	if not close: return
 	if _sleep:
+		actor.rotation.y=lerp_angle(actor.rotation.y,-.16,1.-exp(-dt*5.))
 		actor.step(dt,"sleep")
 	else:
 		var facing := player-home
@@ -175,7 +189,7 @@ func step(dt: float, player: Vector3) -> void:
 		actor.step(dt,"idle")
 
 func radar_entries(player: Vector3) -> Array:
-	if fight.active or Vector2(home.x-player.x,home.z-player.z).length_squared()>420.*420.: return []
+	if fight.active or not duty.present() or Vector2(home.x-player.x,home.z-player.z).length_squared()>420.*420.: return []
 	return [[roundi(home.x),roundi(home.z),7]]
 
 static func lines(script: Array) -> Array:

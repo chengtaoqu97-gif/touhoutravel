@@ -1,8 +1,7 @@
 extends RefCounted
 ## One ledger per inventory/slot. The caller supplies the game's monotonic day,
 ## never the device's wall clock. Rental is a one-off purchase of the lesson.
-const BASIC_COST := 0
-const CARD_COST := 100
+const SkillPower = preload("res://scripts/combat/skill_power.gd")
 const MAX_TRUST := 120
 const DAILY_LIMIT := 30
 const BOOKS := [
@@ -62,15 +61,11 @@ func cycle() -> void:
 			return
 
 func cost() -> int:
-	return CARD_COST if selected >= 10 else BASIC_COST
+	return int(SkillPower.SKILL_COST)
 
 func pay(combat: Node) -> bool:
 	if not has_book(selected) or cooldown > 0.0: return false
-	if selected < 10 and combat.has_method("spend_skill_power"):
-		if not combat.spend_skill_power("book_" + str(selected)): return false
-	else:
-		if combat.power < cost(): return false
-		combat.add_power(-cost())
+	if not combat.spend_skill_power("book"): return false
 	cooldown = COOLDOWNS[selected]
 	return true
 

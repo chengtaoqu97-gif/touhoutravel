@@ -1,4 +1,5 @@
 extends Node3D
+var duty := preload("res://scripts/boss/character_schedule.gd").new("aya")
 ## Mountain airspace, dialogue and six-stage encounter. One moving model is shared.
 var fight := preload("res://scripts/boss/aya_battle.gd").new()
 
@@ -119,13 +120,13 @@ func configure(world: Node) -> void:
 	fight.bind(self)
 	_ring_outer.show()
 	_ring_inner.show()
-	visible = not stage.pack.rest_seconds.has("aya")
+	duty.reset(stage, self)
 	_label.text = NEUTRAL_LABEL if can_rematch() else ARENA_LABEL
 	_ring_outer.visible = not can_rematch()
 	_ring_inner.visible = not can_rematch()
 
 func can_rematch() -> bool:
-	return (stage != null and not fight.active
+	return (stage != null and duty.present() and not fight.active
 		and stage.pack.quest_flags.get("aya_defeated",false) == true
 		and not stage.pack.rest_seconds.has("aya"))
 
@@ -163,10 +164,16 @@ func step(dt: float, player_pos: Vector3, busy: bool) -> void:
 	if fight.active:
 		fight.step(dt)
 		return
-	var resting: bool = stage.pack.rest_seconds.has("aya")
-	visible = not resting
-	if resting:
+	if not duty.advance(stage,self,home,dt):
 		_patrolling = false
+		_label.hide()
+		_ring_outer.hide()
+		_ring_inner.hide()
+		if duty.travelling() and player_pos.distance_squared_to(position)<225.*225.:
+			actor.animate(dt,duty.velocity,((duty.velocity-velocity)/maxf(.001,dt)).limit_length(45.),
+				position+duty.velocity,0.,0.,1.,false)
+		velocity = duty.velocity
+		_armed = true
 		return
 	var neutral := can_rematch()
 	_ring_outer.visible = not neutral
@@ -226,7 +233,7 @@ func _with_mimic_easter_egg(base: Array, is_intro: bool) -> Array:
 	return lines
 
 func trigger_intro() -> void:
-	if stage == null or stage.pack.quest_flags.get("aya_defeated",false) == true: return
+	if stage == null or not duty.present() or stage.pack.quest_flags.get("aya_defeated",false) == true: return
 	if is_instance_valid(actor):
 		actor.trigger_camera_snap()
 	if stage != null:
@@ -245,7 +252,7 @@ func trigger_outro() -> void:
 		stage.start_dialogue("aya_outro", _with_mimic_easter_egg(OUTRO_LINES, false))
 
 func radar_entries(player_pos: Vector3) -> Array:
-	if stage != null and stage.pack.rest_seconds.has("aya"):
+	if not duty.present() or (stage != null and stage.pack.rest_seconds.has("aya")):
 		return []
 	var d := Vector2(player_pos.x - home.x, player_pos.z - home.z).length()
 	if d <= 420.0:

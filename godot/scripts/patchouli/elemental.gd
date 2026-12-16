@@ -226,8 +226,7 @@ func _seals(player: Vector3) -> void:
 func special(key: String) -> bool:
 	if not live: return false
 	if key == "heal":
-		if combat.power < 50.0 or combat.hp >= 3: return false
-		combat.add_power(-50.0)
+		if combat.hp >= combat.MAX_HP or not combat.spend_skill_power("heal"): return false
 		combat.hp += 1
 		return true
 	if prep > 0.0: return false
@@ -238,17 +237,14 @@ func special(key: String) -> bool:
 	if skill_cd > 0.0 or not inventory.is_skill_equipped(key): return false
 	if not key in ["spark","laser","wind","ice","moon","rainbow","potion"]: return false
 	if key in ["wind","ice","moon","rainbow"] and inventory.get(key + "_unlocked") != true: return false
-	if key == "spark":
-		if combat.power < 100: return false
-		combat.add_power(-100)
-	elif key == "potion":
+	if key == "potion":
 		var found := false
 		for id in range(30,26,-1):
 			if inventory.take_one(id):
 				found = true
 				break
 		if not found: return false
-	elif combat.has_method("spend_skill_power") and not combat.spend_skill_power(key):
+	elif not combat.spend_skill_power(key):
 		return false
 	skill = key
 	repeats = {"spark":12, "laser":8, "wind":2, "ice":5, "moon":5, "rainbow":12, "potion":1}[key]
@@ -307,8 +303,7 @@ func advance(dt: float, core: Vector3) -> String:
 		fire_cd = 1.0 / 7.5
 		var aim := (origin + (origin-old_origin) * 11.0 - core).normalized()
 		var side := aim.cross(Vector3.UP).normalized()
-		var spread := 1 if combat.power >= 100 else 0
-		if combat.has_method("basic_shot_count"): spread = 2 if combat.basic_shot_count() >= 5 else 1
+		var spread := 2 if combat.basic_shot_count() == 5 else 1
 		for k in range(-spread, spread + 1):
 			stars.launch(core + Vector3.UP*0.25, (aim + side * 0.055*k) * 36., Color("#ffec87"), 0.81, 0.14, true,0,0,4)
 	if repeats > 0:

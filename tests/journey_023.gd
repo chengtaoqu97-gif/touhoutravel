@@ -126,7 +126,7 @@ func run() -> void:
 	combat.set_enabled(true)
 	combat.power = combat.MAX_POWER
 	w._command(["combat","spark"])
-	check(combat.mode=="charge" and combat.power==100., "Spark still spends 100 P to charge")
+	check(combat.mode=="charge" and combat.power==100., "Spark spends 100 P to charge")
 	for _i in 10: combat.advance(.1)
 	check(combat.mode=="spark" and combat._field_live and combat.wind_strength>0., "Spark beam and wind remain live")
 	for _i in 32: combat.advance(.1)

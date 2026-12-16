@@ -128,5 +128,5 @@ func run() -> void:
 		await process_frame
 	_check(FileAccess.get_file_as_string(voyage.LEGACY)==legacy,"legacy save remains byte-for-byte")
 	world.queue_free()
-	await process_frame
+	for _frame in 5: await process_frame
 	quit(failures)

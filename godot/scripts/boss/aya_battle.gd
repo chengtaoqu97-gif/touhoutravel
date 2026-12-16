@@ -104,7 +104,7 @@ func _dash_period() -> float:
 	return _dash_cycle()*5.+2.3*_special_gap()
 
 func begin(difficulty := 0) -> void:
-	if active or combat.current_boss().active or stage.pack.rest_seconds.has("aya"): return
+	if active or not story.duty.present() or combat.current_boss().active or stage.pack.rest_seconds.has("aya"): return
 	if stage.pilot.position.distance_to(home)>41.: return
 	rematch_difficulty = clampi(difficulty,0,3)
 	active = true

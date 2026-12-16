@@ -143,9 +143,12 @@ func step_enemy(dt: float, last: Vector3, player: Vector3, encounter: Node) -> v
 func moonshot(origin: Vector3, direction: Vector3) -> bool:
 	return friendly.add(origin,direction*35.,Kind.MOON,3.8,rng.randf())>=0
 
-func volley(origin: Vector3, direction: Vector3, up: Vector3) -> void:
+func volley(origin: Vector3, direction: Vector3, up: Vector3) -> bool:
+	# Atomic reservation: don't charge for a partial or missing volley.
+	if friendly.positions.size() - friendly.count < 5: return false
 	for i in range(-2,3):
 		friendly.add(origin,direction.rotated(up,i*.093)*48.,Kind.PLAYER,3.2,rng.randf())
+	return true
 
 func step_friendly(dt: float, combat: Node) -> void:
 	for i in range(friendly.count-1,-1,-1):

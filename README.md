@@ -4,9 +4,9 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.28.0 · 远山与琉璃**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=280) · [Android 并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.28.0) · [更新说明](docs/release-v0.28.0.md)
+**v0.30.0 · 幻想乡的一天**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=300) · [Android 并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.30.0) · [更新说明](docs/release-v0.30.0.md)
 
-手机自动档以 1080p 为目标。打开设置可以查看实际 3D 分辨率。靠近红魔馆看红砖和彩窗的昼夜变化，或走上博丽神社的石阶观察朱漆和瓦片。保留此前的[红美铃六阶段战斗](docs/release-v0.27.0.md)和原有存档。
+角色按游戏内日程离开或返回；帕秋莉全天在大图书馆。常规攻击技能和全部藏书每次 10 P，极限火花仍为 100 P，星光治愈仍为 50 P。达到 200 P 时普通攻击打出五枚星弹。保留原有存档、[v0.29.0 红魔馆与帕秋莉](docs/release-v0.29.0.md)和 [v0.28.0 移动画质设置](docs/release-v0.28.0.md)。
 
 首次击败琪露诺、露米娅或射命丸文后，等她们复活，再在各自活动范围内找她们交谈。可选「再战」「闲聊」或「离开」。再战可选普通、困难或最高难度。最高难度为 3 倍血量、2 倍普通弹幕、2 倍特殊攻击，特殊攻击间隔缩短 25%。
 
@@ -19,7 +19,7 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 - **浏览器**支持桌面键鼠和手机触屏，需要支持 WebGL 2 的浏览器。[打开游戏](https://chengtaoqu97-gif.github.io/touhoutravel/)
 - **Android** 支持 Android 7.0 及以上，需 64 位系统（ARM64 或 x86-64）和 OpenGL ES 3.0。原生 APK 自带关卡资源，可离线玩。
 - **网页导出包**可在本地静态服务器运行。[查看发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.21.2.1)
-- **寻找露米娅**　白天到雾之湖南岸，在观蛙告示牌东侧的水边与她交谈。午夜从魔法森林起点面向小径抬头，她会在半径 5.5 米内绕圈飞行，向她靠近即可挑战。湖边可直接与她交谈。[新版实机截图](docs/rumia-moto.webp)
+- **寻找露米娅**　在她当值的白天（隔一天轮一次）到雾之湖南岸，在观蛙告示牌东侧的水边与她交谈。午夜从魔法森林起点面向小径抬头，她会在半径 5.5 米内绕圈飞行，向她靠近即可挑战。湖边可直接与她交谈。[新版实机截图](docs/rumia-moto.webp)
 
 
 ## 运行

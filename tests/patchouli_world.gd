@@ -45,6 +45,45 @@ func _run() -> void:
 	w.world_time=599.9
 	w._process(.2)
 	check(w.world_day==day+1,"clock rolls in battle")
+	# Test the actual library combat adapter and pool, not just the cost helper.
+	var core: Vector3 = room.walker.position + Vector3.UP*1.1
+	w.combat.auto_fire=false
+	b.prep=0.
+	b.wait=1000.
+	for points in [0., 199.99, 200.]:
+		w.combat.power=points
+		b.stars.clear()
+		b.fire_once=true
+		b.fire_cd=0.
+		b.advance(.01,core)
+		check(b.stars.count==(5 if points==200. else 3),"library primary shot count on %.2f P" % points)
+	b.stars.clear()
+	b.enemy.clear()
+	b.invincible=0.
+	w.combat.power=0.
+	b.enemy.launch(core+Vector3(-.2,.66,0),Vector3.RIGHT*.1,Color.WHITE,1.,.16)
+	check(b.advance(.1,core)=="graze" and w.combat.power==5.,"successful indoor graze grants exactly +1 extra P")
+	w.combat.power=9.
+	w.combat.hp=2
+	check(not b.special("heal") and not b.special("laser") and w.combat.power==9.,"library ordinary skills refuse <10 P")
+	w.combat.power=49.
+	check(not b.special("heal") and w.combat.hp==2 and w.combat.power==49.,"library heal cannot spend 49 P")
+	w.combat.power=50.
+	check(b.special("heal") and w.combat.hp==3 and w.combat.power==0.,"library heal charges exactly 50 P")
+	w.combat.power=50.
+	check(not b.special("heal") and w.combat.power==50.,"library full health cannot charge")
+	w.combat.power=10.
+	check(b.special("laser") and w.combat.power==0. and not b.special("laser"),"library laser costs 10 once")
+	b.skill_cd=0.
+	w.combat.power=99.
+	press(w,KEY_Q)
+	check(w.combat.power==99. and b.skill_cd==0.,"library keyboard Spark: 99 P rejected")
+	w.combat.power=100.
+	press(w,KEY_Q)
+	check(w.combat.power==0. and b.skill_cd==4. and b.skill=="spark","library keyboard Spark: 100 P exactly")
+	w.combat.power=100.
+	press(w,KEY_Q)
+	check(w.combat.power==100.,"library keyboard Spark: repeated key cannot double-charge")
 	w.combat.power=200
 	w.combat.auto_fire=true
 	var limit:=0
@@ -55,6 +94,23 @@ func _run() -> void:
 	check(e.state=="after","auto fire defeats six phases in %d fixed frames (no damage to tester)" % limit)
 	for i in 3: press(w,KEY_SPACE)
 	check(e.state=="neutral" and w.pack.quest_flags.get("patchouli_defeated",false),"outro persistence")
+	var tracked := [w.combat.rumia.actor, w.combat.encounter.actor, w.aya_story, w.meiling_story.actor]
+	var outdoors := []
+	for actor: Node3D in tracked: outdoors.push_back([actor.global_position,actor.visible])
+	var indoors := true
+	var parked := true
+	for d in range(8):
+		for t in [0.,60.,360.,450.,599.99]:
+			w.world_time=t
+			w._process(.005)
+			e.tick(.005,false,false)
+			indoors = indoors and is_instance_valid(e) and e.available and e.state=="neutral" and e.actor.visible
+			for i in tracked.size():
+				var other: Node3D = tracked[i]
+				parked = parked and other.global_position==outdoors[i][0] and other.visible==outdoors[i][1]
+		w._process(.01)
+	check(indoors and w.world_day==day+9,"Patchouli remains at her desk through eight live day and night cycles")
+	check(parked and w.combat.process_mode==Node.PROCESS_MODE_DISABLED,"outdoor NPC positions and visibility stay parked indoors while shared days advance")
 	room.walker.position=e.center+Vector3(0,0,2.0)
 	w._command(["interact"])
 	check(e.state=="social","mobile visit")
@@ -79,11 +135,34 @@ func _run() -> void:
 	magic._input(key)
 	check(w.pack.study.selected==0,"U cycles learned magic")
 	key.keycode=KEY_K
+	w.combat.power=9.
 	magic._input(key)
+	check(w.combat.power==9. and w.pack.study.cooldown==0.,"outdoor book refuses <10 P")
+	w.combat.power=10.
+	magic._input(key)
+	check(w.combat.power==0.,"outdoor book consumes 10 P")
 	w.combat.advance(.02)
 	check(w.pack.study.cooldown>1.5 and magic.caster.wave==1,"K starts learned magic in normal outdoor combat")
 	for i in 150: w.combat.advance(.016)
 	check(magic.caster.field.count==0 and w.pack.study.cooldown<=0.0,"outdoor shots recycle")
+	# Exercise the touchscreen grimoire against real tier-3 unlocks and spell gates.
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	touch.position = magic.card.get_global_rect().get_center()
+	w.pack.study.trust = 120
+	w.pack.amounts[13] = 20
+	for i in range(10,15):
+		check(w.pack.study.borrow(w.pack,i), "learn tier-3 book " + str(i))
+		w.pack.study.cooldown=0.
+		w.combat.power=9.
+		magic._input(touch)
+		check(w.combat.power==9. and w.pack.study.cooldown==0.,"touch advanced book at 9 P " + str(i))
+		w.combat.power=10.
+		magic._input(touch)
+		check(w.combat.power==0. and w.pack.study.cooldown>0.,"touch advanced book at 10 P " + str(i))
+		w.combat.power=10.
+		magic._input(touch)
+		check(w.combat.power==10.,"touch advanced book rejects duplicate " + str(i))
 	w.queue_free()
 	await process_frame
 	print("WORLD PATCHOULI ",passes,"/",passes+failures," passed")

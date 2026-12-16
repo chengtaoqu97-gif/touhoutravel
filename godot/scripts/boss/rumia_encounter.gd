@@ -1,4 +1,6 @@
 extends Node3D
+const Schedule = preload("res://scripts/boss/character_schedule.gd")
+var duty := Schedule.new("rumia")
 const Pose = preload("res://scripts/boss/rumia_pose.gd")
 const Patterns = preload("res://scripts/boss/dusk_patterns.gd")
 const Inv = preload("res://scripts/player/flight_inventory.gd")
@@ -160,7 +162,7 @@ func reset() -> void:
 	darkness_rect.hide()
 	pounce_line.hide()
 	if world != null:
-		actor.visible = not world.pack.rest_seconds.has("rumia")
+		duty.reset(world,actor)
 		actor.position = routine.neutral_point(0.,world.geo) if defeated_once() else routine.point(world.geo)
 		home = routine.forest
 		dome.position = home-Vector3.UP*9.
@@ -192,21 +194,22 @@ func revive() -> void:
 	reset()
 	routine.configure(world.geo, clock_time())
 	actor.position = routine.neutral_point(0.,world.geo) if defeated_once() else routine.point(world.geo)
-	actor.visible = not world.pack.rest_seconds.has("rumia")
+	duty.reset(world,actor)
 	message("露米娅恢复了元气 · "+whereabouts())
 
 func clock_time() -> float:
 	return fposmod(world.world_time,Routine.Clock.SECONDS) if world.lighting_preview<0 else Routine.Clock.PREVIEW_TIMES[world.lighting_preview]
 
 func whereabouts() -> String:
+	if not duty.present(): return "白天隔日回到湖南岸，午夜在魔法森林入口"
 	if world != null and not world.pack.rumia_met_day and not defeated_once():
-		return "白天在雾之湖南岸看湖（先与她对话，夜晚才会现身）"
+		return "白天在雾之湖南岸看湖（先与她对话，午夜才会开战）"
 	if routine.progress<=.0001: return "在雾之湖南岸看湖"
 	if routine.progress>=.9999: return "在魔法森林入口上空"
 	return "正在森林与湖岸之间飞行"
 
 func can_talk() -> bool:
-	return world!=null and not defeated_once() and actor.visible and not active and not combat.encounter.active and not Routine.night(clock_time()) and routine.progress<=.0001
+	return world!=null and duty.present() and not defeated_once() and actor.visible and not active and not combat.encounter.active and not Routine.night(clock_time()) and routine.progress<=.0001
 
 func talk() -> void:
 	if not can_talk() or talk_wait>0.:return
@@ -223,7 +226,7 @@ func defeated_once() -> bool:
 	return world != null and world.pack.quest_flags.get("rumia_defeated",false) == true
 
 func can_rematch() -> bool:
-	return defeated_once() and not world.pack.rest_seconds.has("rumia") and actor.visible and not combat.current_boss().active
+	return duty.present() and defeated_once() and not world.pack.rest_seconds.has("rumia") and actor.visible and not combat.current_boss().active
 
 func begin_rematch(difficulty: int) -> void:
 	if difficulty < 1 or difficulty > 3 or not can_rematch(): return
@@ -248,7 +251,7 @@ func battle_orbit() -> Vector3:
 	return point
 
 func begin_battle() -> void:
-	if active or defeated_once(): return
+	if active or defeated_once() or not duty.present() or not world.pack.rumia_met_day or not Routine.night(clock_time()): return
 	_begin()
 
 func _begin() -> void:
@@ -340,25 +343,23 @@ func _finish_victory() -> void:
 
 func step(dt: float) -> void:
 	var time := clock_time()
-	var is_night := Routine.night(time)
-	var resting: bool = world.pack.rest_seconds.has("rumia")
+	# First fight remains anchored over the forest even across daybreak.
+	# Daylight still gates the introduction, not her physical presence.
+	var is_night := Routine.night(time) or (active and rematch_difficulty == 0)
 	var met_day: bool = world.pack.rumia_met_day
 	var defeated := defeated_once()
 	var neutral := defeated and not active
-	# Only a first encounter needs daylight introductions.
-	if resting or (is_night and not met_day and not defeated):
-		actor.visible = false
-		callout.visible = false
-	elif not resting and not (active and phase == 6):
-		actor.visible = true
-	routine.travel(dt,time,defeated)
-	if active and not is_night and rematch_difficulty==0:
-		# At dawn both hit detection and the ward end before combat updates.
-		var departure := actor.position
-		reset()
-		actor.position=departure
-		combat.encounter.publish()
-		message("天亮了。露米娅收起宵暗结界，向雾之湖飞去。")
+	# Handle rewards, cooldowns and the fading ward even while away.
+	var on_duty := true
+	if not active and routine.speaking <= 0.:
+		var destination := routine.forest if (is_night or time >= Routine.Clock.PHASE_ENDS[2] - Routine.TRAVEL_SECONDS) else routine.shore
+		if duty.state == duty.State.AWAY and duty.expected(world) and not Schedule.migration_locked(world):
+			routine.progress = 1.0 if destination == routine.forest else 0.0
+			destination = routine.neutral_point(0.,world.geo) if defeated else routine.point(world.geo)
+		on_duty = duty.advance(world,actor,destination,dt)
+	if on_duty and not active and not Schedule.migration_locked(world):
+		routine.travel(dt,time,true)
+	callout.text = "露米娅 · 白天先到湖南岸打招呼" if is_night and not met_day and not defeated else "露米娅"
 	talk_wait=maxf(0.,talk_wait-dt)
 	moon_cd=maxf(0.,moon_cd-dt)
 	warning=maxf(0.,warning-dt)
@@ -381,12 +382,23 @@ func step(dt: float) -> void:
 					message("宵暗结晶暂时留在林间")
 	var prior:=velocity
 	var pose_charge := 0.
-	if neutral and not resting:
+	if not on_duty:
+		callout.hide()
+		level=move_toward(level,0.,dt*1.8)
+		dome.visible=level>.001
+		if dome.visible: dome.material_override.set_shader_parameter("strength",level)
+		if duty.travelling() and player.distance_squared_to(actor.position)<190.*190.:
+			actor.animate(dt,duty.velocity,((duty.velocity-prior)/maxf(dt,.0001)).limit_length(30.),
+				actor.position+duty.velocity,0.,0.,0.,false,false,0.)
+		velocity = duty.velocity
+		previous = player
+		return
+	if neutral:
 		routine.advance_orbit(dt,false)
 		var next_pos := routine.neutral_point(dt,world.geo)
 		velocity=((next_pos-actor.position)/maxf(dt,.0001)).limit_length(18.)
 		actor.position=next_pos
-	elif (is_night or rematch_difficulty>0) and pounce_state == 0:
+	elif ((is_night and routine.progress>=.9999) or rematch_difficulty>0) and pounce_state == 0:
 		routine.advance_orbit(dt,active and prep>0.)
 		var orbit_pos:=battle_orbit()
 		velocity=((orbit_pos-actor.position)/maxf(dt,.0001)).limit_length(18.)
@@ -426,7 +438,7 @@ func step(dt: float) -> void:
 		darkness_mat.set_shader_parameter("aspect", aspect)
 		darkness_mat.set_shader_parameter("darkness", darkness_level)
 		darkness_mat.set_shader_parameter("clock_time", age)
-	var in_transit := routine.progress>.0001 and routine.progress<.9999
+	var in_transit := not active and routine.progress>.0001 and routine.progress<.9999
 	var distance_sq := player.distance_squared_to(actor.position)
 	callout.visible=actor.visible and not active and (neutral or not in_transit) and distance_sq<105.*105. and distance_sq>4.5*4.5
 	if callout.visible:callout.pixel_size=clampf(sqrt(distance_sq)*.00045,.003,.022)

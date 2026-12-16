@@ -2,7 +2,11 @@ extends Node3D
 ## Three fixed-size draw batches. Active entries are contiguous; removal swaps the last entry.
 const SPRITE := preload("res://shaders/combat/pool_sprite.gdshader")
 const FLARE_SPRITE := preload("res://shaders/combat/pool_flare.gdshader")
-const SHOT_CAPACITY := 80
+# 5 × 7.5 Hz × 2.15 s exceeds the old 80 slots even at 60 Hz.
+const SHOT_CAPACITY := 112
+const STAR := preload("res://shaders/combat/rainbow_rush.gdshader")
+const Gem := preload("res://scripts/combat/star_geometry.gd")
+const SHOT_COLORS := [Color("#ffd654"), Color("#6ff6a1"), Color("#69b7ff"), Color("#ff85a9"), Color("#be89ff")]
 const PICKUP_CAPACITY := 128
 const MOTE_CAPACITY := 192
 const FLARE_CAPACITY := 640
@@ -33,7 +37,7 @@ class Batch:
 		kinds.resize(capacity)
 		var material := ShaderMaterial.new()
 		material.shader = shader
-		material.set_shader_parameter("family", family)
+		if shader != STAR: material.set_shader_parameter("family", family)
 		var draw_mesh: Mesh = custom_mesh
 		if draw_mesh == null:
 			var quad := QuadMesh.new()
@@ -48,6 +52,7 @@ class Batch:
 		mesh = MultiMesh.new()
 		mesh.transform_format = MultiMesh.TRANSFORM_3D
 		mesh.use_custom_data = true
+		mesh.use_colors = shader == STAR
 		mesh.mesh = draw_mesh
 		mesh.instance_count = capacity
 		mesh.visible_instance_count = 0
@@ -117,7 +122,8 @@ var flare_count: int:
 func _ready() -> void:
 	top_level = true
 	global_transform = Transform3D.IDENTITY
-	_shots = Batch.new(self, "Danmaku", 0, SHOT_CAPACITY, SPRITE)
+	_shots = Batch.new(self, "Danmaku", 0, SHOT_CAPACITY, STAR, Gem.create())
+	$Danmaku.layers = 1 << 9
 	_items = Batch.new(self, "RedPowerItems", 1, PICKUP_CAPACITY, SPRITE)
 	_motes = Batch.new(self, "ImpactGlints", 2, MOTE_CAPACITY, SPRITE)
 	_flares = Batch.new(self, "HitFlares", 3, FLARE_CAPACITY, FLARE_SPRITE)
@@ -132,7 +138,7 @@ func clear() -> void:
 func fire(origin: Vector3, dir: Vector3, kind: int) -> void:
 	if dir.is_zero_approx():
 		return
-	var idx := _shots.add(origin, dir.normalized() * SHOT_SPEED, clampi(kind, 0, 2), SHOT_LIFE, _rng.randf())
+	var idx := _shots.add(origin, dir.normalized() * SHOT_SPEED, clampi(kind, 0, SHOT_COLORS.size() - 1), SHOT_LIFE, _rng.randf())
 	if idx >= 0:
 		shots_fired += 1
 
@@ -208,11 +214,14 @@ func _step_shots(dt: float, trace: Callable, on_hit: Callable) -> void:
 	for i in _shots.count:
 		var dir := _shots.velocities[i].normalized()
 		var up := Vector3.RIGHT if absf(dir.y) > 0.99 else Vector3.UP
-		var basis := Basis.looking_at(-dir, up)
-		if _shots.kinds[i] != 0:
-			basis = basis.scaled(Vector3.ONE * 0.20)
+		# The real star flies along -Z; +Z is the tapered, faceted tail.
+		var size := .64 if _shots.kinds[i] == 0 else .48
+		var basis := Basis.looking_at(dir, up).scaled(Vector3.ONE * size)
 		_shots.mesh.set_instance_transform(i, Transform3D(basis, _shots.positions[i]))
-		_shots.mesh.set_instance_custom_data(i, Color(float(_shots.kinds[i]) * 0.5, _shots.seeds[i], 0.0, 1.0))
+		_shots.mesh.set_instance_color(i, SHOT_COLORS[_shots.kinds[i]])
+		var age := _shots.ages[i]
+		_shots.mesh.set_instance_custom_data(i, Color(1., fposmod(_shots.seeds[i]+age*1.8,1.),
+			minf(1.55,age*SHOT_SPEED), smoothstep(0.,.055,SHOT_LIFE-age)))
 	_shots.publish_bounds()
 
 func _step_items(dt: float, player: Vector3, player_velocity: Vector3, on_pickup: Callable,

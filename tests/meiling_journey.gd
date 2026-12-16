@@ -57,7 +57,7 @@ func run() -> void:
 	w._command(["dialogue_done","meiling_fight"])
 	check(f.active and w.combat.current_boss()==f,"accept branch starts the selected boss only")
 	check(not w.aya_story.fight.active and not w.combat.encounter.active and not w.combat.rumia.active,"other bosses unaffected")
-	check(w.combat.MAX_HP==3 and is_equal_approx(w.combat.MAX_POWER,200.) and is_equal_approx(w.combat.SPELL_COST,100.),"3 HP / 200 P / 100 P existing rule")
+	check(w.combat.MAX_HP==3 and is_equal_approx(w.combat.MAX_POWER,200.) and is_equal_approx(w.combat.SPELL_COST,100.),"3 HP / 200 P / 100 P Spark")
 	w.combat.power=199.99
 	var grazes:int=f.grazes
 	f.graze()
@@ -101,7 +101,7 @@ func run() -> void:
 	var p_before:float=w.combat.power
 	w.combat.command("rainbow")
 	check(w.combat.rainbow.casting and is_equal_approx(w.combat.rainbow.cooldown,4.5),"equipped skill starts with dedicated 4.5 s cooldown")
-	check(is_equal_approx(w.combat.power,p_before) and w.combat.hp==hp_before,"release consumes no HP or P")
+	check(is_equal_approx(w.combat.power,p_before-10.) and w.combat.hp==hp_before,"release consumes 10 P, no HP")
 	w.combat.rainbow.cancel()
 	perch(w,s.home+Vector3(0.,0.,4.2))
 	var chats := Visits.chat_lines("meiling",0)
@@ -111,4 +111,6 @@ func run() -> void:
 	f._end()
 	check(s.can_rematch() and not w.pack.unlock_rainbow(),"reset allows rematch with no duplicate unlock")
 	print("Meiling integration: %d checks, %d failed"%[checks,failed])
+	w.queue_free()
+	for _frame in 5: await process_frame
 	quit(failed)

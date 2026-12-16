@@ -121,7 +121,7 @@ func _evaluate_all() -> Array:
 	var r_target: Vector3 = r_forest if rumia_met else r_shore
 	var r_loc: String = "魔法森林入口上空（午夜）" if rumia_met else "雾之湖南岸（白天看湖处）"
 	var r_summary: String = "已查明露米娅的异变异动" if rumia_done else ("【午夜】前往魔法森林入口上空迎战露米娅" if rumia_met else "【白天】先去雾之湖南岸与露米娅对话")
-	var r_time: String = "已完成" if rumia_done else ("当前需在【午夜】前往魔法森林入口触发战斗" if rumia_met else "当前需在【白天】前往雾之湖南岸对话（之后夜晚才会现身）")
+	var r_time: String = "已完成" if rumia_done else ("当前需在【午夜】前往魔法森林入口触发战斗" if rumia_met else "隔日白天在雾之湖南岸对话，之后才能在午夜开战")
 
 	var list: Array = [
 		{
@@ -133,7 +133,7 @@ func _evaluate_all() -> Array:
 			"summary": "已制服雾之湖的琪露诺" if cirno_done else "前往雾之湖湖面调查躁动的琪露诺",
 			"description": "魔法森林中出现了混乱的魔力流动，一场异变正在幻想乡悄然蔓延。雾之湖方向传来异常凛冽的寒气，先骑上扫把飞往雾之湖，找到琪露诺一探究竟吧！",
 			"location": "雾之湖 · 湖面中央",
-			"time_hint": "全天均可前往触发",
+			"time_hint": "隔日白天在湖面活动，午夜离开",
 			"reward": "琪露诺的冰晶（可在魔法阵/炼药台领悟冰锥魔法）",
 			"status": "completed" if cirno_done else "active",
 			"target": [roundi(cpos.x), roundi(cpos.y), roundi(cpos.z)],
@@ -149,7 +149,7 @@ func _evaluate_all() -> Array:
 			"title": "宵暗中的森林妖怪 · 露米娅",
 			"short_title": "其二 · 露米娅",
 			"summary": r_summary,
-			"description": "连平时迷迷糊糊的宵暗妖怪露米娅也受到异变影响变得躁动起来。记得先在【白天】去雾之湖南岸与她搭话，等到【午夜】时分她才会现身魔法森林入口上空！进入最终阶段后视野会缩至周围 1 米，撑过 30 秒即可获胜。",
+			"description": "连平时迷迷糊糊的宵暗妖怪露米娅也受到异变影响变得躁动起来。她每隔一天到湖南岸看湖，每晚都会去森林。先在【白天】结识她，再到魔法森林入口上空等她发起【午夜】挑战！进入最终阶段后视野会缩至周围 1 米，撑过 30 秒即可获胜。",
 			"location": r_loc,
 			"time_hint": r_time,
 			"reward": "宵暗结晶（可在魔法阵/炼药台领悟宵暗月光弹）",
@@ -166,10 +166,10 @@ func _evaluate_all() -> Array:
 			"chapter": "主线 · 调查异变 · 其三",
 			"title": "妖怪之山的疾风记者 · 射命丸文",
 			"short_title": "其三 · 射命丸文",
-			"summary": "已说服射命丸文并取得山顶异变线索" if aya_done else ("已与射命丸文碰面 · 迎战流程即将实装" if aya_met else "前往妖怪之山北面入口空域遭遇射命丸文"),
+			"summary": "已说服射命丸文并取得山顶异变线索" if aya_done else ("白天在妖怪之山迎战射命丸文" if aya_met else "前往妖怪之山北面入口空域遭遇射命丸文"),
 			"description": "妖怪之山方向同样刮起了携带混乱魔力的怪风。作为天狗哨兵兼幻想乡记者的射命丸文正守在妖怪之山北面入口空域，一边取材拍照一边拦下闯入者。先飞往妖怪之山北岭魔法阵外侧空域与她碰面吧！",
 			"location": "妖怪之山 · 北面入口空域",
-			"time_hint": "全天均可前往触发",
+			"time_hint": "仅在白天出现在妖怪之山，黄昏离开",
 			"reward": "天狗疾风羽（可在魔法阵炼药领悟风符「疾风红叶刃」）",
 			"status": "completed" if aya_done else "active",
 			"target": [roundi(apos.x), roundi(apos.y), roundi(apos.z)],
@@ -184,7 +184,7 @@ func _evaluate_all() -> Array:
 		"title": "虹彩门番 · 红美铃", "short_title": "其四 · 红美铃",
 		"summary": "已经进入红魔馆，继续调查馆中线索" if entered else ("沿庭院通向主楼，推开红魔馆正门" if won_meiling else "前往雾之湖北岸，向红美铃打听异变"),
 		"description": "取得射命丸文的线索后，顺着雾之湖北岸前往红魔馆。说服门番红美铃后，穿过庭院，从主楼正门进入红魔馆。",
-		"location": "雾之湖畔 · 红魔馆", "time_hint": "全天均可从正门进入", "reward": "华彩乱战",
+		"location": "雾之湖畔 · 红魔馆", "time_hint": "全天均可从正门进入" if won_meiling else "红美铃午夜离岗，黎明返回", "reward": "华彩乱战",
 		"status": "completed" if entered else ("active" if aya_done or won_meiling else "locked"),
 		"target": [roundi(mpos.x), roundi(mpos.y), roundi(mpos.z)],
 		"steps": [{"text": "与红美铃对话", "done": met_meiling or won_meiling}, {"text": "在虹彩结界中击败红美铃", "done": won_meiling}, {"text": "从主楼正门进入红魔馆", "done": entered}],

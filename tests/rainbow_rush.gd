@@ -67,7 +67,7 @@ func run() -> void:
 	w.pack.set_skill_equipped("rainbow", true)
 	c.auto_fire = false
 	c.hp = 2
-	c.power = 0.0
+	c.power = 10.0
 	var door: Vector3 = w.scarlet.global_position + Vector3(0, 1.5, 80)
 	var wall := door + Vector3.RIGHT * 8.0
 	check(not c.terrain.solid_hit(wall, wall + Vector3.FORWARD * 8.0, true).is_empty(), "narrow iron fence blocks a high-speed ray")
@@ -97,7 +97,10 @@ func run() -> void:
 	c.power = 0.0
 	before = b.hp
 	w._input(n)
-	check(r.casting and r.cooldown == 4.5 and c.power == 0.0 and c.hp == 2 and c.spark_cd == 0.0, "N casts for zero P without healing")
+	check(not r.casting and r.cooldown == 0., "N cannot cast for zero P")
+	c.power = 10.
+	w._input(n)
+	check(r.casting and r.cooldown == 4.5 and c.power == 0.0 and c.hp == 2 and c.spark_cd == 0.0, "N spends exactly 10 P without healing")
 	check(r.batch.instance_count == 126 and r.batch.use_colors and r.batch.use_custom_data, "one 126-slot coloured batch")
 	check_mesh(r.batch.mesh, r.TRIS_PER_SHOT)
 	for i in 27:
@@ -111,11 +114,11 @@ func run() -> void:
 	check(before - b.hp == 84, "swept volleys hit torso once per salvo")
 	c.power = c.MAX_POWER
 	w._command(["combat", "spark"])
-	check(c.mode == "charge" and c.power == 100.0 and r.cooldown > 0.0, "Master Spark uses independent 100 P cost")
+	check(c.mode == "charge" and c.power == 100.0 and r.cooldown > 0.0, "Master Spark spends 100 P despite Rainbow cooldown")
 	c.cancel()
 	r.advance(2.3)
 	w._command(["combat", "rainbow"])
-	check(r.casting and c.power == 100.0, "touch casts at 4.5 seconds despite Spark cooldown")
+	check(r.casting and c.power == 90.0, "touch casts at 4.5 seconds despite Spark cooldown")
 	c.cancel()
 	check(r.count == 0 and not r.casting and r.cooldown > 0.0, "cancel stops emission without free recast")
 	b._end()

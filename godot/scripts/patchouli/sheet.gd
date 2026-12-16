@@ -1,5 +1,6 @@
 extends Control
 ## Drawn in logical units for identical interaction zones on Android and Web.
+const SkillPower = preload("res://scripts/combat/skill_power.gd")
 const FONT = preload("res://scripts/patchouli/Voile.otf")
 const CREAM = Color("#fff2d6")
 const GOLD = Color("#f4c78d")
@@ -193,7 +194,7 @@ func _shop(x: float,y: float) -> void:
 		if study.has_book(idx): tag = "已装备" if study.selected == idx else "已学习"
 		_text(tag,x+688,r.position.y+29,16,MINT if study.has_book(idx) else GOLD)
 	_text("选中藏书，再确认学习。已学魔法可随时切换。" if selected<0 else
-		"冷却 %.1f 秒   /   %d P      U 切换    K 施放" % [study.COOLDOWNS[selected],study.CARD_COST if page==2 else study.BASIC_COST],x+26,y+448,16,SOFT)
+		"冷却 %.1f 秒   /   %d P      U 切换    K 施放" % [study.COOLDOWNS[selected],study.cost()],x+26,y+448,16,SOFT)
 	if selected>=0: _btn("borrow", "装备魔法" if study.has_book(selected) else "借阅并学习", Rect2(x+617,y+416,198,48),true,18)
 
 func _battle() -> void:
@@ -211,12 +212,12 @@ func _battle() -> void:
 		_center(b.TITLES[b.phase],x-14,153,24,ink,430)
 	var left := width*0.5 - 200.0
 	_btn("autofire","自射 开" if source.user.auto_fire else "自射 关",Rect2(left,y,76,48),false,15)
-	_btn("heal","治愈 50",Rect2(left+80,y,78,48),false,15)
-	_btn("spark","火花 100",Rect2(left+162,y,94,48),false,15)
-	_btn("skill",SKILLS[source.button_key] if b.skill_cd<=0 else "%.1f" % b.skill_cd,Rect2(left+260,y,82,48),b.skill_cd<=0,16)
+	_btn("heal","治愈 %d" % SkillPower.HEAL_COST,Rect2(left+80,y,78,48),false,15)
+	_btn("spark","火花 %d" % SkillPower.SPARK_COST,Rect2(left+162,y,94,48),false,15)
+	_btn("skill","%s %d" % [SKILLS[source.button_key],SkillPower.cost(source.button_key)] if b.skill_cd<=0 else "%.1f" % b.skill_cd,Rect2(left+260,y,82,48),b.skill_cd<=0,16)
 	_btn("cycle_skill","换",Rect2(left+346,y,46,48))
 	if source.pack.study.learned != 0:
-		_btn("book","藏书 K",Rect2(left+257,y-50,84,45))
+		_btn("book","藏书 %d" % source.pack.study.cost(),Rect2(left+257,y-50,84,45))
 		_btn("cycle","换",Rect2(left+346,y-50,46,45))
 	if not source.user.auto_fire: _btn("single","星弹",Rect2(left+160,y-50,96,45),true)
 

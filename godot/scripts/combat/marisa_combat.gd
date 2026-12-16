@@ -11,9 +11,10 @@ const RANGE := 150.0
 const RATE := 1.0 / 7.5
 const EPS := 0.000001
 const MAX_HP := 3
-const MAX_POWER := 200.0
-const SPELL_COST := 100.0
-const HEAL_COST := 50.0
+const SkillPower = preload("res://scripts/combat/skill_power.gd")
+const MAX_POWER := SkillPower.MAX_POWER
+const SPELL_COST := SkillPower.SPARK_COST
+const HEAL_COST := SkillPower.HEAL_COST
 var stage: Node
 var terrain := Trace.new()
 var pool := Pool.new()
@@ -212,6 +213,17 @@ func struggle_freeze() -> void:
 func add_power(delta: float) -> void:
 	power = clampf(power + delta, 0.0, MAX_POWER)
 
+func basic_shot_count() -> int:
+	return SkillPower.primary_count(power)
+
+func can_pay_skill(action: String) -> bool:
+	return power + EPS >= SkillPower.cost(action)
+
+func spend_skill_power(action: String) -> bool:
+	if not can_pay_skill(action): return false
+	add_power(-SkillPower.cost(action))
+	return true
+
 func heal_player(hearts: int) -> int:
 	if hearts <= 0:
 		return 0
@@ -235,11 +247,11 @@ func take_hit(field: Node, allow_shield := true) -> bool:
 func radar_points(center: Vector3, max_range := 340.0) -> Array:
 	var out: Array = []
 	var max_sq := max_range * max_range
-	if encounter.actor.visible and not encounter.can_rematch():
+	if encounter.actor.visible and encounter.duty.present() and not encounter.can_rematch():
 		var p := encounter.actor.global_position
 		if Vector2(p.x - center.x, p.z - center.z).length_squared() <= max_sq * 2.2:
 			out.append([roundi(p.x), roundi(p.z), 2])
-	if rumia.actor.visible and not rumia.can_rematch():
+	if rumia.actor.visible and rumia.duty.present() and not rumia.can_rematch():
 		var p := rumia.actor.global_position
 		if Vector2(p.x - center.x, p.z - center.z).length_squared() <= max_sq * 2.2:
 			out.append([roundi(p.x), roundi(p.z), 2])
@@ -299,7 +311,7 @@ func command(action: String) -> void:
 	if action == "release":
 		held = false
 		return
-	if not _enabled or stage.paused or stage.suspended or stage.overview or stage.cinematic>0 or stage.pilot.is_summoning():
+	if not _enabled or stage.paused or stage.suspended or stage.dialogue_active or stage.overview or stage.cinematic>0 or stage.pilot.is_summoning():
 		return
 	if stage.get("chests") != null and stage.chests.is_locking_player() and action != "struggle":
 		return
@@ -307,12 +319,13 @@ func command(action: String) -> void:
 		stage._set_tour(false)
 	match action:
 		"rainbow":
-			if mode != "idle" or is_frozen() or not rainbow.ready_to_cast(): return
+			if mode != "idle" or is_frozen() or not rainbow.ready_to_cast() or not spend_skill_power(action): return
 			_refresh_muzzle(0.0)
 			rainbow.cast()
+			peaceful = 0.
 			presence = 1.0
 		"wind":
-			if mode!="idle" or is_frozen() or not gale.ready_to_cast():return
+			if mode!="idle" or is_frozen() or not gale.ready_to_cast() or not spend_skill_power(action):return
 			_refresh_muzzle(0.)
 			gale.cast(muzzle.origin,direction)
 			peaceful=0.
@@ -321,9 +334,10 @@ func command(action: String) -> void:
 			_sound("ice")
 			_notify()
 		"moon":
-			if stage.pack.moon_unlocked and stage.pack.is_skill_equipped("moon") and rumia.moon_cd<=EPS and mode=="idle":
+			if stage.pack.moon_unlocked and stage.pack.is_skill_equipped("moon") and rumia.moon_cd<=EPS and mode=="idle" and not is_frozen() and can_pay_skill(action):
 				_refresh_muzzle(0.)
 				if not encounter.field.moonshot(muzzle.origin,direction):return
+				spend_skill_power(action)
 				rumia.moon_cd=4.
 				peaceful=0.
 				pulse=1.
@@ -333,9 +347,10 @@ func command(action: String) -> void:
 					stage.api.spellCutin("marisa", "月符「宵暗月光」")
 				encounter.publish()
 		"ice":
-			if stage.pack.ice_unlocked and stage.pack.is_skill_equipped("ice") and encounter.ice_cd <= EPS and mode=="idle":
+			if stage.pack.ice_unlocked and stage.pack.is_skill_equipped("ice") and encounter.ice_cd <= EPS and mode=="idle" and not is_frozen() and can_pay_skill(action):
 				_refresh_muzzle(0.)
-				encounter.field.volley(muzzle.origin,direction,muzzle.basis.y)
+				if not encounter.field.volley(muzzle.origin,direction,muzzle.basis.y):return
+				spend_skill_power(action)
 				encounter.ice_cd = 3.5
 				peaceful = 0.
 				pulse = 1.
@@ -353,15 +368,14 @@ func command(action: String) -> void:
 				return
 			if mode == "laser":
 				_end_spell()
-			elif mode == "idle" and laser_cd <= EPS:
+			elif mode == "idle" and laser_cd <= EPS and not is_frozen() and spend_skill_power(action):
 				_start("laser")
 		"spark":
 			if not stage.pack.is_skill_equipped("spark"):
 				return
-			if power + EPS >= SPELL_COST and spark_cd <= EPS and mode in ["idle","laser"]:
+			if spark_cd <= EPS and mode in ["idle","laser"] and not is_frozen() and spend_skill_power(action):
 				if mode == "laser":
 					_end_spell()
-				power = maxf(0.0, power - SPELL_COST)
 				spark_cd = 4.0
 				_start("charge")
 				if stage.api:
@@ -382,16 +396,15 @@ func command(action: String) -> void:
 					stage._sync_journal()
 					break
 		"heal":
-			if hp < MAX_HP and power + EPS >= HEAL_COST:
-				power = maxf(0.0, power - HEAL_COST)
+			if hp < MAX_HP and spend_skill_power(action):
 				heal_player(1)
 				pool.burst(stage.pilot.rider_visual.waist_position(), false, true)
 				pool.flare(stage.pilot.rider_visual.waist_position(), Pool.Flare.CANCEL, 3.6, 0.45)
 				_sound("pickup")
 				if stage.api:
-					stage.api.message("星光治愈 · 消耗 50 P，生命恢复至 %d/%d" % [hp, MAX_HP])
+					stage.api.message("星光治愈 · 消耗 %d P，生命恢复至 %d/%d" % [HEAL_COST, hp, MAX_HP])
 			elif stage.api:
-				stage.api.message("生命已满" if hp >= MAX_HP else "灵力不足（回复魔法需要 50 P）")
+				stage.api.message("生命已满" if hp >= MAX_HP else "灵力不足（回复魔法需要 %d P）" % HEAL_COST)
 	_notify()
 
 func _start(next: String) -> void:
@@ -704,7 +717,7 @@ func _hit(impact: Dictionary, damage: int) -> void:
 
 ## P gained per graze, raised by the shrine's daily fortune.
 func graze_gain() -> float:
-	return 4.0 * wild.buffs.graze_scale()
+	return SkillPower.graze_gain(wild.buffs.graze_scale())
 
 ## Lets a boss consult the star shield before taking a life. True when the hit was absorbed.
 func shield_absorb(field: Node) -> bool:
@@ -728,9 +741,10 @@ func _shoot() -> void:
 	peaceful = 0.0
 	presence = 1.0
 	pool.fire(muzzle.origin,direction,0)
-	if power >= 100.0:
-		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,0.055),1)
-		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,-0.055),2)
+	for lane in range(1, 3 if basic_shot_count() == 5 else 2):
+		var angle := .055 * lane
+		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,angle),lane*2-1)
+		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,-angle),lane*2)
 	_sound("shoot")
 
 func _beam_tick(dt: float) -> void:

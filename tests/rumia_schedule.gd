@@ -59,7 +59,8 @@ func run() -> void:
 	w.world_time=.1
 	w.lighting_preview=-1
 	b.step(.02)
-	verify(not b.active and b.field.enemy.count==0 and w.pack.dusk_drops==0 and not w.pack.rest_seconds.has("rumia"),"dawn ends combat without a reward or a defeat")
+	verify(b.active and not b.actor.visible and w.pack.dusk_drops==0 and not w.pack.rest_seconds.has("rumia"),"dawn defers departure until the encounter has ended, preserving phase-six invisibility")
+	b.reset()
 	w.world_time=27.
 	for i in 540:b.step(1./60.)
 	verify(b.can_talk() and b.actor.position.distance_to(shore)<.8 and not b.dome.visible,"Rumia returns to the lake and releases the ward")

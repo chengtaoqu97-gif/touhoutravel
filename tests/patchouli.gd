@@ -122,18 +122,19 @@ func _books() -> void:
 	for day in range(4):
 		for k in 3: book.chat(day)
 	for i in 15:
-		host.combat.power = 200
+		host.combat.power = 9
 		book.cooldown = 0.0
 		book.borrow(host.pack,i)
-		var cost: int = book.cost()
-		check(book.pay(host.combat) and host.combat.power==200-cost and not book.pay(host.combat),"P and cooldown "+str(i))
+		check(book.cost()==10 and not book.pay(host.combat) and host.combat.power==9 and book.cooldown==0.,"9 P rejected, no cooldown "+str(i))
+		host.combat.power = 10
+		check(book.pay(host.combat) and host.combat.power==0,"10 P spent once "+str(i))
+		host.combat.power = 10
+		check(not book.pay(host.combat) and host.combat.power==10 and book.cooldown==book.COOLDOWNS[i],"no debit on cooldown "+str(i))
 		incoming=0
 		caster.start(i,Vector3(0,0,9),Vector3.UP,true)
 		for t in 73: caster.advance(1.0/60.0,_strike)
 		check(incoming==caster.WAVES[i]*caster.LANES[i]*caster.STRENGTH[i] and caster.field.count==0,"volley "+str(i))
-	host.combat.power = 99
 	book.cooldown=0
-	check(not book.pay(host.combat) and host.combat.power==99,"100 P card gate")
 
 func _pressure() -> void:
 	var b: Node = e.battle
@@ -207,7 +208,7 @@ func _run() -> void:
 		check(b.enemy.count>0 and b.enemy.count==b.enemy.batch.visible_instance_count,"volumes "+str(i+1))
 		await capture("03-phase-"+str(i+1))
 		if i==0:
-			check(b.special("spark") and host.combat.power==100 and not b.special("spark"), "special cost and cooldown")
+			check(b.special("spark") and host.combat.power==100 and not b.special("spark") and host.combat.power==100, "special cost and cooldown")
 		b._hit(b.origin,b.origin,0.16,2000)
 		e.tick(.017,false,false)
 	check(e.state=="after" and e.story.size()==3, "victory dialogue")
