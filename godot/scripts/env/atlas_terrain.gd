@@ -62,7 +62,9 @@ func configure(camera: Camera3D, geography: Geography, low: bool) -> void:
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		var tile_size := EXTENT / float(1 << depth)
-		batch.mesh = _tile(tile_size, divisions)
+		# Refine only the closest mobile ring. All rings must share their
+		# original edge alignment, so double the last ring, not the whole map.
+		batch.mesh = _tile(tile_size, 32 if low and depth == MAX_DEPTH else divisions)
 		# Group each LOD in one draw. Shader displacement is outside the flat
 		# source mesh bounds, so supply the conservative elevation range here.
 		batch.custom_aabb = AABB(Vector3(MINIMUM.x, -320, MINIMUM.y), Vector3(EXTENT.x, 2520, EXTENT.y))

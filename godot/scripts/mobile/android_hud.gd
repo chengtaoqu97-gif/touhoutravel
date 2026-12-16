@@ -1482,7 +1482,8 @@ func _show_settings() -> void:
 
 func graphicsTier(tier: int) -> void:
 	if is_instance_valid(quality_label) and tier in [0,1,2]:
-		quality_label.text = "当前画质 · "+VisualBudget.TIER_LABELS[tier]+"（自动保帧）"
+		var raster := Vector2(get_window().size)*get_viewport().scaling_3d_scale
+		quality_label.text = "当前画质 · %s · 3D %d × %d（自动保帧）" % [VisualBudget.TIER_LABELS[tier],roundi(raster.x),roundi(raster.y)]
 
 func _revive(id: String) -> void:
 	world._command(["revive",id])

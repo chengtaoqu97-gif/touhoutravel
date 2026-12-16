@@ -1,5 +1,9 @@
 extends Node3D
 ## Outdoor landmark only. No scene transition, rewards, save keys or combat state.
+const SURFACE := preload("res://shaders/scarlet_surfaces.gdshader")
+const WASH := preload("res://atlas_brush.png")
+const COAT := {"Ox-blood brick":0, "Crimson scale tiles":1, "Ashlar plinth":2,
+	"Lawn":3, "Pale gravel":4, "Ruby stained glass":5}
 const Site = preload("res://scripts/env/scarlet_site.gd")
 const Colliders = preload("res://scripts/env/scarlet_collision.gd")
 const Motion = preload("res://scripts/env/scarlet_motion.gd")
@@ -58,7 +62,27 @@ func _read(path: String, label: String, factor: Vector3) -> Node3D:
 	# Static landmarks reflect in the lake's detailed mirror (layer 4).
 	for node: MeshInstance3D in scene.find_children("*","MeshInstance3D",true,false):
 		node.layers |= 4
+		if label == "MansionNear" or label == "GroundsNear":
+			_finish_surfaces(node)
 	return scene
+
+func _finish_surfaces(node: MeshInstance3D) -> void:
+	if not node.mesh: return
+	for i in node.mesh.get_surface_count():
+		var source := node.get_active_material(i) as StandardMaterial3D
+		if not source or not source.albedo_texture: continue
+		var key := source.resource_name
+		if not COAT.has(key): continue
+		var kind: int = COAT[key]
+		if kind <= 2 and not source.normal_texture: continue
+		var coat := ShaderMaterial.new()
+		coat.shader = SURFACE
+		coat.set_shader_parameter("finish",kind)
+		coat.set_shader_parameter("ground_y",Site.DECK)
+		coat.set_shader_parameter("pigment",source.albedo_texture)
+		coat.set_shader_parameter("patina",WASH)
+		if kind <= 2: coat.set_shader_parameter("relief",source.normal_texture)
+		node.set_surface_override_material(i,coat)
 
 func _bounds(root: Node3D) -> AABB:
 	var inverse := global_transform.affine_inverse()

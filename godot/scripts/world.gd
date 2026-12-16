@@ -1576,7 +1576,9 @@ func _process(dt:float) -> void:
 		_nearby()
 
 func _configure_visuals(profile: String) -> void:
-	_apply_tier(visual_budget.configure(profile,_native_ui or mobile,android_recovery,_visual_fixed))
+	var was_portable: bool = lighting.portable
+	lighting.portable = _native_ui or mobile
+	_apply_tier(visual_budget.configure(profile,lighting.portable,android_recovery,_visual_fixed),was_portable != lighting.portable)
 
 func _apply_tier(tier: int, force := false) -> void:
 	if _perf_tier == tier and not force: return
@@ -1586,8 +1588,6 @@ func _apply_tier(tier: int, force := false) -> void:
 	if is_instance_valid(clouds): clouds.set_perf_tier(tier)
 	if is_instance_valid(terrain_tiles): terrain_tiles.set_shadow_budget(tier)
 	if is_instance_valid(_lake_surface): _lake_surface.mirror.set_budget(tier)
-	if api and (api.has_method("graphicsTier") or (OS.has_feature("web") and api.graphicsTier)):
-		api.graphicsTier(tier)
 
 func _update_render_scale() -> void:
 	if _perf_tier < 0: return
@@ -1601,6 +1601,12 @@ func _update_render_scale() -> void:
 	viewport.msaa_3d = Viewport.MSAA_2X if _perf_tier == 0 and not (_native_ui or mobile or OS.has_feature("web")) else Viewport.MSAA_DISABLED
 	# Use the existing edge-adaptive finish where hardware MSAA is disabled.
 	lighting.film.set_shader_parameter("edge_filter", _perf_tier < 2 and viewport.msaa_3d == Viewport.MSAA_DISABLED)
+
+	# Keep the readout honest on resize and on thermal/load-related changes.
+	if OS.has_feature("web") and api and api.graphicsTier:
+		api.graphicsTier(_perf_tier,roundi(pixels.x*scale),roundi(pixels.y*scale))
+	elif api and api.has_method("graphicsTier"):
+		api.graphicsTier(_perf_tier)
 
 func _step_perf_governor(dt: float) -> void:
 	var shots: int = combat.encounter.field.enemy.count + combat.rumia.field.enemy.count + combat.wild.field.enemy.count + aya_story.fight.field.count + meiling_story.fight.field.count + combat.rainbow.count

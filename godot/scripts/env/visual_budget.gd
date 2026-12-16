@@ -7,7 +7,10 @@ const TIER_LABELS := ["精致","均衡","流畅"]
 const STRENGTH := [1.0, .65, 0.0]
 const SCALE := [1.0, .90, .74]
 const DESKTOP_PIXELS := [1920.*1080., 1600.*900., 1280.*720.]
-const PHONE_PIXELS := [1600.*900., 1440.*810., 1280.*720.]
+# Native and mobile Web share a true short-axis budget. On ultrawide
+# displays guard the long axis too. Never supersample a smaller panel.
+const PHONE_EDGES := [1080., 900., 720.]
+const PHONE_WIDTHS := [2560., 2000., 1280.]
 
 var profile := "auto"
 var tier := 1
@@ -18,11 +21,16 @@ var pressure := 0.
 var headroom := 0.
 var cooldown := .65
 var repeated_stalls := 0
+var promotion_age := INF
+var promotion_wait := 5.5
 
 func configure(name: String, portable: bool, emergency: bool, fixed := -1) -> int:
 	profile = name if name in PROFILES else "auto"
-	best_allowed = 0 if not portable else 1
-	var start := 2 if portable else 1
+	best_allowed = 0
+	var start := 0 if portable else 1
+	promotion_age = INF
+	promotion_wait = 5.5
+	repeated_stalls = 0
 	match profile:
 		"low":
 			best_allowed = 2
@@ -32,7 +40,7 @@ func configure(name: String, portable: bool, emergency: bool, fixed := -1) -> in
 			start = 1
 		"high":
 			best_allowed = 0
-			start = 1 if portable else 0
+			start = 0
 	locked = emergency or fixed in [0,1,2]
 	if emergency: start = 2
 	elif locked: start = fixed
@@ -55,6 +63,7 @@ func advance(delta: float, shots: int) -> int:
 	else:
 		repeated_stalls = 0
 	var frame := minf(delta,.086)
+	promotion_age += frame
 	cooldown = maxf(0.,cooldown-frame)
 	avg = lerpf(avg,frame,1.-exp(-frame*4.7))
 	if cooldown > 0.: return tier
@@ -69,13 +78,24 @@ func advance(delta: float, shots: int) -> int:
 		# immediately switch on MSAA, extra lobes and film grading after a dip.
 		headroom = headroom+frame if avg < .0196 and shots < 88 else 0.
 	if tier < 2 and pressure >= (.44 if dense else .86):
+		# If a larger render target immediately overloads this device,
+		# don't reallocate it every six seconds on a borderline GPU.
+		promotion_wait = minf(44.,promotion_wait*2.) if promotion_age < 6. else 5.5
+		promotion_age = INF
 		set_tier(tier+1, .58)
-	elif tier > best_allowed and headroom > 5.5:
+	elif tier > best_allowed and headroom > promotion_wait:
+		promotion_age = 0.
 		set_tier(tier-1, 1.05)
 	return tier
 
 static func scale_for(current_tier: int, pixels: Vector2i, portable: bool, emergency: bool) -> float:
-	var cap: float = (PHONE_PIXELS if portable else DESKTOP_PIXELS)[current_tier]
+	if portable and not emergency:
+		var short_edge := maxi(1,mini(pixels.x,pixels.y))
+		var long_edge := maxi(1,maxi(pixels.x,pixels.y))
+		var scale_y: float = PHONE_EDGES[current_tier]/float(short_edge)
+		var scale_x: float = PHONE_WIDTHS[current_tier]/float(long_edge)
+		return clampf(minf(scale_x,scale_y),.25,1.)
+	var cap: float = DESKTOP_PIXELS[current_tier]
 	var scale: float = SCALE[current_tier]
 	if emergency:
 		scale = .58

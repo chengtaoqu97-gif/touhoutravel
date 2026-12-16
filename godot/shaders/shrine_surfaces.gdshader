@@ -117,6 +117,17 @@ void fragment() {
 	// Soft cavity shade remains attached to the eaves when the building moves.
 	float shelter=overhead*mix(.14,.26,smoothstep(.82,3.7,p.y));
 	base*=vec3(1.-shelter,1.-shelter*.88,1.-shelter*.59);
+	// Soft wear follows the physical eaves, column feet and exposed grain;
+	// it cannot slide with the camera or change player collision.
+	float weather=1.-smoothstep(.03,.82,p.y);
+	if (surface==0 || surface==1) {
+		base*=mix(vec3(1.),vec3(.74,.80,.83),weather);
+		base*=mix(vec3(1.),vec3(.88,.93,1.05),shelter*2.1);
+	} else if (surface==3) {
+		base*=mix(vec3(.72,.81,.93),vec3(1.05,1.01,.93),max(0.,root_normal.y));
+	} else if (surface==2) {
+		base*=mix(vec3(.90,.91,.88),vec3(1.),1.-weather);
+	}
 	ALBEDO=max(base*.96*occlusion,vec3(.003));
 	// Height derivatives come from the same mip-filtered material lookup as the colour.
 	if (genso_visual_quality>.43 && -VERTEX.z<65. && (surface<4 || surface==6)) {
@@ -125,7 +136,7 @@ void fragment() {
 		float det=dot(dx,right);
 		vec3 slope=(right*dFdx(relief)+up*dFdy(relief))*sign(det)/max(abs(det),1e-8);
 		float detail_weight=1.-smoothstep(31.,65.,-VERTEX.z);
-		NORMAL=normalize(NORMAL-slope*detail_weight/(1.+length(slope)*1.4));
+		NORMAL=normalize(NORMAL-slope*(1.23*detail_weight)/(1.+length(slope)*1.5));
 	}
 	if (surface==8) {
 		EMISSION=vec3(.97,.54,.25)*(.12+.63*genso_night+.31*genso_dusk);
@@ -140,13 +151,13 @@ void fragment() {
 void light() {
 	float ndl=clamp(dot(NORMAL,LIGHT),0.,1.);
 	float painted=.72*smoothstep(.015,.53,ndl)+.24*smoothstep(.62,.95,ndl);
-	float diffuse=mix(ndl,painted,.52);
+	float diffuse=mix(ndl,painted,.31);
 	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*(diffuse/PI);
 	if(surface==1 || surface==3 || surface==6) {
 		float gloss=clamp(1.-ROUGHNESS,0.,1.);
 		float h=max(dot(NORMAL,normalize(VIEW+LIGHT)),0.);
 		float shine=pow(h,mix(12.,78.,gloss))*ndl*gloss;
-		vec3 glint=surface==6 ? vec3(1.,.75,.37)*.49 : vec3(.105,.14,.16);
+		vec3 glint=surface==6 ? vec3(1.,.75,.37)*.49 : vec3(.145,.17,.19);
 		SPECULAR_LIGHT+=LIGHT_COLOR*ATTENUATION*shine*glint;
 	}
 }

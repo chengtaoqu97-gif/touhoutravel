@@ -204,6 +204,7 @@ void fragment() {
 	float eye_dist = distance(wp, CAMERA_POSITION_WORLD);
 	bool compact = low_cost || genso_visual_quality < .36;
 	bool polished = genso_visual_quality > .57 && !low_cost;
+	bool near_mobile = low_cost && genso_visual_quality > .90;
 	// Calculate footprints in uniform flow, including for tiles that cross a
 	// material boundary or approach the horizon.
 	vec3 fw = fwidth(wp);
@@ -426,7 +427,8 @@ void fragment() {
 
 	// Keep distant slopes clean, and fade high-frequency normals by pixel
 	// coverage, not just world distance (prevents sparkle in a fast pan).
-	float grain_distance = (1.-smoothstep(compact ? 11. : 24.,compact ? 27. : 64.,eye_dist))
+	float grain_distance = (1.-smoothstep(near_mobile ? 19. : (compact ? 11. : 24.),
+			near_mobile ? 44. : (compact ? 27. : 64.),eye_dist))
 		* (1.-smoothstep(.19,.96,length(fw.xz)));
 	if (grain_distance > .001) {
 		float rocky=max(bare,biome.z);
@@ -463,14 +465,20 @@ void fragment() {
 			grain=micro_relief(uv,vec2(0.),footprint_x,footprint_y);
 		}
 		float fade=polished ? 1. : mix(.54,1.,abs(transition-.5)*2.);
-		float power=relief_strength*grain_distance*fade*mix(1.,.48,wet);
+		float power=relief_strength*grain_distance*fade*mix(1.,.48,wet)*(1.+.20*genso_visual_quality);
 		vec2 gradient=(grain.rg-.5)*power;
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(gradient.x,0.,gradient.y));
 		float concave=max(0.,.50-grain.b)*grain_distance;
 		float crest=max(0.,grain.b-.50)*grain_distance;
-		cover*=1.-concave*mix(.42,.27,wet);
+		cover*=1.-concave*mix(.54,.27,wet);
 		cover+=vec3(.086,.069,.039)*crest;
 	}
+	// Shape distant wooded foothills even when only the coarse tree LOD
+	// is visible. Reuse the brush, slope and occlusion data already in hand.
+	float tree_line=smoothstep(78.,340.,eye_dist)*(1.-smoothstep(550.,980.,wp.y));
+	float canopy=tree_line*(1.-smoothstep(.14,.42,slope))*(1.-beach)*(1.-biome.z);
+	float shield=smoothstep(.18,.78,regions.r*.46+brush.b*.34+wash.g*.20);
+	cover*=mix(vec3(1.),mix(vec3(.58,.72,.71),vec3(.86,.92,.82),shield),canopy);
 	vec3 valley_haze = mix(vec3(.192,.288,.354),vec3(.341,.392,.434),regions.r);
 	cover = mix(cover,valley_haze,off_atlas);
 	ALBEDO = max(vec3(.001),cover*(.946+.102*regions.r));
@@ -482,7 +490,7 @@ void fragment() {
 void light() {
 	float cosine = max(dot(NORMAL,LIGHT),0.);
 	float tones = .61*smoothstep(.06,.27,cosine)+.37*smoothstep(.56,.76,cosine);
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (mix(cosine,tones,.42)/PI);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (mix(cosine,tones,.28)/PI);
 	// A wide, softly clipped highlight makes damp sand satin instead of
 	// mirror-like. No secondary lighting or per-light texture reads.
 	if (ROUGHNESS < .91) {

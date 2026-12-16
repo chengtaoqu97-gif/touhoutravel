@@ -4,7 +4,9 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.26.0 · 雾湖红馆与山林神社**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=260) · [Android 并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.26.0) · [更新说明](docs/release-v0.26.0.md)
+**v0.28.0 · 远山与琉璃**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=280) · [Android 并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.28.0) · [更新说明](docs/release-v0.28.0.md)
+
+手机自动档以 1080p 为目标。打开设置可以查看实际 3D 分辨率。靠近红魔馆看红砖和彩窗的昼夜变化，或走上博丽神社的石阶观察朱漆和瓦片。保留此前的[红美铃六阶段战斗](docs/release-v0.27.0.md)和原有存档。
 
 首次击败琪露诺、露米娅或射命丸文后，等她们复活，再在各自活动范围内找她们交谈。可选「再战」「闲聊」或「离开」。再战可选普通、困难或最高难度。最高难度为 3 倍血量、2 倍普通弹幕、2 倍特殊攻击，特殊攻击间隔缩短 25%。
 
@@ -24,7 +26,7 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 用 Godot **4.6.3** 导入 `godot/project.godot`，按 F5 进入场景。源码内置配布版魔理莎和扫帚。
 
-安装同版本 Godot 的单线程 Web 导出模板，在工程根目录先运行 `python3 build_web.py`。导出后运行 `python3 -m http.server 8080 --directory dist`，在支持 WebGL 2 的浏览器打开 `http://localhost:8080`。网页在加载后进入游戏内主菜单；可在设置中切换操作方式。自动画布按屏幕实际像素与宽高比适配，电脑以 1080p、手机以 720p 为预算，可手动选择更高分辨率。资源缓存需使用 HTTPS 或 localhost。
+安装同版本 Godot 的单线程 Web 导出模板，在工程根目录先运行 `python3 build_web.py`。导出后运行 `python3 -m http.server 8080 --directory dist`，在支持 WebGL 2 的浏览器打开 `http://localhost:8080`。网页在加载后进入游戏内主菜单；可在设置中切换操作方式。自动画布按屏幕实际像素与宽高比适配，电脑和手机均以 1080p 为目标，可手动选择画布分辨率；实际 3D 分辨率随负载调整。资源缓存需使用 HTTPS 或 localhost。
 
 电脑用 WASD 或方向键移动，鼠标拖动转向。步行时按 Shift 跑步、空格跳跃。R 上下扫帚，骑行时用空格和 Q 升降，向前飞时可随视线俯仰，按住 Shift 加速。V 切换第一和第三人称，E 互动，左键射击、右键激光、轻点 Q 释放极限火花。B 打开背包，J 打开飞行手记。第三人称可在视角按钮旁调节镜头距离。手机端可双指同时移动和转向，并用屏幕按钮跑、跳、上下扫帚、升降和全力加速。
 

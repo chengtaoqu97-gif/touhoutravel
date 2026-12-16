@@ -32,6 +32,7 @@ var sky_material := ShaderMaterial.new()
 var dusk_arena := 0.
 var _perf_tier := 0
 var limited_shadows := false
+var portable := false
 var _moon_is_key := false
 var _uniform_tick := 1.0
 
@@ -102,7 +103,17 @@ func set_perf_tier(tier: int) -> void:
 	film.set_shader_parameter("edge_filter", _perf_tier == 1)
 	# One existing color pass, glow only on the highest budget. Mobile retains tone mapping.
 	atmosphere.glow_enabled = _perf_tier == 0
-	rim.visible = _perf_tier == 0
+	rim.visible = _perf_tier == 0 and not portable
+	# The handheld budget keeps the same atlas and a single caster pass
+	# across all tiers. Near architecture carries its own soft contact tint.
+	if portable:
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD if _perf_tier == 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+		RenderingServer.directional_shadow_atlas_set_size(1024, true)
+		for light in [sun, moon]:
+			light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 48. if _perf_tier == 2 else 58.
+		moon.directional_shadow_max_distance = 40. if _perf_tier == 2 else 45.
+		return
 	match _perf_tier:
 		0:
 			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
@@ -134,7 +145,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	cycle.update(world_time,preview,dt)
 	# Continue evaluating the gameplay phase every frame, but avoid sending
 	# dozens of near-identical sky/fog/light updates at 90–120 Hz on mobile.
-	if _perf_tier > 0 and dt > 0.0:
+	if (_perf_tier > 0 or portable) and dt > 0.0:
 		_uniform_tick += dt
 		if _uniform_tick < (1.0/30.0): return cycle.phase
 	_uniform_tick = 0.0
@@ -156,7 +167,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	RenderingServer.global_shader_parameter_set("genso_moon_visibility",moon_vis)
 	# Keep the same clock and color progression. A cooler skylight balances the
 	# directional warmth without making the authored skin and foliage fluorescent.
-	var sun_energy:=1.38*smoothstep(-.086,.172,solar.y)*lerpf(.55,1.,daylight)
+	var sun_energy:=1.23*smoothstep(-.086,.172,solar.y)*lerpf(.55,1.,daylight)
 	var moon_energy:=.70*night*smoothstep(-.085,.29,lunar.y)
 	var sun_color:=SOLAR_LOW.lerp(SOLAR_DAY,smoothstep(.055,.51,solar.y)).lerp(SOLAR_EVENING,dusk*.83)
 	var sun_shadows:=.97*smoothstep(.016,.32,sun_energy)
@@ -170,21 +181,21 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	var key_dir := solar if not _moon_is_key else lunar
 	var rim_dir := Vector3(-key_dir.x, maxf(.22, .52 - key_dir.y * .35), -key_dir.z).normalized()
 	var rim_color := RIM_NIGHT.lerp(RIM_DAY, daylight).lerp(RIM_DUSK, maxf(dawn, dusk) * .72)
-	if _perf_tier == 0:
+	if _perf_tier == 0 and not portable:
 		_set_light(rim, rim_dir, rim_color, lerpf(.15, .22, daylight) + .045 * maxf(dawn, dusk), 0.0, 1.0)
 	else:
 		rim.visible = false
 	var canopy:=forest_cover*(1.0-smoothstep(4.,160.,clearance))
 	atmosphere.ambient_light_color=NIGHT_AMBIENT.lerp(CLEAR_AMBIENT,daylight).lerp(DAWN_AMBIENT,dawn*.78).lerp(DUSK_AMBIENT,dusk*.65)
-	atmosphere.ambient_light_energy=lerpf(.37,.326,daylight)+.040*dawn+.037*dusk-.038*canopy
+	atmosphere.ambient_light_energy=lerpf(.39,.35,daylight)+.040*dawn+.037*dusk-.038*canopy
 	atmosphere.fog_light_color=NIGHT_HAZE.lerp(CLEAR_HAZE,daylight).lerp(DAWN_HAZE,dawn*.83).lerp(DUSK_HAZE,dusk*.86)
 	atmosphere.fog_light_energy=lerpf(.68,.90,daylight)
 	var altitude_thinning := lerpf(1., .34, smoothstep(100., 1500., clearance))
-	var valley_haze := lerpf(.00036, .00048, daylight) * altitude_thinning
+	var valley_haze := lerpf(.00035, .00038, daylight) * altitude_thinning
 	atmosphere.fog_density = lerpf(valley_haze, .00164, canopy) * (1. + .34*dawn + .19*dusk)
-	atmosphere.fog_height_density = .0021 + .0028*dawn + .0014*dusk
+	atmosphere.fog_height_density = .00176 + .0028*dawn + .0014*dusk
 	atmosphere.fog_sun_scatter = .12 + .22*daylight + .32*(dawn+dusk)
-	atmosphere.tonemap_exposure=lerpf(1.00,.927,daylight)+.026*dawn-.11*dusk_arena
+	atmosphere.tonemap_exposure=lerpf(1.02,.905,daylight)+.026*dawn-.11*dusk_arena
 	film.set_shader_parameter("warmth", maxf(dawn,dusk))
 	return cycle.phase
 

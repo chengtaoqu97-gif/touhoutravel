@@ -14,7 +14,7 @@ func check(ok: bool, name: String) -> void:
 func run() -> void:
 	var b := Budget.new()
 	check(b.configure("auto",false,false)==1 and b.best_allowed==0,"desktop auto starts without expensive features")
-	check(b.configure("auto",true,false)==2 and b.best_allowed==1,"portable auto starts smooth and may recover to balanced")
+	check(b.configure("auto",true,false)==0 and b.best_allowed==0,"portable auto starts at full resolution and can recover")
 	check(b.configure("high",false,false)==0 and not b.locked,"high opts into all effects with fallbacks")
 	for _i in 100: b.advance(1./60.,0)
 	b.advance(.72,0)
@@ -46,6 +46,23 @@ func run() -> void:
 	check(is_equal_approx(cap,.5),"4K desktop is capped to 1080p pixels")
 	var phone := Budget.scale_for(2,Vector2i(2560,1440),true,false)
 	check(is_equal_approx(phone,.5),"QHD portable gets 720p maximum 3D pixels")
+	for size: Vector2i in [Vector2i(1920,1080),Vector2i(2400,1080),Vector2i(3200,1440),Vector2i(1080,2400)]:
+		var actual: float = Budget.scale_for(0,size,true,false)*mini(size.x,size.y)
+		check(is_equal_approx(actual,1080.),"real mobile short axis is 1080 for "+str(size))
+	check(is_equal_approx(Budget.scale_for(0,Vector2i(1280,720),true,false),1.),"never supersample a small mobile panel")
+	check(is_equal_approx(Budget.scale_for(0,Vector2i(3840,1200),true,false)*3840.,2560.),"ultrawide bounded")
+	check(is_equal_approx(Budget.scale_for(1,Vector2i(2400,1080),true,false)*1080.,900.),"mobile step down to 900p")
+	b.configure("auto",true,false)
+	for _i in 30: b.advance(.050,270)
+	check(b.tier>0,"portable auto backs off in sustained danmaku")
+	for _i in 1200: b.advance(.016,0)
+	check(b.tier==0,"portable auto restores full detail after the fight")
+	for _i in 110: b.advance(.050,200)
+	for _i in 428: b.advance(.016,0)
+	var promoted := b.tier
+	for _i in 42: b.advance(.050,190)
+	for _i in 420: b.advance(.016,0)
+	check(promoted==1 and b.tier==2,"a failed promotion backs off instead of cycling every six seconds")
 	var light := Lighting.new()
 	root.add_child(light)
 	light.set_perf_tier(0)
@@ -54,6 +71,9 @@ func run() -> void:
 	check(light.frame.visible and not light.atmosphere.glow_enabled and not light.rim.visible,"balanced limits glow and fill lights")
 	light.set_perf_tier(2)
 	check(not light.frame.visible and not light.atmosphere.glow_enabled,"smooth runs without the fullscreen extra pass")
+	light.portable=true
+	light.set_perf_tier(0)
+	check(light.sun.directional_shadow_mode==DirectionalLight3D.SHADOW_ORTHOGONAL and not light.rim.visible,"mobile 1080p has one shadow pass and no third light")
 	var two := false
 	for t in range(0,600,7):
 		light.advance(float(t),-1,.1,.6,5.)

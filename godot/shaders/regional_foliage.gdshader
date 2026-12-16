@@ -75,7 +75,7 @@ void fragment() {
 		float bend = sin(local_p.y * 19. + local_p.z * 23.) * .10;
 		vec2 wood_uv = vec2(world_p.x * .8 + world_p.z * .56 + bend, local_p.y * 2.7);
 		vec3 grain = texture(bark, wood_uv).rgb;
-		if (!compact_profile && genso_visual_quality>.57 && -VERTEX.z<42.) {
+		if (genso_visual_quality>.57 && -VERTEX.z<(compact_profile ? 17. : 42.)) {
 			vec2 cross_grain = vec2(world_p.z * .87 - world_p.x * .26 - bend, local_p.y * 2.5);
 			grain = mix(grain, texture(bark, cross_grain).rgb, .35);
 		}
@@ -93,6 +93,8 @@ void fragment() {
 		pigment+=vec3(.029,.031,.011)*tips*rim;
 		vec3 alpine = pigment*mix(vec3(.82,.93,1.03),vec3(1.12,1.08,.88),tips);
 		pigment = mix(pigment,alpine,ridge);
+		// Cooler, denser lower canopy, with warm sun-facing tips.
+		pigment*=mix(vec3(.66,.76,.78),vec3(.94,.98,.88),crown_depth);
 	}
 	ALBEDO = pigment;
 	EMISSION=bounce_tint*pigment;
@@ -109,7 +111,7 @@ void light() {
 		// transmission disabled; use one smoothstep on compact profiles.
 		float skyward=smoothstep(.06,.64,-side);
 		transmission=vec3(.115,.125,.050)*skyward;
-		if (detail_level==0 && !compact_profile && genso_visual_quality>.42) {
+		if (detail_level==0 && genso_visual_quality>(compact_profile ? .92 : .42)) {
 			float rim=1.-abs(dot(NORMAL,VIEW));
 			transmission+=woodland_transmission(side,dot(-LIGHT,VIEW),rim)*.66;
 		}
