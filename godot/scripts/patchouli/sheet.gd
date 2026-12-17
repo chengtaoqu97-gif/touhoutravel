@@ -76,7 +76,8 @@ func _draw() -> void:
 			_card(Rect2(width/2-166,16,332,49))
 			_center("请轻声慢行   ·   她还没注意到你", width/2-166,43,16,CREAM,332)
 			_counter(width/2-150,54,300, source.held_run / 2.0, GOLD)
-			_btn("press","星弹",Rect2(width/2-42,height-66,84,43))
+			if not source.visit.shared_hud.enabled:
+				_btn("press","星弹",Rect2(width/2-42,height-66,84,43))
 		"comic": _draw_comic()
 		"talk","after","chat":
 			if source.line >= source.story.size(): return
@@ -203,13 +204,16 @@ func _battle() -> void:
 	var x := width*0.5 - 228.0
 	var y := height - 70.0
 	if source.hurt>0: draw_rect(Rect2(Vector2.ZERO,size),Color(0.94,0.22,0.29,source.hurt*0.6),false,18)
+	# Only the encounter-specific telegraph and hit flash stay on top of the
+	# shared HUD. With no compatible frontend retain all original controls.
+	if b.prep>0:
+		_card(Rect2(x-14,115,430,58),INK,ink)
+		_center(b.TITLES[b.phase],x-14,153,24,ink,430)
+	if source.visit.shared_hud.enabled: return
 	_card(Rect2(x,11,456,72))
 	_center("帕秋莉·诺蕾姬     /     %02d    %s" % [b.phase+1,b.TITLES[b.phase]], x,39,17,CREAM,456)
 	_counter(x+18,51,420,float(b.health)/b.max_health,ink)
 	_center("生命  %d / 3          灵力  %03d / 200" % [source.user.hp,int(source.user.power)],x,76,14,MINT if b.graze_glow>0 else SOFT,456)
-	if b.prep>0:
-		_card(Rect2(x-14,115,430,58),INK,ink)
-		_center(b.TITLES[b.phase],x-14,153,24,ink,430)
 	var left := width*0.5 - 200.0
 	_btn("autofire","自射 开" if source.user.auto_fire else "自射 关",Rect2(left,y,76,48),false,15)
 	_btn("heal","治愈 %d" % SkillPower.HEAL_COST,Rect2(left+80,y,78,48),false,15)

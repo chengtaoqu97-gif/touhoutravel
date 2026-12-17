@@ -278,7 +278,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)gameBound?.
 $('#gameSettings').onclick=settings;
 function help(){modal('help','FREE CAMERA','步行与扫帚操作',device==='mobile'?'<p>左侧按下即为摇杆中心，右侧滑动观察；两指可以同时移动和转向。步行时用右侧按钮跑步和跳跃。骑上扫帚后用 ＋ / － 升降，回到陆地附近可以收起扫帚。</p>':'<div class="meta-line"><span>移动</span><kbd>W A S D / 方向键</kbd></div><div class="meta-line"><span>观察方向</span><span>按住拖动鼠标</span></div><div class="meta-line"><span>跳跃 / 飞行升降</span><kbd>Space / Q</kbd></div><div class="meta-line"><span>跑步 / 飞行加速</span><kbd>Shift</kbd></div><div class="meta-line"><span>上 / 下扫帚</span><kbd>R</kbd></div><div class="meta-line"><span>附近交互</span><kbd>E</kbd></div>');$('#modalContent').insertAdjacentHTML('beforeend','<p>八卦炉可在地面和空中使用。左键连射三枚星弹，达到 200 P 时改为五枚；成功擦弹额外回复 1 P。右键开关激光，轻点 Q 释放极限火花（100 P），按 H 施放星光治愈（50 P 恢复 1 点生命），按 M 收起/展开左上角小地图。生命值共 3 点且脱战不自动恢复，需通过食物、魔药、神社参拜或回复魔法恢复。</p><p>从白昼开始，每十分钟完成一次昼夜循环。用速度按钮切换悬停、巡航与疾飞。电脑按 V 切换人称，B 打开背包，J 打开飞行手记。第三人称可点视角旁的按钮调节镜头距离。沿小径即可游遍三地。</p>')}
 $('#gameHelp').onclick=help;
-let lightPreview=-1, clockPhase=1;
+let lightPreview=-1, clockPhase=1, roomName='outside', roomMode='outside', parkedTelemetry=null;
 const phaseNames=['凌晨','大白天','黄昏','午夜'];
 const lightPresets=[
  [-1,'compass','随时间','每十分钟完成一个昼夜'],
@@ -288,10 +288,10 @@ const lightPresets=[
  [2,'moon','午夜','明月与柔和的蓝色阴影']
 ];
 function updateLightButton(){
- const name=lightPreview<0?phaseNames[clockPhase]:lightPresets.find(p=>p[0]===lightPreview)[2];
+ const name=(roomName!=='outside'||lightPreview<0)?phaseNames[clockPhase]:lightPresets.find(p=>p[0]===lightPreview)[2];
  const label=$('#dayLabel');
  label.innerHTML=icon(name==='午夜'?'moon':'sun')+'<span>'+name+'</span>';
- label.setAttribute('aria-label','光影预览，当前'+name);
+ label.setAttribute('aria-label',roomName==='outside'?'光影预览，当前'+name:'馆内时段，当前'+name);
 }
 function chooseLighting(){
  modal('lighting','LIGHTING','光影预览','<div class="light-options">'+
@@ -306,7 +306,7 @@ function chooseLighting(){
    close();
  });
 }
-$('#dayLabel').onclick=chooseLighting;
+$('#dayLabel').onclick=()=>roomName==='outside'?chooseLighting():toast('馆内与外界同步 · '+phaseNames[clockPhase]);
 $('#photoCapture').onclick=()=>gameBound?.('photo',0);
 function gameOptions(){return {scene:scenes[chosen].id,device,quality:safeBoot?'low':quality,low:safeBoot||quality==='low'||(quality==='auto'&&device==='mobile'),sensitivity,audio:soundOn,...FlightPanel.options()}}
 function refreshGraphicsTier(){
@@ -321,19 +321,65 @@ function graphicsTier(tier,width,height){
  actualGraphicsTier=Number.isInteger(tier)&&tier>=0&&tier<3?tier:null;
  refreshGraphicsTier();
 }
+// Keep the outdoor controls mounted. Only the input destination, local radar
+// and abilities change. Do not write room coordinates into the atlas or saves.
+const roomTitles={library:'红魔馆 · 不动的大图书馆',feast:'红魔馆 · 宴会礼厅',mansion:'红魔馆 · 馆内'};
+function scarletRoom(room){
+ if(roomName===room)return;
+ const game=$('#game'), inside=room!=='outside';
+ roomName=room;
+ game.classList.toggle('scarlet-library',room==='library');
+ game.classList.toggle('scarlet-interior',inside);
+ $('#gameLocation').textContent=roomTitles[room]||scenes[chosen].name;
+ updateLightButton();
+ $('#runTouch').disabled=inside&&room!=='library';
+ resetDrive();
+ UITheme.close();
+ if(inside){
+  FlightPanel.flightMode(false);
+  $('#distancePanel').hidden=true;
+  $('#distanceControl').setAttribute('aria-expanded','false');
+ }
+ updateAmbient();
+}
+function indoorHud(mode,json='{}'){
+ let data;
+ try{data=JSON.parse(json)||{}}catch{return}
+ const active=mode!=='outside';
+ if(active&&roomTitles[data.room])scarletRoom(data.room);
+ if(!active)scarletRoom('outside');
+ if(mode!==roomMode){
+  roomMode=mode;
+  $('#game').classList.toggle('scarlet-modal',mode==='modal');
+  if(mode==='modal'){resetDrive();UITheme.close();FlightPanel.flightMode(false)}
+ }
+ CombatHUD.indoor(mode,data);
+ if(active&&Number.isFinite(data.x)&&Number.isFinite(data.z)){
+  MiniMapHUD.setIndoor(data);
+  if(phaseNames[data.phase]&&clockPhase!==data.phase){
+   clockPhase=data.phase;
+   updateLightButton();
+  }
+  const readouts=$('.flight-readouts');
+  const labels=readouts.querySelectorAll('small');
+  if(!parkedTelemetry){
+   parkedTelemetry=[labels[0].textContent,labels[1].textContent,$('#flightHeight').textContent,$('#flightSpeedValue').textContent];
+   labels[0].textContent='高度';
+   labels[1].textContent='移速';
+  }
+  $('#flightHeight').textContent=Math.round(data.y||0)+' m';
+  $('#flightSpeedValue').textContent=Math.round((data.speed||0)*3.6)+' km/h';
+ }else if(!active){
+  MiniMapHUD.setIndoor(null);
+  if(parkedTelemetry){
+   const labels=$('.flight-readouts').querySelectorAll('small');
+   [labels[0].textContent,labels[1].textContent,$('#flightHeight').textContent,$('#flightSpeedValue').textContent]=parkedTelemetry;
+   parkedTelemetry=null;
+  }
+ }
+}
 window.Genso={
- scarletRoom(room){
-  const game=document.getElementById('game'), library=room==='library';
-  game.classList.toggle('scarlet-library',library);
-  game.classList.toggle('scarlet-interior',room!=='outside');
-  document.getElementById('gameLocation').textContent=({
-    library:'红魔馆 · 不动的大图书馆',feast:'红魔馆 · 宴会礼厅',mansion:'红魔馆 · 馆内'
-  })[room]||scenes[chosen].name;
-  // Clears old toggle state and enables the walk controls even for a
-  // mounted outdoor save. The native pilot stays parked throughout.
-  if(room!=='outside')FlightPanel.flightMode(false);
-  updateAmbient();
- },
+ scarletRoom,indoorHud,
  interior_mode(active){window.Genso.scarletRoom(active?'mansion':'outside')},
 
  graphicsTier,
@@ -449,7 +495,7 @@ if(window.ResizeObserver)new ResizeObserver(scheduleSize).observe($('#game'));
 // The Godot title and photo/save dialogs share a canvas with the world.
 // Only a live, unobscured world may receive DOM gameplay input.
 let slotIsNew=false,prologueActive=false,nativePaused=false,hintTimer;
-function playing(){return inGame&&$('#game').dataset.screen==='play'}
+function playing(){return inGame&&roomMode!=='modal'&&$('#game').dataset.screen==='play'}
 function setScreen(name){
  const game=$('#game');
  game.dataset.screen=name;
@@ -465,6 +511,7 @@ function setScreen(name){
  updateAmbient();
 }
 function syncPause(){
+ if(roomName!=='outside'&&(nativePaused||document.hidden||dlg.open))FlightPanel.flightMode(false);
  if(inGame&&['play','prologue','rhythm'].includes($('#game').dataset.screen))
   gameBound?.('pause',nativePaused||document.hidden||dlg.open||prologueActive);
 }
@@ -479,6 +526,7 @@ function openPrologue(){
  });
 }
 function titleReady(){
+ if(roomName!=='outside'||roomMode!=='outside')indoorHud('outside');
  $('#game').classList.remove('scarlet-interior','scarlet-library','scarlet-studied');
  graphicsTier(null);
  clearTimeout(bootTimer);
@@ -567,6 +615,11 @@ const resetDrive=FlightInput.bind({
  liftButtons:document.querySelectorAll('[data-rise]'),
  active:()=>playing()&&device==='mobile'&&!dlg.open&&$('#loading').hidden&&!(window.GalgameUI&&window.GalgameUI.isActive()),
  send:(...values)=>gameBound?.('touch',...values)
+});
+// Return PC key focus to the same canvas after using a touch-style button.
+$('#game').addEventListener('click',e=>{
+ if(roomName!=='outside'&&playing()&&!dlg.open&&e.target.closest('button')&&!$('#hudDrawer')?.classList.contains('open'))
+  $('#canvas').focus({preventScroll:true});
 });
 window.addEventListener('blur',resetDrive);
 window.addEventListener('orientationchange',resetDrive);

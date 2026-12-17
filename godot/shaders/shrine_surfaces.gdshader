@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 #include "res://shaders/hemisphere.gdshaderinc"
+#include "res://shaders/hakurei_lamps.gdshaderinc"
 #include "res://shaders/rider_contact.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_visual_quality;
@@ -57,6 +58,10 @@ vec2 timber_uv() {
 void fragment() {
 	vec3 p=shrine_p;
 	vec3 base=tint.rgb;
+	float night=smoothstep(.19,.93,genso_night+.4*genso_dusk);
+	float daylight=1.-night;
+	float close=1.-smoothstep(14.,46.,-VERTEX.z);
+	vec3 warmth=vec3(0.);
 	float enclosure=(1.-smoothstep(4.35,5.65,abs(p.x)))*(1.-smoothstep(3.97,5.16,abs(p.z+3.58)));
 	float porch=(1.-smoothstep(1.85,2.64,abs(p.x)))*(1.-smoothstep(1.07,1.72,abs(p.z-1.1)));
 	float overhead=max(enclosure,porch)*(1.-smoothstep(3.64,4.22,p.y));
@@ -65,6 +70,9 @@ void fragment() {
 	float rough=.92;
 	if(surface==0 || surface==1) {
 		vec3 detail=texture(patina,timber_uv()).rgb;
+		// Long fibers follow the piece's axis. Edges reveal the lighter substrate.
+		vec2 edge=abs(local_p.xz);
+		float trim=(1.-smoothstep(.008,.036,min(.5-edge.y,.5-edge.x)));
 		float timber=clamp(.69+detail.r*.53,.69,1.2);
 		if(surface==0) {
 			base*=timber;
@@ -73,7 +81,9 @@ void fragment() {
 			base*=1.+(detail.b-.50)*.42;
 			base+=vec3(.078,.052,.026)*smoothstep(.58,.89,detail.r)*(1.-pores*.6);
 			relief=(detail.r+.42*detail.b-.25*pores)*.0035;
-			rough=.76+.17*pores;
+			rough=.66+.22*pores;
+			base*=mix(vec3(.71,.73,.77),vec3(.95,.89,.84),detail.g);
+			base+=vec3(.029,.020,.009)*trim*detail.r*close;
 		} else {
 			float peeled=smoothstep(.54,.81,detail.g+.05*sin(p.y*3.8+p.x*.47));
 			vec3 worn=mix(vec3(.385,.235,.157),base,.43);
@@ -82,19 +92,38 @@ void fragment() {
 			base*=1.-.15*(1.-smoothstep(.25,.94,p.y));
 			base+=vec3(.052,.028,.011)*smoothstep(.50,.81,detail.b)*(1.-peeled);
 			relief=(detail.r*.67+.35*detail.b-.33*peeled)*.0027;
-			rough=mix(.36,.77,peeled);
+			rough=mix(.32,.73,peeled);
+			base*=vec3(.83,.89,.91);
+			// Sun-faded pigment gives way to the dark heartwood at the base.
+			base*=.76+.24*smoothstep(.35,1.17,p.y+.16*detail.b);
 		}
 	} else if(surface==2) {
 		vec2 uv=planar(p,root_normal)*.80;
 		vec3 stone=texture(patina,uv).rgb;
 		float mineral=(stone.b-.48)*.21;
 		base*=.73+stone.r*.44+mineral;
-		base=mix(base,base*vec3(.70,.84,.54),smoothstep(.51,.72,stone.g)*.64);
+		// Foot traffic polishes the crown; dirt settles along chips and
+		// moisture remains longest in lateral joints and beside the moss wall.
+		float stairs=smoothstep(28.7,30.2,p.z);
+		float joint=max(abs(local_p.x),abs(local_p.z));
+		float chip=smoothstep(.373,.501,joint+.044*(stone.b-.5));
+		float verge=smoothstep(1.29,2.51,abs(p.x)+.4*(stone.r-.45));
+		float lichen=smoothstep(.55,.81,stone.g+.11*(chip+verge));
+		float porous=clamp(.38*chip+.75*verge+.16*stairs,.0,1.);
+		base=mix(base,vec3(dot(base,vec3(.28,.59,.13))),.44);
+		base*=mix(vec3(.78,.76,.77),vec3(.63,.63,.67),stairs);
+		base*=1.-chip*.14-porous*.11;
+		vec3 stone_tone=mix(vec3(.88,.91,.94),vec3(1.045,1.02,.96),
+			fract(dot(center.xz,vec2(.716,.379))));
+		base*=stone_tone;
+		base=mix(base,base*vec3(.65,.82,.49),lichen*porous*.72);
+		base+=vec3(.022,.024,.028)*(1.-chip)*(1.-verge);
 		float flecks=smoothstep(.58,.86,stone.b);
 		base+=vec3(.065,.071,.057)*flecks;
 		occlusion*=mix(.81,1.,smoothstep(-.51,.12,local_p.y));
 		relief=(stone.r+.44*stone.b-.12*stone.g)*.0080;
-		rough=mix(.96,.67,flecks);
+		rough=mix(.88,.63,flecks)*(1.-.18*(1.-porous));
+		relief-=.0033*chip;
 	} else if(surface==3) {
 		vec3 clay=texture(patina,planar(p,root_normal)*.94).rgb;
 		base*=.80+clay.r*.31;
@@ -102,7 +131,8 @@ void fragment() {
 		base=mix(base,base*vec3(.76,.88,.98)+vec3(.039,.052,.065),salt*.52);
 		base+=vec3(.031,.024,.017)*smoothstep(.58,.89,clay.b);
 		relief=(clay.r+.39*clay.b-.18*salt)*.0023;
-		rough=.49+.30*salt;
+		base=mix(base,vec3(.94,.985,1.09)*dot(base,vec3(.27,.55,.18)),.56)*.86;
+		rough=.38+.29*salt;
 	} else if(surface==6) {
 		vec3 cast=texture(patina,planar(p,root_normal)*2.54).rgb;
 		base=mix(base,base*vec3(.57,.69,.62),smoothstep(.47,.73,cast.g)*.39);
@@ -110,7 +140,12 @@ void fragment() {
 		rough=.34+.18*cast.r;
 	} else if(surface==7 || surface==8) {
 		vec3 linen=texture(patina,planar(p,root_normal)*2.35).rgb;
-		base*=.86+linen.r*.23;
+		base*=.82+linen.r*.22;
+		// Light shines through the paper only inside the original lattice.
+		if(surface==7 && abs(p.x)<4.36 && abs(p.z)<.084 && p.y>1.91 && p.y<3.11) {
+			float glow=.70+.3*sin(p.x*1.91+p.y*1.4);
+			warmth+=vec3(.73,.424,.069)*(.064+night*.37)*glow;
+		}
 	} else if(surface==5) {
 		base*=mix(.64,1.08,clamp(local_p.y*1.3,0.,1.));
 	}
@@ -128,7 +163,26 @@ void fragment() {
 	} else if (surface==2) {
 		base*=mix(vec3(.90,.91,.88),vec3(1.),1.-weather);
 	}
-	ALBEDO=max(base*.96*occlusion,vec3(.003));
+	// Shadowed windows face blue skylight; the hanging lamps return a
+	// warmer, local bounce to the joinery. No per-lamp light pass.
+	base*=mix(vec3(.98,.98,1.),vec3(.71,.76,.86),night);
+	if (surface==2) {
+		// Soft sky in shadow keeps the sides of the stepped balustrade readable.
+		warmth+=vec3(.072,.077,.088)*(base+.09)*smoothstep(26.,34.,p.z);
+		float landing=smoothstep(28.,32.,p.z)*(1.-smoothstep(1.84,3.4,abs(p.x)));
+		warmth+=vec3(.061,.073,.089)*night*landing*(.45+base.r+max(0.,root_normal.y)*.31);
+	}
+	if (surface<3 || surface==6 || surface==7) {
+		base+=vec3(.043,.041,.044)*overhead*daylight;
+		if (night>.001) {
+			float halo=hakurei_footlight(p);
+			vec3 d=vec3(abs(p.x)-3.53,p.y-2.68,p.z-1.12);
+			float eaves=max(0.,1.-dot(d,d)*.19);
+			float cap=1.-smoothstep(1.45,1.78,p.y);
+			warmth+=vec3(1.13,.49,.09)*(base+.12)*night*(halo*cap+eaves*eaves);
+		}
+	}
+	ALBEDO=max(base*.965*occlusion,vec3(.003));
 	// Height derivatives come from the same mip-filtered material lookup as the colour.
 	if (genso_visual_quality>.43 && -VERTEX.z<65. && (surface<4 || surface==6)) {
 		vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
@@ -139,12 +193,14 @@ void fragment() {
 		NORMAL=normalize(NORMAL-slope*(1.23*detail_weight)/(1.+length(slope)*1.5));
 	}
 	if (surface==8) {
-		EMISSION=vec3(.97,.54,.25)*(.12+.63*genso_night+.31*genso_dusk);
+		warmth+=vec3(1.04,.54,.24)*(.037+1.23*night);
 	}
 	ROUGHNESS=rough;
 	vec3 n=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 	ALBEDO*=1.-rider_contact(paint_world)*smoothstep(.5,.88,n.y);
-	EMISSION+=hemisphere_fill(n,paint_world,genso_daylight,ALBEDO);
+	// The shaded underside still receives diffuse bounce from the court.
+	warmth+=vec3(.088,.105,.12)*ALBEDO*(.48+.52*daylight);
+	EMISSION=warmth+hemisphere_fill(n,paint_world,genso_daylight,ALBEDO);
 
 }
 
@@ -152,7 +208,8 @@ void light() {
 	float ndl=clamp(dot(NORMAL,LIGHT),0.,1.);
 	float painted=.72*smoothstep(.015,.53,ndl)+.24*smoothstep(.62,.95,ndl);
 	float diffuse=mix(ndl,painted,.31);
-	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*(diffuse/PI);
+	float fill=surface==2 ? .27 : .105;
+	DIFFUSE_LIGHT+=LIGHT_COLOR*mix(fill,1.,ATTENUATION)*(diffuse/PI);
 	if(surface==1 || surface==3 || surface==6) {
 		float gloss=clamp(1.-ROUGHNESS,0.,1.);
 		float h=max(dot(NORMAL,normalize(VIEW+LIGHT)),0.);

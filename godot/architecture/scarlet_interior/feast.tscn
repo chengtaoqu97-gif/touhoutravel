@@ -1,7 +1,8 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="PackedScene" path="res://architecture/scarlet_interior/feast.glb" id="1_art"]
 [ext_resource type="Script" path="res://scripts/interior/scarlet_annex.gd" id="2_logic"]
+[ext_resource type="Script" path="res://scripts/interior/scarlet_materials.gd" id="3_materials"]
 
 [sub_resource type="BoxShape3D" id="Collider_0"]
 size = Vector3(46, 0.228, 94)
@@ -37,6 +38,7 @@ size = Vector3(1.21, 14.98, 1.21)
 script = ExtResource("2_logic")
 
 [node name="Kit" parent="." instance=ExtResource("1_art")]
+script = ExtResource("3_materials")
 
 [node name="Solids" type="StaticBody3D" parent="."]
 collision_mask = 0

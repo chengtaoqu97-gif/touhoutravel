@@ -3,7 +3,8 @@ extends Node3D
 const SURFACE := preload("res://shaders/scarlet_surfaces.gdshader")
 const WASH := preload("res://atlas_brush.png")
 const COAT := {"Ox-blood brick":0, "Crimson scale tiles":1, "Ashlar plinth":2,
-	"Lawn":3, "Pale gravel":4, "Ruby stained glass":5}
+	"Lawn":3, "Pale gravel":4, "Ruby stained glass":5, "Gate brick":6,
+	"Clipped hedge":7, "Limestone and iron":8}
 const Site = preload("res://scripts/env/scarlet_site.gd")
 const Colliders = preload("res://scripts/env/scarlet_collision.gd")
 const Motion = preload("res://scripts/env/scarlet_motion.gd")
@@ -25,6 +26,7 @@ var support_top := Site.DECK
 var original_anchor := Vector3.ZERO
 var _old_far := false
 var _clock := 0.
+var _brick: StandardMaterial3D
 
 func place(anchor: Vector3, camera: Camera3D) -> bool:
 	original_anchor = anchor
@@ -70,17 +72,27 @@ func _finish_surfaces(node: MeshInstance3D) -> void:
 	if not node.mesh: return
 	for i in node.mesh.get_surface_count():
 		var source := node.get_active_material(i) as StandardMaterial3D
-		if not source or not source.albedo_texture: continue
+		if not source: continue
 		var key := source.resource_name
 		if not COAT.has(key): continue
 		var kind: int = COAT[key]
+		# Reuse the house's brickwork on the perimeter of the same estate,
+		# compensating for the courtyard export's different vertical scale.
+		if kind == 0: _brick = source
+		if kind == 6 and _brick: source = _brick
+		if kind != 8 and not source.albedo_texture: continue
 		if kind <= 2 and not source.normal_texture: continue
 		var coat := ShaderMaterial.new()
 		coat.shader = SURFACE
 		coat.set_shader_parameter("finish",kind)
 		coat.set_shader_parameter("ground_y",Site.DECK)
-		coat.set_shader_parameter("pigment",source.albedo_texture)
+		if kind == 8:
+			coat.set_shader_parameter("pigment",preload("res://shrine_granite.webp"))
+		else:
+			coat.set_shader_parameter("pigment",source.albedo_texture)
 		coat.set_shader_parameter("patina",WASH)
+		if kind == 3: coat.set_shader_parameter("grit",preload("res://terrain_grass.webp"))
+		if kind == 4: coat.set_shader_parameter("grit",preload("res://terrain_gravel.webp"))
 		if kind <= 2: coat.set_shader_parameter("relief",source.normal_texture)
 		node.set_surface_override_material(i,coat)
 

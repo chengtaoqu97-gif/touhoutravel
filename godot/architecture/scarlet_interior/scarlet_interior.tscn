@@ -1,7 +1,8 @@
-[gd_scene load_steps=83 format=3]
+[gd_scene load_steps=85 format=3]
 
 [ext_resource type="PackedScene" path="res://architecture/scarlet_interior/scarlet_interior.glb" id="1_art"]
 [ext_resource type="PackedScene" path="res://architecture/scarlet_interior/remilia_door.glb" id="2_door"]
+[ext_resource type="Script" path="res://scripts/interior/scarlet_materials.gd" id="3_materials"]
 
 [sub_resource type="BoxShape3D" id="Collider_0"]
 size = Vector3(15, 0.228, 20)
@@ -29,6 +30,9 @@ size = Vector3(12, 8.15, 0.31)
 
 [sub_resource type="BoxShape3D" id="Collider_8"]
 size = Vector3(15, 8.15, 0.31)
+
+[sub_resource type="BoxShape3D" id="EntryDoorShape"]
+size = Vector3(4.04, 5.1, 0.45)
 
 [sub_resource type="BoxShape3D" id="Collider_12"]
 size = Vector3(0.59, 6.6, 0.59)
@@ -246,6 +250,7 @@ size = Vector3(2.714, 3.516, 0.201)
 [node name="ScarletInteriorSet" type="Node3D"]
 
 [node name="Architecture" parent="." instance=ExtResource("1_art")]
+script = ExtResource("3_materials")
 
 [node name="InteriorStatics" type="StaticBody3D" parent="."]
 collision_layer = 1
@@ -296,6 +301,10 @@ rotation = Vector3(0, -1.5707963, 0)
 shape = SubResource("Collider_8")
 position = Vector3(1.8982025e-17, 4.075, 5.155)
 rotation = Vector3(0, -3.1415927, 0)
+
+[node name="EntryDoorRelief" type="CollisionShape3D" parent="InteriorStatics"]
+shape = SubResource("EntryDoorShape")
+position = Vector3(0, 2.55, 4.785)
 
 [node name="Shape_9" type="CollisionShape3D" parent="InteriorStatics"]
 shape = SubResource("Collider_7")

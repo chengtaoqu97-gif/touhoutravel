@@ -347,11 +347,12 @@ def scene(id,markers,metadata=None):
             if yaw: nodes.append(f'rotation = Vector3(0, {yaw:.7g}, 0)')
         nodes.append('')
     prefix='res://architecture/scarlet_interior/'
-    head=[f'[gd_scene load_steps={len(sub)//3+3} format=3]','',
+    head=[f'[gd_scene load_steps={len(sub)//3+4} format=3]','',
           f'[ext_resource type="PackedScene" path="{prefix+id}.glb" id="1_art"]',
-          '[ext_resource type="Script" path="res://scripts/interior/scarlet_annex.gd" id="2_logic"]','']
+          '[ext_resource type="Script" path="res://scripts/interior/scarlet_annex.gd" id="2_logic"]',
+          '[ext_resource type="Script" path="res://scripts/interior/scarlet_materials.gd" id="3_materials"]','']
     root=[f'[node name="{id.capitalize()}" type="Node3D"]','script = ExtResource("2_logic")','',
-          '[node name="Kit" parent="." instance=ExtResource("1_art")]','',
+          '[node name="Kit" parent="." instance=ExtResource("1_art")]','script = ExtResource("3_materials")','',
           '[node name="Solids" type="StaticBody3D" parent="."]','collision_mask = 0','']
     if metadata: root[2:2]=[f'metadata/{k} = {v}' for k,v in metadata.items()]
     for name,pos in markers.items():

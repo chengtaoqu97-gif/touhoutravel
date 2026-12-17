@@ -57,6 +57,7 @@ var swapped := false
 var left_press := -1
 var cast_timer := 0.0
 var last_graze := 0.0
+var grazes := 0
 var hurt := 0.0
 var old_position := Vector3.ZERO
 var old_rotation := Vector3.ZERO
@@ -152,6 +153,8 @@ func _state(next: String) -> void:
 	left_press = -1
 	showing = blocks_move()
 	if old != showing:
+		# A close-up can be between or behind the player and the reading chair.
+		visit.rider.visible = not showing
 		visit.drag = false
 		visit.axis = Vector2.ZERO
 		walker.velocity = Vector3.ZERO
@@ -229,6 +232,7 @@ func _begin(difficulty: int) -> void:
 		walker.position = center + Vector3(0,0.04,9.4)
 	walker.velocity = Vector3.ZERO
 	visit.aim_at(center + Vector3.UP*1.63)
+	grazes = 0
 	battle.begin(walker.position + Vector3.UP*0.91, difficulty)
 	cast_timer = 0.0
 	hurt = 0.0
@@ -264,6 +268,7 @@ func _resolve(result: String) -> void:
 			_message("星光护盾挡下了一发弹幕")
 			_sound("shatter")
 		"graze":
+			grazes += battle.enemy.grazes
 			if last_graze <= 0:
 				_sound("graze")
 				last_graze = 0.15
@@ -340,10 +345,11 @@ func select(action: String) -> void:
 	if bound_ui: hud.queue_redraw()
 
 func attack(key: String) -> bool:
-	if not bound_ui or visit.stopped: return false
+	if not bound_ui: return false
 	if key == "release":
 		battle.firing = false
 		return true
+	if visit.stopped: return false
 	if key == "autofire":
 		if state == "fight": user.auto_fire = not user.auto_fire
 		return true
@@ -442,9 +448,8 @@ func tick(dt: float, moving: bool, wants_run: bool) -> void:
 		if cast_timer <= 0:
 			_play("cast")
 			cast_timer = 1.46
-		# Maintain soft horizontal lock in this small first-person arena.
+		# ScarletVisit orbits the whole boom after this soft lock and movement.
 		var yaw := atan2(face.x,face.z)
 		visit.look_yaw = lerp_angle(visit.look_yaw, yaw, 1.0-exp(-6.0*dt))
-		cam.rotation.y = visit.look_yaw
 		_resolve(result)
 	hud.queue_redraw()

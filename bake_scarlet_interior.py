@@ -682,12 +682,13 @@ def scene():
    nodes.append(f'position = {vec(at)}')
    if yaw:nodes.append(f'rotation = Vector3(0, {yaw:.8g}, 0)')
   nodes+=['']
- head=[f'[gd_scene load_steps={len(sub)//3+3} format=3]','']
+ head=[f'[gd_scene load_steps={len(sub)//3+4} format=3]','']
  prefix='res://architecture/scarlet_interior/'
  for id,n in (('1_art','scarlet_interior'),('2_door','remilia_door')):
   head.append(f'[ext_resource type="PackedScene" path="{prefix+n}.glb" id="{id}"]')
+ head.append('[ext_resource type="Script" path="res://scripts/interior/scarlet_materials.gd" id="3_materials"]')
  root=['[node name="ScarletInteriorSet" type="Node3D"]','',
-       '[node name="Architecture" parent="." instance=ExtResource("1_art")]','']
+       '[node name="Architecture" parent="." instance=ExtResource("1_art")]','script = ExtResource("3_materials")','']
  for q in ('InteriorStatics','RemiliaDoor'):
   root.extend([f'[node name="{q}" type="StaticBody3D" parent="."]','collision_layer = 1','collision_mask = 0',''])
  root+=['[node name="DoorMesh" parent="RemiliaDoor" instance=ExtResource("2_door")]','']

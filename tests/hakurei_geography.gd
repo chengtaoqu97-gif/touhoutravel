@@ -134,6 +134,26 @@ func run() -> void:
 		sacred_open=sacred_open and geo.path_distance(Vector2(p.x,p.z))>=7.5
 	print("IMMEDIATE TREES ",close_woods.size()," all outside protected zone ",sacred_open)
 	check(close_woods.size()>=75 and sacred_open,"3D grove is present immediately without waiting for forest streaming")
+	var dressing: Node3D = w.shrine.get_node("HakureiGrove")
+	var batch_count := 0
+	var open_axis := true
+	var triangles := 0
+	for node: MultiMeshInstance3D in dressing.get_children():
+		var batch := node.multimesh
+		batch_count += 1
+		triangles += int(batch.mesh.surface_get_array_index_len(0)/3.) * batch.instance_count
+	var generator := preload("res://scripts/env/shrine_grove.gd").new()
+	var layout := generator.placements()
+	for group: String in layout:
+		for transform: Transform3D in layout[group]:
+			var p := transform.origin
+			var tree := group=="cedars" or group=="camellias"
+			var margin := 4.2 if tree else (2.2 if p.z<29. else 3.5)
+			open_axis = open_axis and (p.z<0. or absf(p.x)>margin)
+	check(batch_count==4 and triangles<80000, "garden fits four batches under 80k source triangles")
+	check(open_axis and dressing.find_children("*","Light3D",true,false).is_empty()
+		and dressing.find_children("*","CollisionObject3D",true,false).is_empty(),
+		"new plantings clear the walk axis and add no lights or physics bodies")
 	check(w.shrines.get_circle("shrine").pos.distance_to(geo.point(G.CENTER+Vector2(0.,48.))+Vector3.UP*.12)<.02,
 		"shrine's existing magic circle remains anchored at its original coordinates")
 	var actions: Array[String] = []
@@ -146,7 +166,11 @@ func run() -> void:
 	w.pilot.position=d
 	check(w._at_drum(),"existing shrine drum interaction remains reachable")
 	w._build("shrine")
-	check(w.geo.area(Vector2(w.pilot.position.x,w.pilot.position.z))=="shrine" and w.shrines.circles.size()==4,
+	var required := ["forest","lake","shrine","scarlet_gate","mountain"]
+	var linked: bool = w.shrines.circles.size()==required.size()
+	for id: String in required:
+		linked=linked and not w.shrines.get_circle(id).is_empty()
+	check(w.geo.area(Vector2(w.pilot.position.x,w.pilot.position.z))=="shrine" and linked,
 		"shrine route re-entry and linked circles remain available")
 	w.queue_free()
 	await process_frame

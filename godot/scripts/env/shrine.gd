@@ -74,6 +74,7 @@ func _ready() -> void:
 	_fence()
 	_courtyard_garden()
 	Grounds.new().build(self)
+	preload("res://scripts/env/shrine_grove.gd").new().build(self)
 	_flush()
 	_contact_shadows()
 	coin.hide()

@@ -8,6 +8,7 @@ const ANNEXES := {
 	"feast": "res://architecture/scarlet_interior/feast.tscn",
 }
 const ENCOUNTER := "res://scripts/patchouli/encounter.gd"
+var shared_hud := preload("res://scripts/interior/scarlet_hud.gd").new()
 var room_id := "mansion"
 var room_root: Node3D
 var encounter: Node
@@ -21,7 +22,16 @@ var _arrival := 0.
 
 const SCENE_PATH := "res://architecture/scarlet_interior/scarlet_interior.tscn"
 const WALK := 4.35
-const EYE := 1.58
+# Same scene as World, including the private GLB loader, surface paint and authored gaits.
+# Only the presentation is instanced. No second inventory, combat or movement controller.
+const RiderScene = preload("res://rider/marisa_rider.tscn")
+const Face = preload("res://scripts/player/marisa_face.gd")
+const PIVOT := Vector3(0, 1.34, 0)
+const BOOM := 3.65
+var rider: Node3D
+var face := Face.new()
+var _probe := PhysicsShapeQueryParameters3D.new()
+var _reach := 1.0
 const LOCK_NAMES := ["RemiliaDoor", "RemiliaLock", "RemiliaBlocker", "RemiliaDoorCollider"]
 var viewport := SubViewport.new()
 var villa: Node3D
@@ -73,16 +83,24 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	camera.near = 0.06
 	camera.far = 145.0
 	camera.fov = 66.0
-	camera.position.y = EYE
+	rider = RiderScene.instantiate() as Node3D
+	walker.add_child(rider)
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.20
+	_probe.shape = sphere
+	_probe.exclude = [walker.get_rid()]
 	walker.add_child(camera)
 	viewport.add_child(walker)
 	camera.make_current()
+	rider.set_mounted(false)
+	face.bind(rider)
 	var target := point("EntryLook")
 	if target == null: target = point("FoyerFocus")
 	if target != null: aim_at(target.global_position)
 	else:
 		look_yaw = spawn.rotation.y
-		camera.rotation.y = look_yaw
+		look_pitch = -0.10
+		_reset_chase()
 	var canvas := TextureRect.new()
 	canvas.texture = viewport.get_texture()
 	canvas.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -145,10 +163,70 @@ func point(id: String) -> Marker3D:
 	return room_root.find_child(id, true, false) as Marker3D
 
 func aim_at(target: Vector3) -> void:
-	var d := (target - camera.global_position).normalized()
+	# Yaw is relative to the player's feet, never the offset shoulder camera.
+	var d := target - (walker.global_position + PIVOT)
 	look_yaw = atan2(-d.x, -d.z)
-	look_pitch = clampf(asin(d.y), -1.19, 1.19)
-	camera.rotation = Vector3(look_pitch, look_yaw, 0)
+	look_pitch = clampf(atan2(d.y - 0.16, Vector2(d.x,d.z).length() + BOOM), -0.85, 0.35)
+	_reset_chase()
+
+func _reset_chase() -> void:
+	rider.rotation.y = look_yaw
+	rider.pose_ground(0., 0., 0., false, false, 0.)
+	_follow(0.)
+
+func _clear_fraction(offset: Vector3) -> float:
+	_probe.motion = offset
+	var hit := walker.get_world_3d().direct_space_state.cast_motion(_probe)
+	return hit[0] if not hit.is_empty() else 1.0
+
+func _follow(dt: float) -> void:
+	# Sweep a near-plane-sized sphere in the active room, not the parked exterior.
+	# Retract immediately; ease only the return so a pillar can't cut across the lens.
+	var view := Basis.from_euler(Vector3(look_pitch, look_yaw, 0))
+	var arm := view.z * BOOM + view.x * 0.78 + Vector3.UP * 0.16
+	arm.y = maxf(arm.y, -0.98)
+	_probe.transform = Transform3D(Basis.IDENTITY, walker.global_position + PIVOT)
+	var safe := _clear_fraction(arm)
+	# Keep the lens in front of the decorative moulding on solid doors.
+	if safe < 1.0: safe = maxf(0., safe - 0.29 / arm.length())
+	_reach = safe if dt <= 0.0 else minf(safe, lerpf(_reach, safe, 1.0 - exp(-dt * 9.0)))
+	arm *= _reach
+	# Back to a wall: look down over the hat instead of moving into the head.
+	# Test the lifted path as well, notably under lintels and gallery stairs.
+	var pitch := look_pitch
+	var depth := BOOM * _reach
+	var tight := 1.0 - smoothstep(1.25, 3.05, depth)
+	if tight > 0.0:
+		var back := Basis(Vector3.UP, look_yaw).z
+		arm -= back * 0.25 * (1.0 - smoothstep(0., 0.42, depth))
+		arm.y += 0.50 * pow(maxf(0., 2.25 - depth), 2)
+		arm *= _clear_fraction(arm)
+		var raised := -atan2(arm.y + 0.34, maxf(0.01, arm.dot(back)))
+		pitch = lerpf(pitch, raised, sqrt(tight))
+	camera.position = PIVOT + arm
+	camera.rotation = Vector3(pitch, look_yaw, 0)
+
+func _animate_rider(dt: float, motion: Vector3, sprint: bool) -> void:
+	var facing := motion
+	var casting := false
+	var brace := false
+	var fighting: bool = is_instance_valid(encounter) and encounter.state == "fight"
+	if fighting:
+		# The existing arena solves projectiles and grazing from the walker core.
+		# Match its auto-aim pose without ever using the camera as a muzzle.
+		var battle: Node = encounter.battle
+		facing = battle.origin - (walker.global_position + Vector3.UP * 0.91)
+		casting = battle.fire_cd > 0.0 or battle.repeats > 0
+		brace = battle.skill == "spark" and battle.repeats > 0
+	if Vector2(facing.x, facing.z).length_squared() > 0.03:
+		var heading := atan2(-facing.x, -facing.z)
+		rider.rotation.y = lerp_angle(rider.rotation.y, heading, 1.0 - exp(-16.0 * dt))
+	var velocity := walker.get_real_velocity()
+	var speed := Vector2(velocity.x, velocity.z).length()
+	rider.set_combat_pose(facing.normalized(), 1.0 if casting else 0.0, 1.0 if brace else 0.0)
+	rider.pose_ground(dt, speed, motion.length(), sprint, not walker.is_on_floor(), walker.velocity.y)
+	face.combat_strength = 0.8 if fighting else 0.0
+	face.tick(dt, speed, 0., 0., false)
 
 func raster_load() -> int:
 	return int(encounter.raster_load()) if is_instance_valid(encounter) and encounter.has_method("raster_load") else 0
@@ -332,9 +410,9 @@ func enter_annex(id: String) -> bool:
 	next.mobile = stage != null and stage.mobile
 	viewport.add_child(next)
 	walker.position = point("PlayerSpawn").global_position
-	look_pitch = .145 if id=="library" else .104
+	look_pitch = -0.09
 	look_yaw = 0.
-	camera.rotation = Vector3(look_pitch,0,0)
+	_reset_chase()
 	environment.fog_enabled = true
 	environment.fog_light_color = Color("#555172" if id=="library" else "#704451")
 	environment.fog_mode = Environment.FOG_MODE_DEPTH if id=="library" else Environment.FOG_MODE_EXPONENTIAL
@@ -369,9 +447,9 @@ func leave_annex() -> void:
 	room_root = villa
 	viewport.add_child(villa)
 	walker.position = return_pos
-	look_pitch = .03
+	look_pitch = -0.10
 	look_yaw = PI
-	camera.rotation = Vector3(look_pitch,look_yaw,0)
+	_reset_chase()
 	environment.fog_enabled = false
 	environment.ambient_light_color = Color("#c4b9cb")
 	environment.ambient_light_energy = .68
@@ -416,14 +494,15 @@ func interact() -> void:
 	else: update_hint()
 
 func attack(key: String) -> void:
-	if not _frozen() and _arrival<=0. and is_instance_valid(encounter):
+	if not is_instance_valid(encounter): return
+	if key == "release" or (not _frozen() and _arrival <= 0.):
 		encounter.attack(key)
 
 func turn(delta: Vector2) -> void:
 	if _frozen(): return
 	look_yaw -= delta.x
-	look_pitch = clampf(look_pitch - delta.y, -1.19, 1.19)
-	camera.rotation = Vector3(look_pitch, look_yaw, 0)
+	look_pitch = clampf(look_pitch - delta.y, -1.19, 0.65)
+	# Physics applies the final orbit after the library's soft lock and movement.
 
 func handle(event: InputEvent) -> void:
 	if not _active or stopped: return
@@ -451,6 +530,7 @@ func _physics_process(delta: float) -> void:
 	var sprint := running or Input.is_key_pressed(KEY_SHIFT)
 	if is_instance_valid(encounter) and not is_instance_valid(threshold):
 		encounter.tick(delta,control.length_squared()>.01,sprint)
+	shared_hud.refresh(self, delta)
 	if _frozen():
 		_clear_input()
 		update_hint()
@@ -464,6 +544,8 @@ func _physics_process(delta: float) -> void:
 	if walker.position.y < -45:
 		walker.position = point("PlayerSpawn").global_position
 		walker.velocity = Vector3.ZERO
+	_animate_rider(delta, motion, room_id == "library" and sprint)
+	_follow(delta)
 	if room_id=="mansion": update_lights()
 	else: room_root.focus(walker.position)
 	update_hint()

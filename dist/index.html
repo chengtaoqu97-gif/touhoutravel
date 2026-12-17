@@ -11,16 +11,55 @@
 #releaseCredits a{color:#ffe0a2;text-underline-offset:3px}
 </style>
 <style id="scarlet-room">
-.scarlet-interior #mmStage,.scarlet-interior .mm-foot,.scarlet-interior #mmToggle,
-.scarlet-interior #tourControl,.scarlet-interior #mountControl,.scarlet-interior #sideSeat,
-.scarlet-interior:not(.scarlet-library) #walkTouch,.scarlet-interior #jumpTouch,
-.scarlet-interior #flyTouch,.scarlet-interior #photoCapture,.scarlet-interior #dayLabel,
-.scarlet-interior #flightSpeed,.scarlet-interior #controlHint{display:none!important}
-/* Keep the circumferential touch pads, but leave the bottom-centre
-   window for the Godot action bar. Input zones are 0..46 and 46..100. */
-#game.scarlet-library #movePad{clip-path:polygon(0 0,100% 0,100% 73%,54% 73%,54% 100%,0 100%)}
-#game.scarlet-library #lookPad{clip-path:polygon(0 0,100% 0,100% 100%,54% 100%,54% 73%,0 73%)}
-#game.scarlet-library #worldBottom{bottom:28%}
+/* No second touch layer or clipped pads in the mansion. The active HUD and
+   both thumbs keep their outside coordinates, even when jumping is forbidden. */
+#game.scarlet-modal > :not(#canvas):not(#loading),
+.scarlet-interior :is(#tourControl,#mountControl,#sideSeat,#flyTouch,#photoCapture,
+ #flightSpeed,#controlHint,#cameraControl,#distanceControl,#distancePanel,
+ [data-proxy=photoCapture],[data-proxy=cameraControl],[data-proxy=distanceControl]),
+body:has(.scarlet-interior) #modal :is([data-use],[data-discard],#overview,#mapTour){display:none!important}
+.scarlet-interior #jumpTouch{visibility:hidden;pointer-events:none}
+.scarlet-interior :is(#runTouch,.combat-auto-btn,.combat-heal-btn):disabled{opacity:.48;cursor:default}
+.scarlet-interior .mm-region b{font-size:11px;letter-spacing:0}
+.scarlet-interior .mm-head{padding-inline:5px;gap:4px}
+.scarlet-interior .mm-enemy-badge{padding-inline:3px}
+.combat-auto-btn{white-space:nowrap;flex-shrink:0}
+.touch-mode .combat-gauge :is(.combat-heal-btn,.combat-auto-btn){pointer-events:auto}
+:root:is([data-ui=stg],[data-ui=wa]) .scarlet-interior #interact::before{content:"查"}
+.scarlet-interior .hud-town{max-width:29vw}
+.scarlet-interior #gameLocation{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* Match the outdoor equipped-book card. Keep shots/skill seals on their usual arc. */
+#combatHUD .combat-folio{position:absolute;bottom:max(59px,16vh);left:50%;transform:translateX(-50%);
+ display:flex;gap:3px;pointer-events:auto;touch-action:manipulation}
+#combatHUD .combat-folio[hidden],#combatHUD .combat-folio button[hidden]{display:none}
+.combat-folio button{background:#201831ee;color:#fff2df;border:1px solid #dbbc93;padding:2px 6px;
+ min-width:44px;min-height:40px;font-size:12px;line-height:1.25;cursor:pointer}
+.combat-folio button:disabled{opacity:.55;cursor:default}
+.combat-folio [data-indoor-cast=cycle]{background:#614371}
+.combat-folio span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;width:113px}
+.combat-folio small{color:#facc84}
+#game.scarlet-interior .cirno-hud.gate i{background:linear-gradient(90deg,#ac99f6,#fbc4e2)!important}
+@media(max-width:760px){
+ #game.touch-mode .combat-folio{left:43%}
+ #game.scarlet-library .combat-lock-tag{display:none}
+}
+@media(max-width:620px){
+ #game.touch-mode .combat-folio{left:36%;bottom:max(14px,env(safe-area-inset-bottom))}
+ .combat-folio span{width:83px}
+}
+@media(orientation:portrait){
+ #game.touch-mode .combat-folio{left:50%;bottom:calc(243px + env(safe-area-inset-bottom))}
+ #game.scarlet-interior .cirno-hud.gate{top:298px;width:min(320px,93vw)}
+ #game.scarlet-interior .flight-readouts{visibility:hidden}
+}
+@media(max-height:420px) and (orientation:landscape){
+ /* The default big map used to cover the joystick on short handsets. */
+ #game.touch-mode #miniMapDock .mm-stage{height:clamp(48px,calc(100dvh - 277px),122px)}
+ #game.touch-mode.minimap-collapsed .flight-readouts{top:max(58px,calc(env(safe-area-inset-top) + 48px))!important;left:max(168px,calc(env(safe-area-inset-left) + 168px))!important}
+ #game.touch-mode.minimap-collapsed .combat-gauge{top:max(106px,calc(env(safe-area-inset-top) + 96px))!important;left:max(168px,calc(env(safe-area-inset-left) + 168px))!important}
+ #game.touch-mode #miniMapDock .mm-stage canvas{object-fit:contain}
+ #game.touch-mode #miniMapDock .mm-quest-sub,#game.touch-mode #miniMapDock .mm-foot{display:none}
+}
 /* An equipped book occupies 228/930 of the horizontal logical display.
    Avoid stealing joystick space until at least one volume is learned. */
 #game.scarlet-studied:not(.scarlet-interior) #movePad{clip-path:polygon(0 0,100% 0,100% 75%,80% 75%,80% 86%,100% 86%,100% 100%,0 100%)}
@@ -43,4 +82,4 @@
 </main>
 <dialog id="modal"><div class="modal-shell"><button class="close-modal round-btn" aria-label="关闭"><i data-icon="x"></i></button><div id="modalContent"></div></div></dialog>
 <div role="status" aria-live="polite" id="toast"></div>
-<script src="ui-theme-v23.0.js" defer></script><script src="flight-controls.js" defer></script><script src="combat-v30.0.js" defer></script><script src="minimap-v25.0.js" defer></script><script src="prologue-v19.js" defer></script><script src="galgame-v27.0.js" defer></script><script src="web-saves-v23.0.js" defer></script><script src="app-v30.0.js" defer></script><script src="trail-map-v23.0.js" defer></script><script src="flight-panel-v30.0.js" defer></script></body></html>
+<script src="ui-theme-v23.0.js" defer></script><script src="flight-controls.js" defer></script><script src="combat-v30.0.js" defer></script><script src="minimap-v30.0.js" defer></script><script src="prologue-v19.js" defer></script><script src="galgame-v27.0.js" defer></script><script src="web-saves-v23.0.js" defer></script><script src="app-v30.0.js" defer></script><script src="trail-map-v23.0.js" defer></script><script src="flight-panel-v30.0.js" defer></script></body></html>

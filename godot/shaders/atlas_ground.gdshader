@@ -4,6 +4,7 @@ render_mode cull_back;
 
 #include "res://shaders/rider_contact.gdshaderinc"
 #include "res://shaders/hemisphere.gdshaderinc"
+#include "res://shaders/hakurei_lamps.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_visual_quality;
 uniform sampler2D height_atlas : filter_nearest, repeat_disable;
@@ -238,6 +239,7 @@ void fragment() {
 	heath *= smoothstep(4.,42.,wp.y)*(1.-smoothstep(350.,680.,wp.y));
 	cover = mix(cover, mix(vec3(.370,.352,.323),vec3(.482,.457,.412),brush.g), heath*.48);
 	float path = 0.;
+	float lamp_floor=0.;
 	vec2 shrine_route_uv=(p-vec2(2040.,630.)-hakurei_approach_region.xy)/hakurei_approach_region.zw;
 	vec2 shrine_route_dx=dFdx(shrine_route_uv);
 	vec2 shrine_route_dy=dFdy(shrine_route_uv);
@@ -310,12 +312,39 @@ void fragment() {
 	path*=1.-shrine_track.g;
 	cover = mix(cover, soil*mix(.87,1.13,patch)*mix(.94,1.07,regions.r), path);
 	if (biome.z > .001) {
-		vec3 gravel = texture(gravel_tile,p*.35).rgb;
+		vec3 gravel = textureGrad(gravel_tile,p*.35,shrine_route_dx*hakurei_approach_region.zw*.35,
+			shrine_route_dy*hakurei_approach_region.zw*.35).rgb;
 		float grains = dot(gravel,vec3(.25,.58,.17));
 		vec3 courtyard = vec3(.550,.527,.479)*(.49+grains*1.08);
 		courtyard = mix(courtyard,vec3(.56,.478,.402)*(.66+.91*grains),brush.r*.35);
 		courtyard *= mix(vec3(.87,.91,.97),vec3(1.06,1.03,.96),patch);
-		cover = mix(cover,courtyard,biome.z*.96);
+		vec2 q=p-vec2(2040.,630.);
+		vec2 a=abs(q);
+		// A raked gravel walk rather than a rectangular field. Gardens
+		// follow the old stone approaches; no new tiles or ground meshes.
+		float shoulder=(wash.g-.5)*2.3+(grains-.42)*.91;
+		float path_core=abs(q.x)+shoulder;
+		float recess=smoothstep(25.,31.,q.y);
+		float axis=1.-smoothstep(3.29,5.77,path_core+recess*2.);
+		float cross_path=(1.-smoothstep(1.35,3.08,abs(q.y-11.94)+shoulder))*
+			(1.-smoothstep(24.,29.,abs(q.x-4.8)));
+		float hall=1.-smoothstep(5.62,7.25,max(a.x,abs(q.y+3.5))+shoulder);
+		float cottage=1.-smoothstep(0.,3.36,max(abs(q.x-29.)-11.6,abs(q.y+17.)-7.3)+shoulder);
+		float apron=max(hall,max(axis*(1.-smoothstep(28.,32.,q.y)),max(cross_path,cottage)));
+		float moss=smoothstep(.29,.70,wash.g*.64+grains*.36);
+		float flecks=smoothstep(.34,.76,grains*.85+wash.b*.15);
+		courtyard=mix(courtyard*vec3(.75,.81,.92),courtyard*vec3(1.04,1.,.95),flecks);
+		vec3 mulch=mix(vec3(.141,.183,.12),vec3(.251,.284,.162),moss);
+		mulch*=.74+.61*grains;
+		courtyard=mix(mulch,courtyard*vec3(.82,.835,.84),apron);
+		float roots=smoothstep(3.25,5.55,a.x)*(1.-smoothstep(5.93,8.37,a.x));
+		float base=1.-smoothstep(0.,1.21,max(a.x-5.24,abs(q.y+3.38)-4.59));
+		float edge=1.-smoothstep(2.08,2.7,a.x);
+		courtyard*=1.-.30*roots-.36*base-.22*edge;
+		cover=mix(cover,courtyard,biome.z*.96);
+		if(genso_daylight<.87) {
+			lamp_floor=hakurei_footlight(vec3(q.x,wp.y-shrine_floor,q.y))*biome.z;
+		}
 	}
 	// Oblique strata cross the high cliffs. Geological variation is tied
 	// to the elevation and position, rather than a view-driven projection.
@@ -392,6 +421,19 @@ void fragment() {
 		vec3 understory=mix(vec3(.121,.219,.153),vec3(.263,.355,.217),leaf_wash);
 		cover=mix(cover,understory,moss_belt*.88*(1.-biome.z));
 	}
+	// The wooded north ridge remains in blue-green aerial perspective
+	// behind the eaves even when the far trees have not streamed in.
+	// Reuse the same three scales of atlas pigment; no extra texture taps.
+	vec2 ridge_local=p-vec2(2040.,630.);
+	if (ridge_local.y < -63. && ridge_local.y > -930. && abs(ridge_local.x)<645.) {
+		float ridge_area=smoothstep(63.,164.,-ridge_local.y)*(1.-smoothstep(669.,930.,-ridge_local.y))
+			*(1.-smoothstep(411.,645.,abs(ridge_local.x)));
+		float exposure=smoothstep(.32,.68,brush.r*.34+wash.g*.33+brush.g*.33);
+		float crags=smoothstep(.33,.60,slope+.15*(regions.g-.5));
+		vec3 cedar_bank=mix(vec3(.094,.178,.149),vec3(.24,.284,.187),exposure);
+		vec3 ridge_color=mix(cedar_bank,cover*vec3(.60,.72,.80),crags*.84);
+		cover=mix(cover,ridge_color,ridge_area*(.38+.53*smoothstep(60.,188.,eye_dist)));
+	}
 	// Packed earth on the existing forest switchback, washing into worn
 	// gravel only at the foot of the original stone staircase.
 	if (shrine_track.r>.003) {
@@ -408,17 +450,36 @@ void fragment() {
 	}
 	// One local route stamp, painted onto the same continuous terrain: no
 	// extra mesh, gray ring or raised edges. The stamp contains soft borders.
-	vec2 trail_uv=(p-scarlet_terrace.xy-scarlet_trail_region.xy)/scarlet_trail_region.zw;
+	float trail_weight=0.;
+	vec2 q_gate=p-scarlet_terrace.xy;
+	float gate_z=scarlet_deck_dimensions.y+scarlet_deck_dimensions.z;
+	// The original trail stamp stops just right of the gate. The parapet
+	// continues, so compute its planted shoulder independently of that stamp.
+	if (abs(q_gate.x)<59. && abs(q_gate.y-gate_z)<4.6) {
+		float wall_band=(1.-smoothstep(.18,4.6,abs(q_gate.y-gate_z)))*
+			smoothstep(2.18,3.4,abs(q_gate.x))*(1.-smoothstep(51.,59.,abs(q_gate.x)));
+		cover*=mix(vec3(1.),vec3(.48,.62,.55),wall_band);
+	}
+	vec2 trail_uv=(q_gate-scarlet_trail_region.xy)/scarlet_trail_region.zw;
 	vec2 grad_x=dFdx(trail_uv);
 	vec2 grad_y=dFdy(trail_uv);
 	if (trail_uv.x>0. && trail_uv.x<1. && trail_uv.y>0. && trail_uv.y<1.) {
 		float track=textureGrad(scarlet_trail_mask,trail_uv,grad_x,grad_y).r;
+		float gate_proximity=1.-smoothstep(2.,13.,abs(q_gate.y-gate_z));
+		float bay=gate_proximity*(1.-smoothstep(1.79,2.46,abs(q_gate.x)));
+		track=max(track,bay);
 		if (track>.004) {
 			vec2 gravel_uv=p*.47+vec2(.29,.41);
 			vec3 grit=textureGrad(gravel_tile,gravel_uv,grad_x*scarlet_trail_region.zw*.47,
 				grad_y*scarlet_trail_region.zw*.47).rgb;
 			float grains=dot(grit,vec3(.24,.58,.18));
-			vec3 fines=mix(vec3(.450,.390,.300),vec3(.635,.572,.469),grains);
+			float aggregate=smoothstep(.21,.73,grains);
+			track*=mix(.61+.43*aggregate,1.,smoothstep(.19,.76,track));
+			trail_weight=track;
+			vec3 fines=mix(vec3(.315,.268,.203),vec3(.578,.527,.437),aggregate);
+			float apron=gate_proximity;
+			fines=mix(fines,vec3(.535,.476,.404)*(.72+.65*grains),apron);
+			fines*=mix(vec3(.88,.89,.93),vec3(1.,.97,.95),wash.g);
 			vec3 worn=fines*mix(.90,1.10,patch);
 			worn=mix(worn,worn*vec3(.82,.87,.87),wet*.6+smoothstep(.90,1.,trail_uv.y)*.20);
 			cover=mix(cover,worn,track*.96);
@@ -431,7 +492,8 @@ void fragment() {
 			near_mobile ? 44. : (compact ? 27. : 64.),eye_dist))
 		* (1.-smoothstep(.19,.96,length(fw.xz)));
 	if (grain_distance > .001) {
-		float rocky=max(bare,biome.z);
+		float trail=max(trail_weight,shrine_track.r);
+		float rocky=max(max(bare,biome.z),trail);
 		float soils=max(path,woodland);
 		vec2 cell=vec2(0.);
 		vec2 detail_uv=uv;
@@ -441,6 +503,11 @@ void fragment() {
 			cell=vec2(1.,1.);
 			density=.35/.33;
 			detail_uv=p*.35;
+			if(trail>.30) {
+				bool scarlet=trail_weight>shrine_track.r;
+				density=(scarlet ? .47 : .44)/.33;
+				detail_uv=scarlet ? p*.47+vec2(.29,.41) : p*.44+vec2(.19,-.27);
+			}
 			transition=smoothstep(.30,.73,rocky);
 		} else if (beach>.24) {
 			cell=vec2(0.,1.);
@@ -484,6 +551,7 @@ void fragment() {
 	ALBEDO = max(vec3(.001),cover*(.946+.102*regions.r));
 	ALBEDO *= 1.-rider_contact(wp);
 	EMISSION=bounce_tint*ALBEDO*.7;
+	EMISSION+=vec3(1.16,.53,.14)*(ALBEDO+.12)*lamp_floor*(1.-smoothstep(.12,.87,genso_daylight));
 	ROUGHNESS = mix(.98,.31+.17*wash.b,wet*(1.-off_atlas));
 }
 

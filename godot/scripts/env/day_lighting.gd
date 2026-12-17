@@ -1,5 +1,6 @@
 extends Node3D
 ## Shared day/night exposure, height haze and tiered lighting, including GLES3.
+const Places := preload("res://scripts/env/landscape.gd")
 const QUALITY := preload("res://scripts/env/visual_budget.gd")
 const Clock = preload("res://scripts/env/day_cycle.gd")
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
@@ -35,6 +36,7 @@ var limited_shadows := false
 var portable := false
 var _moon_is_key := false
 var _uniform_tick := 1.0
+var _stone_weight := 0.0
 
 func _ready() -> void:
 	name="SummerLighting"
@@ -141,6 +143,22 @@ func set_perf_tier(tier: int) -> void:
 			sun.directional_shadow_max_distance = 48.0
 			moon.directional_shadow_max_distance = 40.0
 
+# The flat, tightly spaced stone and wooden courses at the two landmarks
+# show diagonal self-shadow bands in the portable shadow atlas. Fade the
+# local correction out before reaching open-country terrain or combat.
+func _masonry_shadows() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera: return
+	var p := Vector2(camera.global_position.x,camera.global_position.z)
+	var temple := 1.-smoothstep(69.,131.,p.distance_to(Places.SHRINE))
+	var house := 1.-smoothstep(78.,139.,p.distance_to(Places.Scarlet.ORIGIN+Vector2(0.,Places.Scarlet.CENTER_Z)))
+	var weight := maxf(temple,house)
+	if is_equal_approx(_stone_weight,weight): return
+	_stone_weight=weight
+	for light: DirectionalLight3D in [sun,moon]:
+		light.shadow_bias=lerpf(.024,.087,weight)
+		light.shadow_normal_bias=lerpf(.38,1.15,weight)
+
 func advance(world_time:float, preview:int, dt:float, forest_cover:float, clearance:float) -> int:
 	cycle.update(world_time,preview,dt)
 	# Continue evaluating the gameplay phase every frame, but avoid sending
@@ -149,6 +167,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 		_uniform_tick += dt
 		if _uniform_tick < (1.0/30.0): return cycle.phase
 	_uniform_tick = 0.0
+	_masonry_shadows()
 	var daylight:=cycle.tones.x
 	var dawn:=cycle.tones.y
 	var dusk:=cycle.tones.z

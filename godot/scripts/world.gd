@@ -305,7 +305,7 @@ func _command(args: Array) -> void:
 					mansion_visit.turn(Vector2(float(args[4]), float(args[5])) * sensitivity)
 				return
 			"combat":
-				if not paused and not suspended: mansion_visit.attack(str(args[1]))
+				if args[1] == "release" or (not paused and not suspended): mansion_visit.attack(str(args[1]))
 				return
 			"run":
 				mansion_visit.running = bool(args[1]) and not paused and not suspended
@@ -314,6 +314,7 @@ func _command(args: Array) -> void:
 				_leave_mansion(false)
 			"pause", "suspend":
 				mansion_visit.stopped = bool(args[1]) or (paused if args[0]=="suspend" else suspended)
+				mansion_visit.attack("release")
 				mansion_visit.running = false
 				mansion_visit.axis = Vector2.ZERO
 				mansion_visit.drag = false
@@ -1347,10 +1348,13 @@ func _enter_mansion() -> void:
 	_clear_flight_effects()
 	pack.mark_quest_flag("scarlet_interior_visited")
 	_sync_journal()
+	if is_instance_valid(combat.library_magic.overlay): combat.library_magic.overlay.hide()
 	if api: api.interior_mode(true)
+	visit.shared_hud.bind(visit)
 
 func _on_mansion_room(id: String) -> void:
 	if api and (api.has_method("scarletRoom") or (OS.has_feature("web") and api.scarletRoom)): api.scarletRoom(id)
+	mansion_visit.shared_hud.refresh(mansion_visit)
 	_sync_music()
 	_sync_journal()
 
@@ -1377,6 +1381,7 @@ func _wake_outside() -> void:
 func _leave_mansion(save := true) -> void:
 	if not is_instance_valid(mansion_visit): return
 	var visit := mansion_visit
+	visit.shared_hud.release(self)
 	mansion_visit = null
 	visit.hide()
 	visit.set_physics_process(false)

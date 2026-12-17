@@ -36,6 +36,8 @@ window.CombatHUD = (() => {
   let enabled = false, sound = true, mode = 'idle', buttonHold = null, qDown = null;
   let laserCD = 0, sparkCD = 0, amount = MAX_P, curHp = 3, maxHp = 3, autoOn = true, frozenLeft = 0, mimicActive = false, announcementTimer = 0;
   let announcementStart = -Infinity;
+  let roomMode = 'outside', roomData = {}, folio, bookBtn, cycleBtn, potionBtn;
+  const inside = () => roomMode !== 'outside';
   const pressed = new Set();
   const tracks = {
     '琪露诺': {local:'冰湖追逐', title:'おてんば恋娘', video:'BV18N4y157eF'},
@@ -246,10 +248,10 @@ window.CombatHUD = (() => {
   })();
 
   function available() {
-    return !!send && enabled && $('game').dataset.screen==='play' && !$('game').hidden && $('loading').hidden && !document.hidden && !$('modal').open;
+    return !!send && enabled && roomMode !== 'modal' && roomMode !== 'peace' && $('game').dataset.screen==='play' && !$('game').hidden && $('loading').hidden && !document.hidden && !$('modal').open;
   }
   function aimInput(action) {
-    const button = action === 'heal' ? healBtn : controls?.[action];
+    const button = action === 'heal' ? healBtn : action === 'autofire' ? autoBtn : controls?.[action];
     if (available() && !button?.disabled && !button?.hidden) send('combat', action);
   }
   function release() {
@@ -357,8 +359,10 @@ window.CombatHUD = (() => {
     const previous = mode;
     mode = String(newMode);
     enabled = !!on;
-    root.hidden = !enabled;
-    if (!enabled) { reset(); return; }
+    // Peaceful rooms still show real HP/P and equipped skills. Never allow
+    // the visible-but-parked controls to start firing.
+    root.hidden = roomMode === 'modal' || (!enabled && roomMode !== 'peace');
+    if (root.hidden) { reset(); return; }
     if (hp !== undefined) updateHpUI(hp, hpMax ?? 3);
     else if (healBtn) healBtn.disabled = amount < HEAL_COST;
     if (autoFire !== undefined) {
@@ -416,13 +420,62 @@ window.CombatHUD = (() => {
     controls.spark.classList.toggle('has-power', amount >= SPARK_COST && sparkCD <= .001 && !sparkOn);
     controls.spark.classList.toggle('is-full', amount >= MAX_P && !sparkCD && !sparkOn);
     root.dataset.spell = mode;
+    if (inside()) updateRoomActions();
     if (available()) {
       if (mode === 'charge' && previous !== mode) announce();
       audio.hold(mode);
     }
   }
 
+  function indoor(next, data) {
+    if (roomMode !== next) {
+      reset();
+      roomMode = next;
+      if (root) {
+        folio.hidden = true;
+        bossBar.hidden = true;
+        controls.press.disabled = autoBtn.disabled = false;
+        if (next === 'modal' || next === 'outside') root.hidden = true;
+        if (next === 'outside') {
+          enabled = false;
+          setEquipped((typeof FlightPanel !== 'undefined' && FlightPanel.state()?.equipped_skills) || {});
+        }
+      }
+    }
+    roomData = data;
+  }
+
+  function updateRoomActions() {
+    const {skills = {}, book = {}, prep = 0, skillCd = 0} = roomData;
+    const fighting = enabled && roomMode === 'fight';
+    const attack = fighting || (enabled && roomMode === 'reading');
+    for (const id of ['ice','moon','wind','laser','spark','rainbow']) {
+      if (typeof skills[id] === 'boolean') controls[id].hidden = !skills[id];
+      if (!attack || prep > 0 || skillCd > .001) controls[id].disabled = true;
+    }
+    controls.press.disabled = !attack || prep > 0;
+    autoBtn.disabled = !fighting;
+    healBtn.disabled = !fighting || amount < HEAL_COST;
+    const learned = Number(book.learned) || 0;
+    const selected = book.selected >= 0 && (learned & (1 << book.selected));
+    bookBtn.hidden = !selected;
+    cycleBtn.hidden = !fighting || !(learned & (learned - 1));
+    potionBtn.hidden = !skills.potion;
+    potionBtn.disabled = !attack || prep > 0 || skillCd > .001;
+    if (selected) {
+      const cost = book.cost || SKILL_COST;
+      bookBtn.querySelector('span').textContent = book.label;
+      bookBtn.querySelector('small').textContent = book.cd > .001 ? book.cd.toFixed(1)+' 秒' : 'K 施放 · '+cost+' P';
+      bookBtn.disabled = !attack || prep > 0 || book.cd > .001 || amount < cost;
+    }
+    folio.hidden = !attack || (bookBtn.hidden && cycleBtn.hidden && potionBtn.hidden);
+  }
+
   function handleKey(e) {
+    // In a visit Godot's encounter owns keyboard + raw mouse (including E
+    // interaction and short-click vs camera drag). Sending these again would
+    // double-toggle T and turn a camera drag into the opening attack.
+    if (inside()) return;
     if (e.altKey || e.ctrlKey || e.metaKey || !available() || $('game').classList.contains('touch-mode')) {
       if (e.code === 'KeyQ') qDown = null;
       return;
@@ -477,12 +530,13 @@ window.CombatHUD = (() => {
     setAction(controls.moon, moonCD, 4, '宵暗月光弹', !moonLearned || amount < SKILL_COST || moonCD>.001, false);
     controls.ice.hidden = !learned;
     setAction(controls.ice, cooldown, 3.5, '冰锥', !learned || amount < SKILL_COST || cooldown > .001, false);
+    if (inside()) updateRoomActions();
     setBattleTrack(live ? tracks[bossName] : undefined);
     bossBar.hidden = !live;
     if (!live) { lastGraze = 0; return; }
     bossBar.querySelector('strong').textContent = bossName;
     bossBar.classList.toggle('dusk',bossName==='露米娅');
-    const gate = bossName === '红美铃';
+    const gate = bossName === '红美铃' || roomMode === 'fight';
     bossBar.classList.toggle('gate',gate);
     bossFill.style.width = (100 * clamp(hp / maximum))+'%';
     const spent = clamp(Math.floor((phase-1)/2),3);
@@ -522,6 +576,21 @@ window.CombatHUD = (() => {
       '<button type="button" class="combat-freeze-prompt" hidden><b>❄ 已被冰冻！</b><small>连按按键或点击加速挣脱</small><span class="combat-freeze-bar"><i></i></span></button>' +
       '<div class="combat-actions" role="group" aria-label="八卦炉战斗技能">'+buttons+'</div>' +
       '<div class="combat-declare" role="status" hidden><span>恋符</span><strong>「极限火花」</strong></div>';
+    folio = document.createElement('div');
+    folio.className = 'combat-folio';
+    folio.hidden = true;
+    folio.innerHTML =
+      '<button type="button" data-indoor-cast="potion" title="投掷攻击魔药 (Z)">魔药</button>' +
+      '<button type="button" data-indoor-cast="book"><span></span><small></small></button>' +
+      '<button type="button" data-indoor-cast="cycle" title="切换藏书 (U)">U 换</button>';
+    [potionBtn, bookBtn, cycleBtn] = folio.children;
+    folio.addEventListener('click', e => {
+      const button = e.target.closest('[data-indoor-cast]');
+      if (!button || button.disabled || button.hidden || folio.hidden || !inside() || !available()) return;
+      send('combat', button.dataset.indoorCast);
+      $('canvas').focus({preventScroll:true});
+    });
+    root.appendChild(folio);
     $('game').appendChild(root);
     controls = Object.fromEntries([...root.querySelectorAll('[data-cast]')].map(b => [b.dataset.cast, b]));
     controls.rainbow.hidden = controls.wind.hidden = controls.ice.hidden = controls.moon.hidden = true;
@@ -577,7 +646,7 @@ window.CombatHUD = (() => {
     }
     const canvas = $('canvas');
     canvas.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch' || $('game').classList.contains('touch-mode') || !available()) return;
+      if (inside() || e.pointerType === 'touch' || $('game').classList.contains('touch-mode') || !available()) return;
       if (e.button === 0) startPress(e.pointerId);
       else if (e.button === 2) { e.preventDefault(); aimInput('laser'); }
     });
@@ -607,10 +676,10 @@ window.CombatHUD = (() => {
     if (!root) makeUI();
   }
   function setEquipped(eq) {
-    if (!controls || !eq) return;
+    if (!controls || !eq || inside()) return;
     if (controls.laser) controls.laser.hidden = eq.laser === false;
     if (controls.spark) controls.spark.hidden = eq.spark === false;
     if (controls.rainbow && eq.rainbow === false) controls.rainbow.hidden = true;
   }
-  return {bind, state, bossState, event, reset, setEquipped};
+  return {bind, state, bossState, event, reset, setEquipped, indoor};
 })();

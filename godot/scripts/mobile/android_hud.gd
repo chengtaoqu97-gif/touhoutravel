@@ -13,6 +13,10 @@ const REGIONS := {"forest":"魔法森林","lake":"雾之湖","shrine":"博丽神
 const THEMES := ["stg","note","wa","classic"]
 const THEME_NAMES := {"stg":"原作","note":"手账","wa":"和风","classic":"经典"}
 const BODY_FONT := preload("res://scripts/mobile/NativeHud.otf")
+const MANOR_FONT := preload("res://scripts/interior/scarlet_ui.otf")
+const LIBRARY_FONT := preload("res://scripts/patchouli/Voile.otf")
+const PHASES := ["凌晨","白昼","黄昏","午夜"]
+const ROOMS := {"mansion":"红魔馆","library":"大图书馆","feast":"宴会礼厅"}
 const GATE_FONT := preload("res://scripts/mobile/GateUI.otf")
 const BRUSH_FONT := preload("res://ui/themes/fonts/ui-Brush.ttf")
 const HAND_FONT := preload("res://ui/themes/fonts/ui-Hand.ttf")
@@ -81,7 +85,34 @@ class MiniMap extends Control:
 	var player_pos := Vector2.ZERO
 	var player_yaw := 0.0
 	var enemies: Array = []
+	var room := ""
 	var view_radius := 240.0
+	# Projection of the walkable floors in scarlet_interior.tscn (X, Z, W, D).
+	const FOYER := [
+		Rect2(-7.5,-15,15,20), Rect2(-15.5,-13,8,8), Rect2(7.5,-13,8,8),
+		Rect2(-14.6,-25,3.6,12), Rect2(11,-25,3.6,12), Rect2(-16,-34,6,9),
+		Rect2(9,-28,7,3), Rect2(-2.2,-25,4.4,10), Rect2(-10,-25,7.8,7.7),
+		Rect2(2.2,-35,7.6,16.2), Rect2(7.8,-39,10,11), Rect2(-25.38,-32.81,9.34,8.16)
+	]
+	func _floor_plan(origin: Vector2, unit: float) -> void:
+		var floor_ink := Color("#604747")
+		var trim := Color("#e2bd8db0")
+		if room == "library":
+			draw_circle(origin,34.7*unit,floor_ink)
+			for radius: float in [14.,26.,34.7]:
+				draw_arc(origin,radius*unit,0,TAU,48,trim,1.,true)
+		elif room == "feast":
+			var hall := Rect2(origin-Vector2(23,47)*unit,Vector2(46,94)*unit)
+			draw_rect(hall,floor_ink)
+			draw_rect(hall,trim,false)
+			for side: int in [-1,1]:
+				draw_line(origin+Vector2(side*15,-42)*unit,origin+Vector2(side*15,42)*unit,trim)
+		else:
+			for piece: Rect2 in FOYER:
+				var area := Rect2(origin+piece.position*unit,piece.size*unit)
+				draw_rect(area,floor_ink)
+				draw_rect(area,trim,false)
+
 	var pulse_t := 0.0
 	func _ready() -> void:
 		clip_contents = true
@@ -113,7 +144,15 @@ class MiniMap extends Control:
 		var r := minf(w, h) * 0.5
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#0d1d1a"))
 		var px_per_m := r / view_radius
-		if atlas:
+		var player_center := c
+		if not room.is_empty():
+			# Fit the entire indoor level, not a 480-metre crop of the outdoor atlas.
+			var center := Vector2(-3.8,-17) if room == "mansion" else Vector2.ZERO
+			var radius := 47.0 if room == "feast" else (34.7 if room == "library" else 24.0)
+			px_per_m = (r-8.0) / radius
+			_floor_plan(c-center*px_per_m,px_per_m)
+			player_center = c+(player_pos-center)*px_per_m
+		elif atlas:
 			var tex_sz := atlas.get_size()
 			var half_w_m := (w * 0.5) / px_per_m
 			var half_h_m := (h * 0.5) / px_per_m
@@ -128,7 +167,7 @@ class MiniMap extends Control:
 			draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, size), Rect2(src_min, src_span), Color(0.90, 0.96, 0.92, 0.92))
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.11, 0.10, 0.28))
 		# Draw trail polyline
-		if trail.size() >= 2:
+		if room.is_empty() and trail.size() >= 2:
 			var pts := PackedVector2Array()
 			for pt in trail:
 				pts.append(c + (pt - player_pos) * px_per_m)
@@ -144,10 +183,10 @@ class MiniMap extends Control:
 			if not (e is Array) or e.size() < 3: continue
 			var rel := (Vector2(float(e[0]), float(e[1])) - player_pos) * px_per_m
 			var max_d := r - 7.0
-			var clamped := rel.length() > max_d
+			var clamped := room.is_empty() and rel.length() > max_d
 			if clamped:
 				rel = rel.normalized() * max_d
-			var pos := c + rel
+			var pos := player_center + rel
 			var kind := int(e[2])
 			if kind == 5:
 				# Tracked quest golden star beacon
@@ -194,6 +233,7 @@ class MiniMap extends Control:
 				draw_circle(pos, er + 0.9, Color("#24090d"))
 				draw_circle(pos, er, Color("#ff3b4e") if kind == 1 else Color("#ff5964"))
 		# Player view cone & golden directional arrow
+		c = player_center
 		var fwd := Vector2(-sin(player_yaw), -cos(player_yaw))
 		var left := fwd.rotated(-0.48)
 		var right := fwd.rotated(0.48)
@@ -207,6 +247,7 @@ class MiniMap extends Control:
 var world: Node
 var root: Control
 var ui_theme := "stg"
+var status_column: VBoxContainer
 var place_label: Label
 var stats: Label
 var hp_label: Label
@@ -253,6 +294,16 @@ var interact_button: Button
 var mount_button: Button
 var seat_button: Button
 var camera_button: Button
+var shoot_button: Button
+var book_button: Button
+var cycle_button: Button
+var potion_button: Button
+var outdoor_menu: Array[Button] = []
+var indoor_mode := "outside"
+var indoor_data := {}
+var indoor_title: FontVariation
+var last_combat: Array = []
+var outside_radar: Array = []
 var laser_button: Button
 var spark_button: Button
 var up_button: Button
@@ -423,10 +474,16 @@ func _build() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = Theme.new()
 	root.theme.default_font = BODY_FONT
+	# The native theme fonts are subsets. Resolve room names and spell titles
+	# from the in-game story fonts without mutating the active skin resource.
+	indoor_title = FontVariation.new()
+	indoor_title.base_font = _title_font()
+	indoor_title.fallbacks = [LIBRARY_FONT, MANOR_FONT, preload("res://scripts/ui/JourneyUI.otf")]
 	_safe_area.call_deferred()
 
 	# Top-left: collapsible minimap + persistent Marisa HP (3) & P (200) card.
 	var tl_stack := VBoxContainer.new()
+	status_column = tl_stack
 	tl_stack.add_theme_constant_override("separation", 6)
 	tl_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pin(tl_stack, Vector2.ZERO, Vector2(14,10))
@@ -498,6 +555,7 @@ func _build() -> void:
 	hp_row.add_child(hp_meter)
 	heal_button = _button(hp_row, "治愈-%dP" % SkillPower.HEAL_COST, func(): world._command(["combat","heal"]), false)
 	heal_button.custom_minimum_size = Vector2(76, 24)
+	heal_button.add_theme_font_override("font",LIBRARY_FONT)
 	heal_button.visible = current_hp < current_max_hp
 	autofire_button = _button(hp_row, "自射:开", func(): world._command(["combat","autofire"]), false)
 	autofire_button.custom_minimum_size = Vector2(66, 24)
@@ -546,8 +604,9 @@ func _build() -> void:
 	var health_row := HBoxContainer.new()
 	boss_rows.add_child(health_row)
 	var health_name := Label.new()
-	health_name.text = "魔理沙"
+	health_name.text = "魔理莎"
 	_style_label(health_name, 14)
+	health_name.add_theme_font_override("font",LIBRARY_FONT)
 	health_row.add_child(health_name)
 	health_meter = ProgressBar.new()
 	health_meter.max_value = 3.0
@@ -612,7 +671,7 @@ func _build() -> void:
 	cluster.size = Vector2(250,250)
 	_pin(cluster, Vector2(1,1), Vector2(-260,-260))
 	cluster.size = Vector2(250,250)
-	var shoot_button := _icon_button(cluster,"射击","shot",Callable(),Vector2(104,104) if ui_theme == "wa" else Vector2(94,94))
+	shoot_button = _icon_button(cluster,"射击","shot",Callable(),Vector2(104,104) if ui_theme == "wa" else Vector2(94,94))
 	_place(shoot_button, 0, 0)
 	shoot_button.button_down.connect(func(): world._command(["combat","press"]))
 	shoot_button.button_up.connect(func(): world._command(["combat","release"]))
@@ -674,6 +733,30 @@ func _build() -> void:
 	seat_button = _button(root,"横坐",func(): world._command(["seat",0]),false)
 	_pin(seat_button,Vector2(1,1),Vector2(-164,-337))
 	seat_button.hide()
+
+	# Same centre-bottom book slot as outdoor.gd. The outdoor caster is
+	# suspended indoors, so its two actions must go to the active encounter.
+	book_button = _button(root,"",func(): world._command(["combat","book"]),false)
+	book_button.add_theme_font_override("font", LIBRARY_FONT)
+	book_button.add_theme_font_size_override("font_size", 14)
+	book_button.custom_minimum_size = Vector2(166,44)
+	_pin(book_button,Vector2(.5,1),Vector2(-114,-130))
+	cycle_button = _button(root,"U 换",func(): world._command(["combat","cycle"]),false)
+	cycle_button.add_theme_font_override("font", LIBRARY_FONT)
+	cycle_button.custom_minimum_size = Vector2(58,44)
+	_pin(cycle_button,Vector2(.5,1),Vector2(56,-130))
+	potion_button = _button(root,"投掷",func(): world._command(["combat","potion"]),false)
+	potion_button.add_theme_font_override("font",preload("res://scripts/ui/JourneyUI.otf"))
+	potion_button.custom_minimum_size = Vector2(70,44)
+	_pin(potion_button,Vector2(1,1),Vector2(-346,-235))
+	for button: Button in [book_button,cycle_button,potion_button]:
+		button.hide()
+		# Buttons drawn directly over 3D need a backing (the settings panel
+		# normally supplies the paper for note/wa).
+		for state_name in ["normal","hover","pressed","disabled"]:
+			var panel := _panel_style("panel")
+			panel.set_content_margin_all(3.)
+			button.add_theme_stylebox_override(state_name,panel)
 
 	# Interact pill, toast, spell banner, flash.
 	interact_button = _button(root,"互动",func(): world._command(["interact",0]),false)
@@ -777,11 +860,13 @@ func _build() -> void:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	menu_rows.add_child(grid)
-	_menu_item(grid,"地图","map",_toggle_starts)
-	_menu_item(grid,"留影","photo",func(): world._command(["photo",0]))
-	_menu_item(grid,"昼夜","clock",_clock_preview)
+	outdoor_menu.clear()
+	outdoor_menu.append(_menu_item(grid,"地图","map",_toggle_starts))
+	outdoor_menu.append(_menu_item(grid,"留影","photo",func(): world._command(["photo",0])))
+	outdoor_menu.append(_menu_item(grid,"昼夜","clock",_clock_preview))
 	camera_button = _menu_item(grid,"第一人称" if first_person else "第三人称","camera",func(): world._command(["camera",not world.pilot.first_person]))
-	_menu_item(grid,"巡游","back",func(): world._command(["tour",0]))
+	outdoor_menu.append(_menu_item(grid,"巡游","back",func(): world._command(["tour",0])))
+	outdoor_menu.append(camera_button)
 	_menu_item(grid,"设置","settings",_show_settings)
 	var foot := HBoxContainer.new()
 	menu_rows.add_child(foot)
@@ -793,6 +878,20 @@ func _build() -> void:
 	flightMode(mounted_now)
 	_refresh_stats()
 	_refresh_count()
+	root.resized.connect(_fit_hud_panels)
+	status_column.resized.connect(_fit_hud_panels)
+	boss_strip.resized.connect(_fit_hud_panels)
+	_fit_hud_panels()
+
+func _fit_hud_panels() -> void:
+	# A damaged player gains a heal button. Keep the wider row clear of
+	# the boss bar at 16:9 and leave the stick free on paper skins.
+	var available := Vector2(root.size.x*.285,root.size.y-198.)
+	var fit := available/status_column.size.max(Vector2.ONE)
+	status_column.scale = Vector2.ONE*clampf(minf(fit.x,fit.y),.5,1.)
+	var side := maxf(226.,status_column.position.x+status_column.size.x*status_column.scale.x+10.)
+	boss_strip.pivot_offset = Vector2(230.,0.)
+	boss_strip.scale = Vector2.ONE*clampf((root.size.x-2.*side)/maxf(boss_strip.size.x,1.),.5,1.)
 
 func _rebuild() -> void:
 	var was_visible := root.visible
@@ -807,6 +906,12 @@ func _rebuild() -> void:
 	root.queue_free()
 	_build()
 	root.visible = was_visible
+	if indoor_mode != "outside":
+		scarletRoom(indoor_data.get("room","mansion"))
+		_room_radar()
+		hint(world.prompt)
+		_refresh_quest_card()
+	if not last_combat.is_empty(): callv("combatState",last_combat)
 	if not last_boss.is_empty(): callv("bossState", last_boss)
 	if is_instance_valid(world) and world.get("combat") != null:
 		world.combat._previous_hud.clear()
@@ -1067,7 +1172,7 @@ func _input(event: InputEvent) -> void:
 		if is_instance_valid(button):
 			touch_buttons.erase(event.index)
 			button.button_up.emit()
-			if not was_drag and not event.canceled and button.get_global_rect().has_point(event.position):
+			if not was_drag and not event.canceled and button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(event.position):
 				if button.toggle_mode: button.button_pressed = not button.button_pressed
 				button.pressed.emit()
 			get_viewport().set_input_as_handled()
@@ -1180,6 +1285,7 @@ func position(x: float,z: float,yaw: float) -> void:
 func radar(serialized: String) -> void:
 	var parsed: Variant = JSON.parse_string(serialized)
 	if parsed is Array and is_instance_valid(minimap):
+		outside_radar = parsed
 		minimap.enemies = parsed
 		var foes := 0
 		for e in parsed:
@@ -1201,8 +1307,9 @@ func hint(value: String) -> void:
 		return
 	var gate := value.contains("红美铃")
 	var regular := _title_font() if ui_theme in ["wa","note"] else BODY_FONT
-	interact_button.add_theme_font_override("font", preload("res://scripts/interior/scarlet_ui.otf") if is_instance_valid(world.mansion_visit) or value.contains("红魔馆") else (GATE_FONT if gate else regular))
-	interact_button.text = ("采 · " + value) if not gate and ui_theme != "classic" and not value.is_empty() else value
+	var indoors := indoor_mode != "outside"
+	interact_button.add_theme_font_override("font", indoor_title if indoors else (MANOR_FONT if value.contains("红魔馆") else (GATE_FONT if gate else regular)))
+	interact_button.text = ("采 · " + value) if not indoors and not gate and ui_theme != "classic" and not value.is_empty() else value
 	interact_button.visible = not value.is_empty()
 func message(value: String) -> void:
 	toast.add_theme_font_override("font", GATE_FONT if value.contains("华彩乱战") else (_title_font() if ui_theme=="wa" else _text_font()))
@@ -1225,7 +1332,7 @@ func sfx(_name: String) -> void: pass
 func touring(active: bool) -> void:
 	if active: message("沿路巡游 · 滑动可接管")
 func clockPhase(stage: int) -> void:
-	phase = ["白昼","黄昏","午夜","凌晨"][posmod(stage,4)]
+	phase = PHASES[posmod(stage,4)]
 	_refresh_stats()
 func seatMode(side: bool) -> void:
 	seat_button.text = "跨坐" if side else "横坐"
@@ -1253,6 +1360,7 @@ func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String 
 	wild_status = extra
 	_refresh_stats()
 func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mode: String,enabled: bool,hp: int = 3,max_hp: int = 3,auto_fire: bool = true,locked_name: String = "",freeze_left: float = 0.0, wind_on: bool = false, wind_cd: float = 0.0, mimic_progress: float = -1.0, rainbow_on: bool = false, rainbow_cd: float = 0.0) -> void:
+	last_combat = [power,left,laser_wait,spark_wait,mode,enabled,hp,max_hp,auto_fire,locked_name,freeze_left,wind_on,wind_cd,mimic_progress,rainbow_on,rainbow_cd]
 	var dirty := false
 	if pmeter.power != power:
 		pmeter.power = power
@@ -1322,7 +1430,11 @@ func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: in
 	var gate := boss_name == "红美铃"
 	var spent := clampi(floori((stage_no-1)/2.),0,3)
 	boss_line.text = "%s  %s" % [boss_name,"★".repeat(3-spent) + ("☆".repeat(spent) if gate else "")]
-	if gate != boss_line.has_meta("gate"):
+	if indoor_mode == "fight":
+		boss_line.add_theme_font_override("font",indoor_title)
+		boss_caption.add_theme_font_override("font",indoor_title)
+		lock_label.add_theme_font_override("font",indoor_title)
+	elif gate != boss_line.has_meta("gate"):
 		if gate: boss_line.set_meta("gate",true)
 		else: boss_line.remove_meta("gate")
 		boss_line.add_theme_font_override("font",GATE_FONT if gate else _title_font())
@@ -1351,6 +1463,9 @@ func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: in
 	ice_button.visible = learned
 	ice_button.disabled = pmeter.power < SkillPower.SKILL_COST or cooldown>.01
 	_seal(ice_button,cooldown/3.5)
+	# The shared bridge emits indoorHud, combatState and then bossState.
+	# Apply only room-specific restrictions after the normal skin and seals.
+	if indoor_mode != "outside": _room_buttons()
 
 func ice_chime(kind: String) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()
@@ -1420,9 +1535,14 @@ func _refresh_stats() -> void:
 	if not is_instance_valid(stats): return
 	var region_name: String = REGIONS.get(place, "河谷原野" if place == "valley" else place)
 	var badge := (" · 红点%d" % enemy_count) if minimap_collapsed and enemy_count > 0 else ""
-	place_label.text = region_name + " · " + phase + badge
-	stats.text = "海拔 %d m   航速 %d km/h" % [height_m,current_speed]
-	if not wild_status.is_empty(): stats.text += "\n" + wild_status
+	if indoor_mode != "outside":
+		var local_phase: String = PHASES[posmod(int(indoor_data.get("phase",1)),4)]
+		place_label.text = ROOMS.get(minimap.room,"红魔馆") + " · " + local_phase
+		stats.text = "Y %.1f m   %.1f km/h" % [indoor_data.get("y",0.),float(indoor_data.get("speed",0.))*3.6]
+	else:
+		place_label.text = region_name + " · " + phase + badge
+		stats.text = "海拔 %d m   航速 %d km/h" % [height_m,current_speed]
+		if not wild_status.is_empty(): stats.text += "\n" + wild_status
 	if is_instance_valid(hp_label):
 		hp_label.text = "生命 %d/%d" % [current_hp, current_max_hp]
 	var p := floori(pmeter.power + 0.001)
@@ -1503,7 +1623,7 @@ func _refresh_revival() -> void:
 		if id=="aya":
 			who="射命丸文"
 			site=" · 已在妖怪之山北岭"
-		button.disabled=seconds<=0
+		button.disabled=seconds<=0 or indoor_mode!="outside"
 		button.text=who+(" · 立即复活（%d:%02d）" % [floori(seconds/60.),seconds%60] if seconds>0 else site)
 
 func _reset_input() -> void:
@@ -1638,7 +1758,7 @@ func _show_bag(station_id: String, animate: bool = true) -> void:
 		row.add_theme_constant_override("separation", 4)
 		card.add_child(row)
 		row.add_child(_panel_label("[%s] %s  ×%d" % [str(badge_info[0]), Inventory.ITEMS[i], amount], 16, true))
-		if Inventory.usable(i) or world.pack.can_discard(i):
+		if indoor_mode == "outside" and (Inventory.usable(i) or world.pack.can_discard(i)):
 			var act_row := HBoxContainer.new()
 			act_row.add_theme_constant_override("separation", 6)
 			row.add_child(act_row)
@@ -1776,7 +1896,7 @@ func _refresh_quest_card() -> void:
 	quest_title_label.text = "★ " + str(active.get("short_title", "调查异变"))
 	var tgt_v: Variant = active.get("target", [])
 	var guide := str(active.get("summary", ""))
-	if tgt_v is Array and tgt_v.size() >= 3:
+	if indoor_mode == "outside" and tgt_v is Array and tgt_v.size() >= 3:
 		var tx := float(tgt_v[0])
 		var tz := float(tgt_v[2])
 		guide = "%s %s · %s\n%s" % [_bearing_arrow(tx, tz), str(active.get("location", "")), _format_dist(tx, tz), guide]
@@ -1811,7 +1931,7 @@ func _show_quests(filter_cat: String = "all", selected_id: String = "") -> void:
 			bag_rows.add_child(_panel_label(str(found.get("description", "")), 16))
 			var tgt_v: Variant = found.get("target", [])
 			var loc_line := "地点：" + str(found.get("location", ""))
-			if tgt_v is Array and tgt_v.size() >= 3:
+			if indoor_mode == "outside" and tgt_v is Array and tgt_v.size() >= 3:
 				loc_line += "（%s %s）" % [_bearing_arrow(float(tgt_v[0]), float(tgt_v[2])), _format_dist(float(tgt_v[0]), float(tgt_v[2]))]
 			bag_rows.add_child(_panel_label(loc_line, 16))
 			bag_rows.add_child(_panel_label("触发条件：" + str(found.get("time_hint", "")), 15))
@@ -1878,19 +1998,101 @@ func _show_quests(filter_cat: String = "all", selected_id: String = "") -> void:
 
 func scarletRoom(id: String) -> void:
 	run_button.button_pressed = false
-	run_button.visible = id == "library"
-	if run_button.visible:
-		run_button.disabled = false
-		_place(run_button,8,96)
-		(run_button.get_node("Art") as TextureRect).texture = _tex("run")
+	run_button.visible = true
+	run_button.disabled = id != "library"
+	_place(run_button,8,96)
+	(run_button.get_node("Art") as TextureRect).texture = _tex("run")
+	mount_button.visible = true
+	jump_button.visible = true
+	seat_button.hide()
+	up_button.hide()
+	down_button.hide()
+	mount_button.disabled = true
+	jump_button.disabled = true
+	camera_button.text = "第三人称"
+	for button in outdoor_menu: button.disabled = true
+	minimap.room = id
+	place_label.add_theme_font_override("font",indoor_title)
+	_refresh_stats()
+
+func _room_radar() -> void:
+	minimap.player_pos = Vector2(indoor_data.get("x",0.),indoor_data.get("z",0.))
+	minimap.player_yaw = indoor_data.get("yaw",0.)
+	minimap.enemies = indoor_data.get("radar",[])
+	minimap_coord.text = "X %d  Z %d" % [roundi(minimap.player_pos.x),roundi(minimap.player_pos.y)]
+	if minimap.visible: minimap.queue_redraw()
+	_refresh_stats()
+
+func _room_buttons() -> void:
+	var fight := indoor_mode == "fight"
+	var attack := fight or indoor_mode == "reading"
+	var skills: Dictionary = indoor_data.get("skills",{})
+	var waiting := float(indoor_data.get("skillCd",0.)) > 0. or float(indoor_data.get("prep",0.)) > 0.
+	shoot_button.disabled = not attack
+	autofire_button.disabled = not fight
+	heal_button.disabled = not fight or current_hp >= current_max_hp or pmeter.power < SkillPower.HEAL_COST
+	var actions := {"laser":laser_button,"spark":spark_button,"ice":ice_button,"moon":moon_button,"wind":wind_button,"rainbow":rainbow_button,"potion":potion_button}
+	for key: String in actions:
+		var button: Button = actions[key]
+		button.visible = skills.get(key,false)
+		var cost := 0. if key == "potion" else SkillPower.cost(key)
+		button.disabled = not attack or waiting or pmeter.power < cost
+		# seal.gdshader writes its own COLOR. Use the full radial shade
+		# for an unavailable action; leave the live cooldown arc intact.
+		if button.disabled and not waiting and key != "potion": _seal(button,1.)
+	for button: Button in [shoot_button,run_button,jump_button,mount_button]:
+		_seal(button,1. if button.disabled else 0.)
+	var book: Dictionary = indoor_data.get("book",{})
+	var learned := int(book.get("learned",0))
+	book_button.visible = learned != 0 and int(book.get("selected",-1)) >= 0
+	cycle_button.visible = book_button.visible
+	if book_button.visible:
+		var seconds := float(book.get("cd",0.))
+		var cost := int(book.get("cost",SkillPower.SKILL_COST))
+		var detail := "%.1f 秒" % seconds if seconds > 0. else "K 施放 %d P" % cost
+		book_button.text = "%s\n%s" % [book.get("label","藏书"),detail]
+		book_button.disabled = not attack or seconds > 0. or pmeter.power < cost or float(indoor_data.get("prep",0.)) > 0.
+		cycle_button.disabled = not fight or (learned & (learned-1)) == 0
+
+func indoorHud(mode: String, metadata: String = "{}") -> void:
+	if mode == "outside":
+		interior_mode(false)
+		return
+	var data: Variant = JSON.parse_string(metadata)
+	if not data is Dictionary: return
+	indoor_mode = mode
+	indoor_data = data
+	var id: String = data.get("room","mansion")
+	if minimap.room != id: scarletRoom(id)
+	_room_radar()
 
 func interior_mode(active: bool) -> void:
+	if active:
+		indoor_mode = "peace"
+		scarletRoom("mansion")
+		_refresh_quest_card()
+		return
+	if indoor_mode == "outside": return
+	indoor_mode = "outside"
+	indoor_data.clear()
+	minimap.room = ""
+	minimap.enemies = outside_radar
+	place_label.add_theme_font_override("font",_title_font())
+	if boss_line.has_meta("gate"): boss_line.remove_meta("gate")
+	boss_line.add_theme_font_override("font",_title_font())
+	boss_caption.add_theme_font_override("font",_title_font())
+	lock_label.add_theme_font_override("font",_text_font())
+	boss_strip.hide()
+	position(player_xz.x,player_xz.y,player_yaw_now)
+	_refresh_stats()
+	for button in outdoor_menu: button.disabled = false
+	camera(first_person)
+	for button: Button in [shoot_button,mount_button,jump_button,autofire_button,run_button]:
+		button.disabled = false
+	for button: Button in [shoot_button,mount_button,jump_button,run_button,ice_button,moon_button,wind_button,rainbow_button,laser_button,spark_button]:
+		_seal(button,0.)
+	book_button.hide()
+	cycle_button.hide()
+	potion_button.hide()
 	run_button.button_pressed = false
-	run_button.visible = not active
-	up_button.visible = not active and mounted_now
-	down_button.visible = not active and mounted_now
-	if not active: flightMode(mounted_now)
-	minimap.visible = not active
-	mount_button.visible = not active
-	jump_button.visible = not active and not mounted_now
-	seat_button.visible = not active and mounted_now
+	flightMode(mounted_now)
