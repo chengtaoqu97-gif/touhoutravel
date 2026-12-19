@@ -618,7 +618,7 @@ func raster_load() -> int:
 func _allow_glow(tier: int) -> bool:
 	if OS.has_feature("android"): return false
 	if stage != null:
-		if bool(stage.get("low")) or bool(stage.get("mobile")) or bool(stage.get("_native_ui")):
+		if stage.get("low") == true or stage.get("mobile") == true or stage.get("_native_ui") == true:
 			return false
 		if tier < 0:
 			var t: Variant = stage.get("_perf_tier")

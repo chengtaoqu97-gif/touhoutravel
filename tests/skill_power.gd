@@ -43,10 +43,20 @@ func run() -> void:
 		c.pool._step_shots(c.RATE,no_hit,Callable())
 	check(c.pool.shots_fired-before==375 and peak>=85 and peak<=shots.mesh.instance_count,"sustained full power 7.5Hz, no lost lanes (%d live)" % peak)
 	c.pool.clear()
+	w.pack.set_skill_equipped("laser", false)
+	w.pack.set_skill_equipped("spark", false)
 	w.pack.ice_unlocked=true
 	w.pack.moon_unlocked=true
 	w.pack.wind_unlocked=true
+	w.pack.set_skill_equipped("ice", true)
+	w.pack.set_skill_equipped("moon", true)
+	w.pack.set_skill_equipped("wind", true)
 	w.pack.unlock_rainbow()
+	# Re-equip laser/spark only for their own tests below, swapping out others as needed.
+	w.pack.set_skill_equipped("moon", false)
+	w.pack.set_skill_equipped("wind", false)
+	w.pack.set_skill_equipped("laser", true)
+	w.pack.set_skill_equipped("spark", true)
 	c.hp=2
 	for id in ["ice","moon","wind","rainbow","laser","heal","spark"]:
 		c.power=9.99
@@ -79,6 +89,10 @@ func run() -> void:
 	c.power=50.
 	c.command("heal")
 	check(c.hp==3 and c.power==50.,"full health never charged")
+	w.pack.set_skill_equipped("laser",false)
+	w.pack.set_skill_equipped("spark",false)
+	w.pack.set_skill_equipped("moon",true)
+	w.pack.set_skill_equipped("wind",true)
 	c.power=100.
 	w.pack.set_skill_equipped("ice",false)
 	c.command("ice")

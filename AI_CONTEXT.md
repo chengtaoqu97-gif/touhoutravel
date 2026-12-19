@@ -1,5 +1,12 @@
 # AI_CONTEXT
 
+## v0.34.0 · 绘卷同调：UI 风格统一、四技能上限与 Android 高画质稳定修复（Godot 4.6.3 Compatibility）
+
+- **UI 风格全皮肤统一**：生成 `godot/ui/themes/{note,stg,wa}/{wind,rainbow,seat}.png` 与 `dist/assets/ui/{note,stg,wa}/*.webp`（精确复用各皮肤纸底／木纹／朱框／圆盘），`android_hud.gd` 统一 `wind`/`rainbow` 尺寸为标准技能键、`seat` 在非 `classic` 皮肤使用图标按键，`_layout_skill_arc()` 动态排布最多 4 个已携带技能；重绘 `patchouli/outdoor.gd`、室内 `book_button`/`cycle_button` 及 Web `.combat-folio` 适配四皮肤并下移至 `-68`，移动端去掉 `K`/`U` 键位前缀。
+- **4 技能携带上限**：`flight_inventory.gd` 新增 `MAX_EQUIPPED_SKILLS = 4`、`SKILL_IDS`、`is_skill_unlocked()`、`equipped_skill_count()`、`enforce_skill_limit()`、`_auto_equip_if_room()`；`world.gd` `toggle_skill` 统一校验已激活魔法阵与 4/4 上限；`android_hud.gd` `_show_circle()` 与 `dist/flight-panel-v34.0.js` 显示 `已携带 X/4` 并禁用第 5 个装备按钮；`_craft()` 与 `meiling_story.gd` 在满格时提示前往传送点更换。
+- **Android 高画质闪退深度修复**：`day_lighting.gd` 在 `OS.has_feature("android")` 下永久固定 `SHADOW_QUALITY_HARD`、不再运行时调用 `directional_shadow_atlas_set_size()`、`genso_visual_quality` 封顶 `[0.82, 0.50, 0.0]` 并在 `advance()` 二次禁止 `rim`；`world.gd` 新增 `android_safe_scale()`（精致 `900×1920/0.85`、均衡 `800×1680/0.75`、流畅 `680×1280/0.65`）并通过 `call_deferred("_apply_deferred_render_scale")` 延迟执行 `scaling_3d_scale` 写入。
+- **Web 与 Android 版本**：`web_chunks.py` `BUILD = "v34.0"`、`dist/app-v34.0.js`、`dist/flight-panel-v34.0.js`、`dist/sw.js` `gensokyo-summer-v34.0`；`godot/project.godot` `0.34.0`、`export_presets.cfg` Android Parallel `340` / `"0.34.0"`。新增 `tests/v34_fixes.gd`。参考 [发行日志](docs/release-v0.34.0.md)。
+
 ## v0.33.0 · 绯红流光：馆内精修、画质修复与自由缩放视角（Godot 4.6.3 Compatibility）
 
 - **红魔馆内魔理莎深度一致性**：`scarlet_visit.gd` 修正 `DirectionalLight3D` 为向下斜暖光（`-48°, -28°, 0°`、`#fff0dc`、`1.05`）；新增 `genso_indoor` 全局着色器参数（`project.godot`、`hemisphere.gdshaderinc`）屏蔽室外湖岸水反光并在离馆／`_exit_tree()` 归零；对齐 ACES（`tonemap_exposure = 0.96`、`tonemap_white = 4.2`、`saturation = 1.04`、`contrast = 1.045`）与环境光（门厅 `0.44`、副房 `0.46`）；`set_mounted()` 与 `_step_summon()` 抬升 `rider` 与 `broom_pivot`（`SUMMON_RISE = 0.78`），飞行姿势改为 `flown * 1.25`，新增脚底 `_shadow_disc` 接触阴影。

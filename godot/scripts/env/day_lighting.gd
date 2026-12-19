@@ -111,14 +111,28 @@ func _apply_shadow_settings(size: int, quality: int) -> void:
 func set_perf_tier(tier: int) -> void:
 	_perf_tier = clampi(tier, 0, 2)
 	_uniform_tick = 1.0
-	RenderingServer.global_shader_parameter_set("genso_visual_quality", QUALITY.STRENGTH[_perf_tier])
-	var mobile_gpu := portable or OS.has_feature("android")
+	var is_android := OS.has_feature("android")
+	var mobile_gpu := portable or is_android
+	var quality_strength: float = [0.82, 0.50, 0.0][_perf_tier] if is_android else QUALITY.STRENGTH[_perf_tier]
+	RenderingServer.global_shader_parameter_set("genso_visual_quality", quality_strength)
 	# Avoid full-screen hint_screen_texture backbuffer copy + RGBA16F HDR glow mipmap chain
 	# on mobile GLES3 GPUs where switching to High can OOM or crash the shader driver.
 	frame.visible = _perf_tier < 2 and not mobile_gpu
 	film.set_shader_parameter("edge_filter", _perf_tier == 1 and not mobile_gpu)
 	atmosphere.glow_enabled = _perf_tier == 0 and not mobile_gpu
 	rim.visible = _perf_tier == 0 and not mobile_gpu
+	# On Android GLES3, keep shadow atlas size (project.godot 1024) and HARD filter
+	# permanently fixed so toggling quality never triggers synchronous PCF shader
+	# recompilation or shadow FBO reallocation mid-frame.
+	if is_android:
+		if _last_shadow_quality != RenderingServer.SHADOW_QUALITY_HARD:
+			_last_shadow_quality = RenderingServer.SHADOW_QUALITY_HARD
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+		for light in [sun, moon]:
+			light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = [58.0, 52.0, 46.0][_perf_tier]
+		moon.directional_shadow_max_distance = [45.0, 42.0, 38.0][_perf_tier]
+		return
 	# The handheld budget keeps the same atlas and a single caster pass
 	# across all tiers. Near architecture carries its own soft contact tint.
 	if portable:
@@ -210,7 +224,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	var key_dir := solar if not _moon_is_key else lunar
 	var rim_dir := Vector3(-key_dir.x, maxf(.22, .52 - key_dir.y * .35), -key_dir.z).normalized()
 	var rim_color := RIM_NIGHT.lerp(RIM_DAY, daylight).lerp(RIM_DUSK, maxf(dawn, dusk) * .72)
-	if _perf_tier == 0 and not portable:
+	if _perf_tier == 0 and not portable and not OS.has_feature("android"):
 		_set_light(rim, rim_dir, rim_color, lerpf(.15, .22, daylight) + .045 * maxf(dawn, dusk), 0.0, 1.0)
 	else:
 		rim.visible = false

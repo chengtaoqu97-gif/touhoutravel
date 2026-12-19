@@ -58,11 +58,13 @@ func run() -> void:
 	world.pilot.set_mounted(false)
 	h.flightMode(false)
 	world.pack.mark_quest_flag("meiling_defeated")
-	world.pack.unlock_rainbow()
 	world.pack.ice_unlocked = true
 	world.pack.moon_unlocked = true
 	world.pack.wind_unlocked = true
+	world.pack.set_skill_equipped("moon",false)
 	world.pack.set_skill_equipped("wind",false)
+	world.pack.set_skill_equipped("ice",true)
+	world.pack.unlock_rainbow()
 	world.pack.amounts[27] = 1
 	var c: Node = world.combat
 	c.set_enabled(true)

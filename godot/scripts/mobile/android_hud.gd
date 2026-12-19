@@ -696,19 +696,11 @@ func _build() -> void:
 		_place(moon_button,12,152)
 	ice_button.hide()
 	moon_button.hide()
-	wind_button = _icon_button(cluster,"风符「疾风红叶刃」","wind",func(): world._command(["combat","wind"]),Vector2(65,65))
-	if ui_theme=="wa":
-		_place(wind_button,200,171)
-	else:
-		_place(wind_button,167,160)
+	wind_button = _icon_button(cluster,"风符「疾风红叶刃」","wind",func(): world._command(["combat","wind"]),skill)
 	wind_button.hide()
-	rainbow_button = _icon_button(cluster,"华彩乱战 · N · %d P · 冷却 4.5 秒" % SkillPower.RAINBOW_COST,"rainbow",func(): world._command(["combat","rainbow"]),Vector2(65,65))
-	# Top of the same arc, left of the broom and the side-seat toggle.
-	if ui_theme=="wa":
-		_place(rainbow_button,200,242)
-	else:
-		_place(rainbow_button,167,231)
+	rainbow_button = _icon_button(cluster,"华彩乱战 · N · %d P · 冷却 4.5 秒" % SkillPower.RAINBOW_COST,"rainbow",func(): world._command(["combat","rainbow"]),skill)
 	rainbow_button.hide()
+	_layout_skill_arc()
 
 	# Movement column left of the cluster.
 	var motion := Control.new()
@@ -734,8 +726,12 @@ func _build() -> void:
 		_highlight(run_button, value))
 	mount_button = _icon_button(root,"骑扫帚","broom",func(): world._command(["mount",0]),Vector2(70,70))
 	_pin(mount_button, Vector2(1,1), Vector2(-14-70,-260-90))
-	seat_button = _button(root,"横坐",func(): world._command(["seat",0]),false)
-	_pin(seat_button,Vector2(1,1),Vector2(-164,-337))
+	if ui_theme != "classic":
+		seat_button = _icon_button(root,"横坐","seat",func(): world._command(["seat",0]),Vector2(70,70))
+		_pin(seat_button,Vector2(1,1),Vector2(-14-70-10-70,-260-90))
+	else:
+		seat_button = _button(root,"横坐",func(): world._command(["seat",0]),false)
+		_pin(seat_button,Vector2(1,1),Vector2(-164,-337))
 	seat_button.hide()
 
 	# Same centre-bottom book slot as outdoor.gd. The outdoor caster is
@@ -744,11 +740,11 @@ func _build() -> void:
 	book_button.add_theme_font_override("font", LIBRARY_FONT)
 	book_button.add_theme_font_size_override("font_size", 14)
 	book_button.custom_minimum_size = Vector2(166,44)
-	_pin(book_button,Vector2(.5,1),Vector2(-114,-130))
-	cycle_button = _button(root,"U 换",func(): world._command(["combat","cycle"]),false)
+	_pin(book_button,Vector2(.5,1),Vector2(-114,-68))
+	cycle_button = _button(root,"换书",func(): world._command(["combat","cycle"]),false)
 	cycle_button.add_theme_font_override("font", LIBRARY_FONT)
 	cycle_button.custom_minimum_size = Vector2(58,44)
-	_pin(cycle_button,Vector2(.5,1),Vector2(56,-130))
+	_pin(cycle_button,Vector2(.5,1),Vector2(56,-68))
 	potion_button = _button(root,"投掷",func(): world._command(["combat","potion"]),false)
 	potion_button.add_theme_font_override("font",preload("res://scripts/ui/JourneyUI.otf"))
 	potion_button.custom_minimum_size = Vector2(70,44)
@@ -1072,8 +1068,8 @@ func _icon_button(parent: Control, title: String, icon: String, action: Callable
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	match icon:
-		"rainbow": art.texture = preload("res://scripts/mobile/rainbow.svg")
-		"wind": art.texture = preload("res://scripts/mobile/wind.svg")
+		"rainbow": art.texture = preload("res://scripts/mobile/rainbow.svg") if ui_theme == "classic" else _tex(icon)
+		"wind": art.texture = preload("res://scripts/mobile/wind.svg") if ui_theme == "classic" else _tex(icon)
 		_: art.texture = _tex(icon)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var seal := ShaderMaterial.new()
@@ -1084,6 +1080,26 @@ func _icon_button(parent: Control, title: String, icon: String, action: Callable
 	parent.add_child(button)
 	_register(button, action)
 	return button
+
+func _layout_skill_arc() -> void:
+	var slots: Array = []
+	for b in [laser_button, spark_button, ice_button, moon_button, wind_button, rainbow_button]:
+		if is_instance_valid(b) and b.visible:
+			slots.append(b)
+	if slots.is_empty():
+		# Place all hidden defaults cleanly so tests querying unrevealed rects never overlap.
+		var def_pos := [Vector2(159,46),Vector2(113,103),Vector2(59,127),Vector2(3,124),Vector2(204,158),Vector2(148,224)] if ui_theme == "wa" else [Vector2(152,12),Vector2(134,82),Vector2(82,134),Vector2(12,152),Vector2(167,160),Vector2(167,231)]
+		var def_ang := [-16.,-6.,4.,14.,-20.,-10.] if ui_theme == "wa" else [0.,0.,0.,0.,0.,0.]
+		var all := [laser_button, spark_button, ice_button, moon_button, wind_button, rainbow_button]
+		for i in all.size():
+			if is_instance_valid(all[i]):
+				_place(all[i], def_pos[i].x, def_pos[i].y, def_ang[i])
+		return
+	var arc_pos := [Vector2(159,46),Vector2(113,103),Vector2(59,127),Vector2(3,124),Vector2(204,158),Vector2(148,224)] if ui_theme == "wa" else [Vector2(152,12),Vector2(134,82),Vector2(82,134),Vector2(12,152),Vector2(167,160),Vector2(167,231)]
+	var arc_ang := [-16.,-6.,4.,14.,-20.,-10.] if ui_theme == "wa" else [0.,0.,0.,0.,0.,0.]
+	for i in slots.size():
+		var idx := mini(i, arc_pos.size() - 1)
+		_place(slots[i] as Button, arc_pos[idx].x, arc_pos[idx].y, arc_ang[idx])
 
 func _menu_item(parent: Control, title: String, icon: String, action: Callable) -> Button:
 	var button := _button(parent, title, func():
@@ -1369,7 +1385,11 @@ func clockPhase(stage: int) -> void:
 	phase = PHASES[posmod(stage,4)]
 	_refresh_stats()
 func seatMode(side: bool) -> void:
-	seat_button.text = "跨坐" if side else "横坐"
+	if ui_theme != "classic":
+		seat_button.tooltip_text = "跨坐" if side else "横坐"
+		seat_button.accessibility_name = seat_button.tooltip_text
+	else:
+		seat_button.text = "跨坐" if side else "横坐"
 	_highlight(seat_button,side)
 	run_button.disabled = side
 
@@ -1448,6 +1468,7 @@ func combatState(power: float,left: float,laser_wait: float,spark_wait: float,mo
 	if not last_boss.is_empty():
 		ice_button.disabled = power < SkillPower.SKILL_COST or last_boss[8] > .01
 		moon_button.disabled = power < SkillPower.SKILL_COST or last_boss[11] > .01
+	_layout_skill_arc()
 
 func _seal(button: Button, remaining: float, charged := false) -> void:
 	var mat := button.get_meta("seal") as ShaderMaterial
@@ -1497,6 +1518,7 @@ func bossState(live: bool,hp: int,maximum: int,stage_no: int,life: int,graze: in
 	ice_button.visible = learned
 	ice_button.disabled = pmeter.power < SkillPower.SKILL_COST or cooldown>.01
 	_seal(ice_button,cooldown/3.5)
+	_layout_skill_arc()
 	# The shared bridge emits indoorHud, combatState and then bossState.
 	# Apply only room-specific restrictions after the normal skin and seals.
 	if indoor_mode != "outside": _room_buttons()
@@ -1641,7 +1663,10 @@ func _show_settings() -> void:
 
 func graphicsTier(tier: int) -> void:
 	if is_instance_valid(quality_label) and tier in [0,1,2]:
-		var raster := Vector2(get_window().size)*get_viewport().scaling_3d_scale
+		var scale := get_viewport().scaling_3d_scale
+		if is_instance_valid(world) and world.get("_pending_render_scale") != null and float(world._pending_render_scale) > 0.0:
+			scale = float(world._pending_render_scale)
+		var raster := Vector2(get_window().size) * scale
 		quality_label.text = "当前画质 · %s · 3D %d × %d（自动保帧）" % [VisualBudget.TIER_LABELS[tier],roundi(raster.x),roundi(raster.y)]
 
 func _revive(id: String) -> void:
@@ -1851,7 +1876,8 @@ func _show_circle(cid: String) -> void:
 	var respawn_id := str(save_data.get("last_circle", ""))
 	bag_rows.add_child(_panel_label("⇅ 上下滑动查看全部内容 · ①休息 ②整备 ③传送 ④炼药", 14))
 	_button(bag_rows, "① 休息 · 恢复所有生命 (%d/3)" % current_hp, func(): world._command(["circle_rest", 0]); _show_circle(cid), false)
-	bag_rows.add_child(_panel_label("② 整备 · 装备 / 卸下技能与符卡", 19, true))
+	var eq_count: int = world.pack.equipped_skill_count()
+	bag_rows.add_child(_panel_label("② 整备 · 技能与符卡（已携带 %d/%d，超出需在此更换）" % [eq_count, Inventory.MAX_EQUIPPED_SKILLS], 19, true))
 	var skill_grid := GridContainer.new()
 	skill_grid.columns = 2
 	skill_grid.add_theme_constant_override("h_separation", 8)
@@ -1868,14 +1894,18 @@ func _show_circle(cid: String) -> void:
 			locked_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		else:
 			var eq: bool = world.pack.is_skill_equipped(sid)
-			var btn := _button(skill_grid, ("✓ " if eq else "× ") + sname + (" [卸下]" if eq else " [装备]"), func(): world._command(["toggle_skill", sid]); _show_circle(cid), false)
+			var full := (not eq) and eq_count >= Inventory.MAX_EQUIPPED_SKILLS
+			var label := ("✓ " if eq else "× ") + sname + (" [卸下]" if eq else (" [已满4/4]" if full else " [装备]"))
+			var btn := _button(skill_grid, label, func(): world._command(["toggle_skill", sid]); _show_circle(cid), false)
+			btn.disabled = full
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if sid=="rainbow":
 			var rainbow_row := skill_grid.get_child(-1) as Button
-			rainbow_row.add_theme_font_override("font", GATE_FONT)
-			rainbow_row.icon = preload("res://scripts/mobile/rainbow.svg")
-			rainbow_row.add_theme_constant_override("icon_max_width",30)
 			rainbow_row.tooltip_text = "N · 扇形七彩星弹 · %d P · 冷却 4.5 秒" % SkillPower.RAINBOW_COST
+			if ui_theme == "classic":
+				rainbow_row.add_theme_font_override("font", GATE_FONT)
+				rainbow_row.icon = preload("res://scripts/mobile/rainbow.svg")
+				rainbow_row.add_theme_constant_override("icon_max_width",30)
 	bag_rows.add_child(_panel_label("③ 传送 · 前往已激活魔法阵（传送后自动设为复活点）", 19, true))
 	for c in circles:
 		if not (c is Dictionary): continue
@@ -2080,10 +2110,11 @@ func _room_buttons() -> void:
 	if book_button.visible:
 		var seconds := float(book.get("cd",0.))
 		var cost := int(book.get("cost",SkillPower.SKILL_COST))
-		var detail := "%.1f 秒" % seconds if seconds > 0. else "K 施放 %d P" % cost
+		var detail := "%.1f 秒" % seconds if seconds > 0. else "施放 · %d P" % cost
 		book_button.text = "%s\n%s" % [book.get("label","藏书"),detail]
 		book_button.disabled = not attack or seconds > 0. or pmeter.power < cost or float(indoor_data.get("prep",0.)) > 0.
 		cycle_button.disabled = not fight or (learned & (learned-1)) == 0
+	_layout_skill_arc()
 
 func indoorHud(mode: String, metadata: String = "{}") -> void:
 	if mode == "outside":

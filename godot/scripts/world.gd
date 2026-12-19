@@ -135,6 +135,7 @@ var clouds: CloudBanks
 var meadow: FlightGrass
 var meadow_state := preload("res://scripts/env/meadow_state.gd").new()
 var _perf_tier := -1
+var _pending_render_scale := -1.0
 var _native_ui := OS.has_feature("android") or "--native-ui" in OS.get_cmdline_user_args()
 var mats := {}
 var local_meshes := {}
@@ -394,8 +395,14 @@ func _command(args: Array) -> void:
 				api.message("在魔法阵休息完毕 · 生命已恢复至 %d/%d" % [combat.hp, combat.MAX_HP] if healed > 0 else "状态极佳，生命已满（3/3）")
 		"toggle_skill":
 			var sk := str(args[1])
-			if sk=="rainbow" and (not pack.rainbow_unlocked or not shrines.near_activated(pilot.position)): return
-			pack.set_skill_equipped(sk, not pack.is_skill_equipped(sk))
+			if not pack.is_skill_unlocked(sk): return
+			if not shrines.near_activated(pilot.position):
+				if api: api.message("请前往已激活的传送魔法阵整备更换技能")
+				return
+			var next_eq := not pack.is_skill_equipped(sk)
+			if not pack.set_skill_equipped(sk, next_eq):
+				if api: api.message("最多同时携带 %d 个技能，请先卸下一个再更换" % Inventory.MAX_EQUIPPED_SKILLS)
+				return
 			combat._notify()
 			combat.encounter.publish()
 			_sync_journal()
@@ -1134,7 +1141,9 @@ func _craft(item: int) -> void:
 			combat.pool.burst(pilot.position+Vector3.UP,true,true)
 			combat._sound("pickup")
 			combat._notify()
-			if api:api.message("已领悟并装备风符「疾风红叶刃」")
+			if api:
+				var msg := "已领悟并装备风符「疾风红叶刃」" if pack.is_skill_equipped("wind") else "已领悟风符「疾风红叶刃」（技能栏已满 4/4，请前往传送点整备更换）"
+				api.message(msg)
 		elif item in [Inventory.ICE_RECIPE,Inventory.MOON_RECIPE]:
 			for place in places:
 				if place.action=="alchemy":
@@ -1143,7 +1152,12 @@ func _craft(item: int) -> void:
 					break
 			combat.encounter.publish()
 			combat._sound("ice")
-			if api:api.message("已领悟新魔法：宵暗月光弹" if item==Inventory.MOON_RECIPE else "已领悟新魔法：冰锥攻击")
+			if api:
+				var sid := "moon" if item==Inventory.MOON_RECIPE else "ice"
+				var base_msg := "已领悟新魔法：宵暗月光弹" if item==Inventory.MOON_RECIPE else "已领悟新魔法：冰锥攻击"
+				if not pack.is_skill_equipped(sid):
+					base_msg += "（技能栏已满 4/4，请前往传送点整备更换）"
+				api.message(base_msg)
 		elif api:api.message("放入背包 · "+Inventory.ITEMS[item])
 	elif api:api.message("材料不足，或已离开对应的制作台")
 
@@ -1803,9 +1817,13 @@ func _apply_tier(tier: int, force := false) -> void:
 	if _perf_tier == tier and not force: return
 	_perf_tier = tier
 	if is_instance_valid(mansion_visit):
-		RenderingServer.global_shader_parameter_set("genso_visual_quality", Lighting.QUALITY.STRENGTH[tier])
+		var indoor_q: float = [0.82, 0.50, 0.0][tier] if OS.has_feature("android") else Lighting.QUALITY.STRENGTH[tier]
+		RenderingServer.global_shader_parameter_set("genso_visual_quality", indoor_q)
 		_update_render_scale()
-		mansion_visit.apply_quality(tier)
+		if not OS.has_feature("android"):
+			mansion_visit.apply_quality(tier)
+		elif mansion_visit.environment != null:
+			mansion_visit.environment.glow_enabled = false
 		return
 	lighting.set_perf_tier(tier)
 	# Order matters: the mobile edge finish overrides the lighting defaults.
@@ -1814,6 +1832,27 @@ func _apply_tier(tier: int, force := false) -> void:
 	if is_instance_valid(terrain_tiles): terrain_tiles.set_shadow_budget(tier)
 	if is_instance_valid(_lake_surface): _lake_surface.mirror.set_budget(tier)
 
+static func android_safe_scale(tier: int, pixels: Vector2i, base_scale: float) -> float:
+	var t := clampi(tier, 0, 2)
+	var short_edge := maxi(1, mini(pixels.x, pixels.y))
+	var long_edge := maxi(1, maxi(pixels.x, pixels.y))
+	if short_edge <= 720:
+		return clampf(base_scale, 0.25, 1.0)
+	var short_cap: float = [900.0, 800.0, 680.0][t]
+	var long_cap: float = [1920.0, 1680.0, 1280.0][t]
+	var max_scale: float = [0.85, 0.75, 0.65][t]
+	return clampf(minf(base_scale, minf(max_scale, minf(short_cap / float(short_edge), long_cap / float(long_edge)))), 0.25, max_scale)
+
+func _apply_deferred_render_scale() -> void:
+	if _pending_render_scale <= 0.0: return
+	var target := _pending_render_scale
+	_pending_render_scale = -1.0
+	var viewport := get_viewport()
+	if viewport != null and not is_equal_approx(viewport.scaling_3d_scale, target):
+		viewport.scaling_3d_scale = target
+	if is_instance_valid(mansion_visit):
+		mansion_visit.adjust_size()
+
 func _update_render_scale() -> void:
 	if _perf_tier < 0: return
 	# Budget physical 3D pixels only; CanvasLayer input and HUD remain sharp.
@@ -1821,8 +1860,14 @@ func _update_render_scale() -> void:
 	var pixels := get_window().size
 	if pixels.x <= 0 or pixels.y <= 0: return
 	var scale := VisualBudget.scale_for(_perf_tier,pixels,_native_ui or mobile,android_recovery)
-	if not is_equal_approx(viewport.scaling_3d_scale, scale):
-		viewport.scaling_3d_scale = scale
+	if OS.has_feature("android"):
+		scale = android_safe_scale(_perf_tier, pixels, scale)
+		_pending_render_scale = scale
+		call_deferred("_apply_deferred_render_scale")
+	else:
+		_pending_render_scale = -1.0
+		if not is_equal_approx(viewport.scaling_3d_scale, scale):
+			viewport.scaling_3d_scale = scale
 	# The desktop path already used 2x MSAA; do not stack it onto the mobile
 	# bandwidth bottleneck or GLES3 Android FBOs.
 	var target_msaa := Viewport.MSAA_2X if _perf_tier == 0 and not (_native_ui or mobile or OS.has_feature("web") or OS.has_feature("android")) else Viewport.MSAA_DISABLED

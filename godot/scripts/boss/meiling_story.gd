@@ -150,7 +150,9 @@ func finish_reward() -> void:
 		stage.combat._notify()
 		stage._sync_journal()
 		stage.combat._sound("pickup")
-		if stage.api: stage.api.message("✦ 习得「华彩乱战」 · 魔法阵整备已解锁（N）")
+		if stage.api:
+			var note := "✦ 习得「华彩乱战」 · 已装备（N）" if stage.pack.is_skill_equipped("rainbow") else "✦ 习得「华彩乱战」 · 技能栏已满 4/4，请前往传送点整备更换"
+			stage.api.message(note)
 
 func step_dialogue(dt: float) -> void:
 	if not talking or fight.active: return

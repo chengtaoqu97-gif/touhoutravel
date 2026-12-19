@@ -4,6 +4,10 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.34.0 · 绘卷同调：UI 风格统一、四技能上限与 Android 高画质稳定修复**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=340) · [GitHub 发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.34.0) · [更新说明](docs/release-v0.34.0.md)
+
+为手账／原作／和风三套皮肤定制「疾风」「华彩」「横坐」配套图标并重绘藏书快捷栏（下移避开角色头部、移除移动端键盘提示）；限制一次最多同时携带 4 个技能（超出须在已激活传送点整备更换，触控圆弧动态排布 4 格）；进一步消除 Android 切换高画质时的 GLES 3.0 着色器重编译、阴影 FBO 重建与回调内同步改分辨率闪退根因。
+
 **v0.33.0 · 绯红流光：馆内精修、画质修复与自由缩放视角**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=330) · [GitHub 发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.33.0) · [更新说明](docs/release-v0.33.0.md)
 
 深度对齐红魔馆内外魔理莎光照、色调映射、湖面反光隔离、骑乘抬升与落地阴影；移除琪露诺／露米娅解锁技符卡弹窗并大幅缩短、收窄其余符卡动画；修复移动端／Android 切换高画质闪退；升级室外与馆内原神风格平滑自由镜头，支持双指捏合与鼠标滚轮缩放（`1.45 m – 8.5 m`）。

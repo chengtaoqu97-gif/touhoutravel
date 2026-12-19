@@ -302,7 +302,7 @@ func special(key: String) -> bool:
 		if not inventory.study.pay(combat): return false
 		folio.start(inventory.study.selected, previous, origin, true)
 		return true
-	if skill_cd > 0.0 or not inventory.is_skill_equipped(key): return false
+	if skill_cd > 0.0 or (key != "potion" and not inventory.is_skill_equipped(key)): return false
 	if not key in ["spark","laser","wind","ice","moon","rainbow","potion"]: return false
 	if key in ["wind","ice","moon","rainbow"] and inventory.get(key + "_unlocked") != true: return false
 	if key == "potion":

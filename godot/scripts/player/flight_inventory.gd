@@ -73,8 +73,10 @@ var rumia_met_day := false
 ## Activated teleport magic circles and last teleported/activated respawn shrine.
 var activated_circles: Dictionary = {}
 var last_circle := ""
-## Equipped combat skills & spellcards (can be toggled at any activated magic circle).
-var equipped_skills: Dictionary = {"laser": true, "spark": true, "ice": true, "moon": true, "wind": true, "rainbow": true}
+const MAX_EQUIPPED_SKILLS := 4
+const SKILL_IDS := ["laser", "spark", "ice", "moon", "wind", "rainbow"]
+## Equipped combat skills & spellcards (up to 4 at a time; swap at any activated magic circle).
+var equipped_skills: Dictionary = {"laser": true, "spark": true, "ice": false, "moon": false, "wind": false, "rainbow": false}
 ## Extensible quest progress flags and currently tracked quest id.
 var quest_flags: Dictionary = {}
 var tracked_quest := "main_anomaly_cirno"
@@ -160,8 +162,11 @@ func restore(data: Dictionary, legacy: Variant = null) -> void:
 				activated_circles[cid] = true
 	last_circle = str(data.get("last_circle", ""))
 	var eq_raw: Variant = data.get("equipped_skills", {})
-	for sk: String in ["laser", "spark", "ice", "moon", "wind", "rainbow"]:
-		equipped_skills[sk] = (eq_raw.get(sk, true) == true) if eq_raw is Dictionary else true
+	for sk: String in SKILL_IDS:
+		var unlocked := is_skill_unlocked(sk)
+		var fallback := unlocked if sk in ["laser", "spark", "ice", "moon", "wind", "rainbow"] else false
+		equipped_skills[sk] = (eq_raw.get(sk, fallback) == true) if eq_raw is Dictionary else fallback
+	enforce_skill_limit()
 	quest_flags.clear()
 	var qf_raw: Variant = data.get("quest_flags", {})
 	if qf_raw is Dictionary:
@@ -207,20 +212,68 @@ func activate_circle(id: String) -> void:
 	activated_circles[id] = true
 	last_circle = id
 
+func is_skill_unlocked(skill_id: String) -> bool:
+	match skill_id:
+		"laser", "spark": return true
+		"ice": return ice_unlocked
+		"moon": return moon_unlocked
+		"wind": return wind_unlocked
+		"rainbow": return rainbow_unlocked
+	return false
+
+func equipped_skill_count() -> int:
+	var n := 0
+	for sk: String in SKILL_IDS:
+		if is_skill_unlocked(sk) and is_skill_equipped(sk):
+			n += 1
+	return n
+
+func can_equip_skill(skill_id: String) -> bool:
+	return is_skill_unlocked(skill_id) and (is_skill_equipped(skill_id) or equipped_skill_count() < MAX_EQUIPPED_SKILLS)
+
+func enforce_skill_limit() -> void:
+	var kept := 0
+	for sk: String in SKILL_IDS:
+		if not is_skill_unlocked(sk):
+			equipped_skills[sk] = false
+		elif equipped_skills.get(sk, false) == true:
+			if kept < MAX_EQUIPPED_SKILLS:
+				kept += 1
+			else:
+				equipped_skills[sk] = false
+
+func _auto_equip_if_room(skill_id: String) -> bool:
+	if equipped_skill_count() < MAX_EQUIPPED_SKILLS:
+		equipped_skills[skill_id] = true
+		return true
+	equipped_skills[skill_id] = false
+	return false
+
 ## First reward only. Rematches must not override a player's loadout.
 func unlock_rainbow() -> bool:
 	if rainbow_unlocked:
 		return false
 	rainbow_unlocked = true
-	set_skill_equipped("rainbow", true)
+	_auto_equip_if_room("rainbow")
 	return true
 
-func set_skill_equipped(skill_id: String, equipped: bool) -> void:
-	if skill_id in ["laser", "spark", "ice", "moon", "wind", "rainbow"]:
-		equipped_skills[skill_id] = equipped
+func set_skill_equipped(skill_id: String, equipped: bool) -> bool:
+	if not (skill_id in SKILL_IDS):
+		return false
+	if not equipped:
+		equipped_skills[skill_id] = false
+		return true
+	if not is_skill_unlocked(skill_id):
+		return false
+	if equipped_skills.get(skill_id, false) == true:
+		return true
+	if equipped_skill_count() >= MAX_EQUIPPED_SKILLS:
+		return false
+	equipped_skills[skill_id] = true
+	return true
 
 func is_skill_equipped(skill_id: String) -> bool:
-	return equipped_skills.get(skill_id, true) == true
+	return equipped_skills.get(skill_id, false) == true
 
 func begin_rest(id: String) -> void:
 	rest_seconds[id] = DAY_SECONDS
@@ -272,15 +325,17 @@ func craft(item: int, station: String) -> bool:
 	if item==WIND_RECIPE:
 		if station!="alchemy" or wind_unlocked or not take_one(FEATHER):return false
 		wind_unlocked=true
-		set_skill_equipped("wind", true)
+		_auto_equip_if_room("wind")
 		return true
 	if item==MOON_RECIPE:
 		if station!="alchemy" or moon_unlocked or not take_one(DUSK):return false
 		moon_unlocked=true
+		_auto_equip_if_room("moon")
 		return true
 	if item==ICE_RECIPE:
 		if station!="alchemy" or ice_unlocked or not take_one(CRYSTAL):return false
 		ice_unlocked = true
+		_auto_equip_if_room("ice")
 		return true
 	if not RECIPES.has(item): return false
 	var recipe: Dictionary = RECIPES[item]
