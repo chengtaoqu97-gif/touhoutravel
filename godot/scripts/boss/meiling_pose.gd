@@ -3,6 +3,7 @@ extends Node3D
 ## not wall time: the palm, heel and warning trajectory all peak at progress 0.5.
 ## Game-pack-only conversion of アールビット's 紅美鈴 Ver. 2.00. © 上海アリス幻樂団 ZUN.
 const MODEL_PATH := "res://boss/meiling/meiling.glb"
+const AsterActor = preload("res://scripts/player/aster_actor.gd")
 const RAINBOW := [Color("#ff465a"), Color("#ff9b3f"), Color("#ffed60"),
 	Color("#5fff85"), Color("#3cf9ff"), Color("#6687ff"), Color("#d96cff")]
 const STRIKES := ["palm", "punch", "kick", "spin", "typhoon", "stomp", "dance"]
@@ -18,6 +19,7 @@ class Limb:
 	var fingers := PackedInt32Array()
 
 var rig: Skeleton3D
+var aster := AsterActor.new()
 var figure: Node3D
 var _face: MeshInstance3D
 var _bones := {}
@@ -84,6 +86,7 @@ func setup() -> void:
 			mat.rim = .14
 			mat.rim_tint = .52
 			mesh.set_surface_override_material(i, mat)
+	aster.reset(2.3)
 	_make_effects()
 	step(0.0, "sleep")
 
@@ -242,7 +245,10 @@ func step(dt: float, mode: String, progress: float = 0., velocity: Vector3 = Vec
 		remaining -= h
 	_wind = _wind.lerp(_tilt, 1. - exp(-7. * dt))
 	var stride := speed * sin(_clock * 10.8)
-	var breath := sin(_clock * 2.8)
+	var effort := clampf(speed * 0.5 + (0.65 if strike else 0.0) + jump * 0.4, 0.0, 1.0)
+	var idle_w := 1.0 if mode == "idle" else 0.0
+	aster.advance(dt, effort, idle_w, Vector2.ZERO, Vector2.ZERO, 1.0 - relax, jump, 0.35 * relax, sleep, 1.0)
+	var breath := (aster.breath_air - 0.5) * 2.0
 	var nod := pow(.5 + .5 * sin(_clock * 2.05), 4.)
 	var stomp := hit if mode == "stomp" else 0.
 	var kick := hit if mode == "kick" else 0.
@@ -254,7 +260,7 @@ func step(dt: float, mode: String, progress: float = 0., velocity: Vector3 = Vec
 	sink -= .064 * kick
 	var hop := .084 * jump + .036 * absf(stride) + .028 * (1. - relax)
 	var xfer := -.052 * draw + .065 * hit - .065 * kick
-	var shift := Vector3(-.069 * sleep + .046 * kick, hop - sink, xfer)
+	var shift := Vector3(-.069 * sleep + .046 * kick + aster.hip_shift.x * 0.45, hop - sink + aster.hip_shift.y * 0.45, xfer)
 	var immediate := _last_move.is_empty() or dt <= 0.
 	_blend = 1.0 if immediate else 1. - exp(-(55. if strike else 18.) * minf(dt, .1))
 	figure.position = figure.position.lerp(shift, _blend)
@@ -265,10 +271,10 @@ func step(dt: float, mode: String, progress: float = 0., velocity: Vector3 = Vec
 		chest_yaw *= -_dance_side
 	var lean := _tilt.x + .162 * sleep + .114 * draw + .16 * push - .39 * kick - .095 * jump
 	var bank := _tilt.y + .218 * sleep - .17 * kick + .063 * stride
-	_turn("Waist", lean, chest_yaw * .54, bank)
-	_turn("Chest", .025 * breath + .035 * sleep, chest_yaw * .46, -.21 * bank)
-	_turn("Neck", .091 * sleep - .35 * lean, -.24 * chest_yaw, -.2 * bank)
-	_turn("Head", (.119 + .163 * nod) * sleep - .128 * jump + .021 * breath, -.61 * chest_yaw, -.34 * bank)
+	_turn("Waist", lean + aster.hip_euler.x * 0.4, chest_yaw * .54 + aster.hip_euler.y * 0.4, bank + aster.hip_euler.z * 0.4)
+	_turn("Chest", .025 * breath + .035 * sleep + aster.chest_euler.x * 0.55, chest_yaw * .46 + aster.chest_euler.y * 0.5, -.21 * bank + aster.chest_euler.z * 0.45)
+	_turn("Neck", .091 * sleep - .35 * lean + aster.neck_euler.x, -.24 * chest_yaw, -.2 * bank)
+	_turn("Head", (.119 + .163 * nod) * sleep - .128 * jump + .021 * breath + aster.head_euler.x * 0.45, -.61 * chest_yaw + aster.head_euler.y * 0.45, -.34 * bank + aster.head_euler.z * 0.4)
 	_turn("Hat", .16 * jump, 0, .12 * jump)
 	for limb in _arms:
 		_guard_arm(limb, mode, relax, sleep, jump, draw, hit, _clock * 2.7)

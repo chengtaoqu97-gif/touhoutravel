@@ -1,6 +1,8 @@
 extends RefCounted
 ## Applies the authored facial shapes and eye joints after the locomotion pose.
 
+const ExpressiveGaze = preload("res://addons/aster_motion/expressive_gaze.gd")
+
 const BLINK_PERIOD := 5.0
 const BLINK_LEAD := .083
 const CLOSE_TIME := .076
@@ -11,6 +13,8 @@ var combat_strength := 0.0
 var _focus := 0.0
 var _face: MeshInstance3D
 var _rig: Skeleton3D
+var _rider: Node
+var _gaze_solver := ExpressiveGaze.new()
 var _blink := -1
 var _smile := -1
 var _brows := -1
@@ -33,6 +37,8 @@ func bind(avatar: Node3D) -> void:
 	_focus = 0.0
 	_face = null
 	_rig = null
+	_rider = avatar
+	_gaze_solver.reset()
 	_head = -1
 	_eyes.clear()
 	_eye_parents.clear()
@@ -81,20 +87,29 @@ func tick(delta: float, speed: float, bank: float, lift: float, mounted: bool,
 	_confidence = lerpf(_confidence,smoothstep(.15,.94,boost),1.0-exp(-delta*5.5))
 	_focus = move_toward(_focus, clampf(combat_strength, 0.0, 1.0), delta * 4.8)
 	var breath := sin(_elapsed * 1.74)
-	if is_instance_valid(_face):
-		_apply_shape(_blink, blink)
-		_apply_shape(_smile, lerpf(.39+.09*_mood+.036*breath+.31*summoning,.15,maxf(_confidence, _focus * 0.72)))
-		_apply_shape(_brows, (.20+.065*_mood+.028*sin(_elapsed*1.89)+.24*summoning)*(1.0-_confidence))
-		_apply_shape(_smile_eyes, (.055+.067*_mood+.14*summoning)*(1.0-blink)*(1.0-_confidence))
-		_apply_shape(_wink, _confidence*(1.0-blink))
-		_apply_shape(_determined, maxf(.33*_confidence, .72*_focus)*(1.0-blink))
-		_apply_shape(_brows_down, maxf(.19*_confidence, .38*_focus))
+	var idle_gaze := Vector2.ZERO
+	if is_instance_valid(_rider):
+		if _rider.has_method("breath_air"):
+			breath = (_rider.breath_air() - 0.5) * 2.0
+		if not mounted and _rider.has_method("idle_gaze_offset"):
+			idle_gaze = _rider.idle_gaze_offset()
 	var ahead := Vector2(
-		clampf(bank, -.36, .36) * -.29 + .012 * sin(_elapsed * 2.4) + .007 * sin(_elapsed * 3.7),
-		clampf(lift, -1.0, 1.0) * .039 + .010 * sin(_elapsed * 1.16)
+		clampf(bank, -.36, .36) * -.29 + idle_gaze.x * 0.65,
+		clampf(lift, -1.0, 1.0) * .039 + idle_gaze.y * 0.65
 	)
 	ahead = ahead.lerp(Vector2(-.023, -.018), _focus * .77)
-	_gaze = _gaze.lerp(ahead, 1.0 - exp(-delta * 9.0))
+	var alert := clampf(summoning * 0.7 + _confidence * 0.35, 0.0, 1.0)
+	var amusement := clampf(0.32 + 0.24 * _mood + 0.32 * summoning, 0.0, 1.0)
+	_gaze_solver.sample(_elapsed, ahead, Vector2.ZERO, _focus, alert, amusement, blink, 1.0)
+	if is_instance_valid(_face):
+		_apply_shape(_blink, blink)
+		_apply_shape(_smile, lerpf(.39+.09*_mood+.036*breath+.05*_gaze_solver.corner+.31*summoning,.15,maxf(_confidence, _focus * 0.72)))
+		_apply_shape(_brows, (.20+.065*_mood+.028*sin(_elapsed*1.89)+.24*summoning)*(1.0-_confidence))
+		_apply_shape(_smile_eyes, (.055+.067*_mood+.04*_gaze_solver.cheek+.14*summoning)*(1.0-blink)*(1.0-_confidence))
+		_apply_shape(_wink, _confidence*(1.0-blink))
+		_apply_shape(_determined, maxf(.33*_confidence, .72*_focus)*(1.0-blink))
+		_apply_shape(_brows_down, maxf(.19*_confidence, .38*_focus + .06 * maxf(0.0, _gaze_solver.brow)))
+	_gaze = _gaze.lerp(_gaze_solver.gaze, 1.0 - exp(-delta * 9.0))
 	_pose_eyes(_gaze * (1.0 - blink))
 
 func _blink_weight() -> float:

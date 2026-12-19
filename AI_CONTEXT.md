@@ -1,5 +1,14 @@
 # AI_CONTEXT
 
+## v0.31.0 · 灵动幻想乡（Aster Motion 动作与表演层，Godot 4.6.3 Compatibility）
+
+- 集成 [`29551noname-code/godot-aster-motion`](https://github.com/29551noname-code/godot-aster-motion) 核心纯 GDScript 模块至 `godot/addons/aster_motion/`（MIT 许可，保留原 `LICENSE`，零 Vulkan / Forward+ 依赖，兼容 WebGL 2 与 Android GLES 3.0）。包含 `breath_cycle.gd`、`rest_performance.gd`、`expressive_gaze.gd`、`foot_support.gd`、`pose_transition.gd`、`motion_digits.gd`、`skeleton_contract.gd`、`motion_retarget.gd` 及完整的 `motion_score.gd` / `motion_text.gd` / `motion_player.gd` / `motion_queue.gd` 语义动作管线。
+- 新增统一适配桥接 `godot/scripts/player/aster_actor.gd`（`AsterActor`）：提供呼吸节律与运动疲劳恢复、39.4 秒待机表演、视线微动与眼球骨驱动、五指放松级联（`MotionDigits.relax()`）以及 54 骨骼语义合同绑定（`CIRNO_CONTRACT` 可直接通过 `SkeletonContract` + `MotionRetarget` 捕获/回放无损姿势，供后续新角色复用）。
+- 魔理莎升级（`scripts/player/marisa_rider.gd`、`scripts/player/marisa_face.gd`）：接入 `BreathCycle`（跑/飞/施法动态呼吸引发与颈肩反向补偿）、`RestPerformance` 静止待机重心与微仰望、`FootSupport` 双足承重与落地缓冲、`MotionDigits.LOOSE` 地面自然指节递进弯曲、`PoseTransition.smootherstep` 五次平滑切换，以及 `ExpressiveGaze` 视线微动与待机眼动同步（保留原 5 秒眨眼周期和 `ground_gaits.gd` 贴地约束）。
+- Boss / NPC 统一动作层升级（`scripts/boss/aya_pose.gd`、`cirno_pose.gd`、`rumia_pose.gd`、`meiling_pose.gd`）：射命丸文与琪露诺绑定双侧五指 `MotionDigits` 与实体眼球骨追踪；露米娅湖边待机、红美铃门番待机/打盹接入 `BreathCycle` + `RestPerformance`。
+- Web 入口升至 `dist/app-v31.0.js`、`web_chunks.py` `BUILD = "v31.0"`（继续复用 `v26.0` Godot 4.6.3 Web 引擎），Android 并行包预设版本码升至 **310**（仍需原并行发行证书签名）。
+- 回归入口：`tests/aster_motion_integration.gd`（叠加 `ground_gaits.gd`、`flight_smoke.gd`、`scarlet_third_person.gd`、`cirno_motion.gd`、`rumia_schedule.gd`、`aya_battle.gd`、`meiling_battle.gd`、`character_schedule.gd`）。参考 [发行日志](docs/release-v0.31.0.md)。
+
 ## v0.30.0 · 幻想乡的一天（原计划 0.26.5）
 
 - 以 v0.29.0 共享游戏日为准：每 600 秒推进 `world_day`，缺省为 0，三个存档独立。角色表位于 `scripts/boss/character_schedule.gd`。露米娅、琪露诺在偶数游戏日于日间出现，午夜只有露米娅在魔法森林；文只在日间 (60–360 秒) 的妖怪之山。美铃在午夜 (450–600 秒) 离岗，帕秋莉全天在图书馆。露米娅首战仍要求日间见面。

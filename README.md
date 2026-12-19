@@ -4,7 +4,11 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.30.0 · 幻想乡的一天**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=300) · [Android 并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.30.0) · [更新说明](docs/release-v0.30.0.md)
+**v0.31.0 · 灵动幻想乡（Aster Motion 动作层）**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=310) · [GitHub 发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.31.0) · [更新说明](docs/release-v0.31.0.md)
+
+集成 [`godot-aster-motion`](https://github.com/29551noname-code/godot-aster-motion) 纯 GDScript 动作与表演层（MIT）：升级魔理莎动态呼吸、红魔馆与野外静止待机表演、双足落地缓冲、自然指节弯曲与视线微动；同步为射命丸文、琪露诺、露米娅与红美铃接入统一待机/呼吸/眼动与五指放松层，并建立 54 骨骼跨角色迁移基础。保留原有存档与 [v0.30.0 幻想乡的一天](docs/release-v0.30.0.md)、[v0.29.0 红魔馆与帕秋莉](docs/release-v0.29.0.md)、[v0.28.0 移动画质设置](docs/release-v0.28.0.md)。
+
+**v0.30.0 · 幻想乡的一天**　[Android 并行版](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.30.0) · [更新说明](docs/release-v0.30.0.md)
 
 角色按游戏内日程离开或返回；帕秋莉全天在大图书馆。常规攻击技能和全部藏书每次 10 P，极限火花仍为 100 P，星光治愈仍为 50 P。达到 200 P 时普通攻击打出五枚星弹。保留原有存档、[v0.29.0 红魔馆与帕秋莉](docs/release-v0.29.0.md)和 [v0.28.0 移动画质设置](docs/release-v0.28.0.md)。
 

@@ -2,7 +2,9 @@ extends Node3D
 ## Art origin is the chest; the PMX faces local +Z.
 const MODEL := preload("res://boss/cirno.glb")
 const Patterns = preload("res://scripts/boss/ice_patterns.gd")
+const AsterActor = preload("res://scripts/player/aster_actor.gd")
 var rig: Skeleton3D
+var aster := AsterActor.new()
 var skin: MeshInstance3D
 var dress: Array[StringName] = []
 var hair: Array[StringName] = []
@@ -113,6 +115,9 @@ func _ready() -> void:
 				var finger := rig.find_bone(prefix+digit+joint)
 				if finger>=0:a.fingers.append(finger)
 		arms.append(a)
+	aster.bind_hand(rig, 1.0, "左手首", AsterActor.CIRNO_LEFT_DIGITS)
+	aster.bind_hand(rig, -1.0, "右手首", AsterActor.CIRNO_RIGHT_DIGITS)
+	aster.bind_eyes(rig, "頭", ["左目", "右目"])
 	wing_root = _socket(&"上半身3")
 	var head_socket := _socket(&"頭")
 	reset_motion()
@@ -194,6 +199,7 @@ func _socket(id: StringName) -> Node3D:
 
 func reset_motion() -> void:
 	clock = 0.
+	aster.reset(0.9)
 	wing_phase = .5
 	travel = 0.
 	braking = 0.
@@ -319,14 +325,19 @@ func animate(dt: float, velocity: Vector3, acceleration: Vector3, player: Vector
 	var swing := next_side*((incoming.y-previous.y)*.44-(incoming.x-previous.x)*.48)
 	if phase==4:swing = windup*.15-release*.10
 	chest_turn = lerpf(chest_turn,swing,1.-exp(-dt*15.))
+	var effort := clampf(travel * 0.55 + windup * 0.5 + release * 0.65 + braking * 0.35, 0.0, 1.0)
+	var idle_w := clampf(1.0 - travel, 0.0, 1.0) if phase == 0 else 0.0
+	aster.advance(dt, effort, idle_w, Vector2(gaze.y * 0.22, -gaze.x * 0.22), Vector2.ZERO,
+		clampf(windup + release, 0.0, 1.0), 0.35 if phase > 0 else 0.15, 0.55 if phase == 0 else 0.25, 0.0, 1.0)
 	var hip: int = bones[&"腰"]
-	var bob := (.016+.016*travel)*beat-.045*push
+	var bob := (.016+.016*travel)*beat-.045*push+aster.breath.chest.y*0.45
 	rig.set_bone_pose_position(hip,rig.get_bone_rest(hip).origin+rest_frame[rig.get_bone_parent(hip)].inverse()*Vector3(0,bob,0))
 	pose(&"下半身",Vector3(-.045-travel*.09,-chest_turn*.22,tilt.y*-.16))
-	pose(&"上半身",Vector3(-.13*windup+.16*release,.54*chest_turn,.028*sin(clock*2.)-.05*braking))
+	pose(&"上半身",Vector3(-.13*windup+.16*release+aster.breath.extension*1.15,.54*chest_turn+aster.rest.chest.y*0.25,.028*sin(clock*2.)-.05*braking))
 	pose(&"上半身2",Vector3(.08*release-.025*beat,.42*chest_turn,-.05*tilt.y))
-	pose(&"首",Vector3(-tilt.x*.31-.10*windup,gaze.y*.33-chest_turn*.22,-tilt.y*.25))
-	pose(&"頭",Vector3(gaze.x-tilt.x*.27+.055*release,gaze.y*.66-chest_turn*.32,-tilt.y*.28+.027*sin(clock*1.73)))
+	pose(&"首",Vector3(-tilt.x*.31-.10*windup+aster.neck_euler.x,gaze.y*.33-chest_turn*.22,-tilt.y*.25))
+	pose(&"頭",Vector3(gaze.x-tilt.x*.27+.055*release+aster.head_euler.x*0.25,gaze.y*.66-chest_turn*.32+aster.head_euler.y*0.25,-tilt.y*.28+.027*sin(clock*1.73)))
+	aster.apply_eyes()
 	for limb in arms:
 		var side := limb.side
 		var prefix := "左" if side>0. else "右"
@@ -364,6 +375,9 @@ func animate(dt: float, velocity: Vector3, acceleration: Vector3, player: Vector
 		pose(prefix+"足D",Vector3(-.13-.4*tuck+braking*.22,side*(.06+.10*travel),side*(.11+tilt.y*side*.23)))
 		pose(prefix+"ひざD",Vector3(.37+maxf(.02,tuck)*1.06,0.,0.))
 		pose(prefix+"足首D",Vector3(.20+travel*.16-tuck*.16,side*.08,0.))
+	if phase == 0:
+		var relax_w := clampf(0.70 * (1.0 - windup), 0.0, 0.70)
+		aster.apply_relaxed_digits(rig, relax_w, relax_w, 0.0)
 	cloth = cloth.lerp(Vector2(climb,v.x*.12),1.-exp(-dt*3.6)).limit_length(1.3)
 	for id in dress: pose(id,Vector3(.13*travel-.12*cloth.x+.05*beat,0.,cloth.y*.14))
 	for id in hair: pose(id,Vector3(.08*travel-.11*cloth.x,0.,cloth.y*.16+.035*sin(wing_phase-.6)))

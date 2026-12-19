@@ -5,12 +5,14 @@ extends Node3D
 const MODEL := preload("res://boss/aya/aya.glb")
 const CROW_SHADER := preload("res://shaders/boss/aya_crows.gdshader")
 const CIRCLE_SHADER := preload("res://shaders/boss/boss_magic_circle.gdshader")
+const AsterActor = preload("res://scripts/player/aster_actor.gd")
 
 const MAX_BANK_RAD := 0.384 # ±22° crisp lateral strafe roll
 
 var body := Node3D.new()
 var figure: Node3D
 var rig: Skeleton3D
+var aster := AsterActor.new()
 var joints: Dictionary = {}
 var local_rest: Array[Quaternion] = []
 var world_rest: Array[Quaternion] = []
@@ -89,6 +91,10 @@ func _build_figure() -> void:
 				ribbon_bones.append(bname)
 			elif bname.begins_with("Dress"):
 				dress_bones.append(bname)
+		aster.reset(1.7)
+		aster.bind_hand(rig, 1.0, "hand.L", AsterActor.AYA_LEFT_DIGITS)
+		aster.bind_hand(rig, -1.0, "hand.R", AsterActor.AYA_RIGHT_DIGITS)
+		aster.bind_eyes(rig, "head", ["eye.L", "eye.R"])
 
 	# Apply clean NPR Toon shading & identify facial blend-shape meshes
 	for node in figure.find_children("*", "MeshInstance3D", true, false):
@@ -503,10 +509,20 @@ func animate(dt: float, speed: Vector3, accel: Vector3, look_at_point: Vector3,
 		_flash_alpha = 0.0
 
 	if rig:
-		var breath := sin(age * 2.1)
 		var nod := clampf(-atan2(look.y, maxf(0.65, Vector2(look.x, look.z).length())), -0.24, 0.24)
-		_bone("ribs", Vector3(0.03 * breath + 0.14 * spell_tuck - 0.12 * spell_spread, slash_twist, 0.0))
-		_bone("head", Vector3(nod - 0.05 * breath + 0.06 * cam_w, -slash_twist * 0.4, -tilt.z * 0.35))
+		var effort := clampf(speed.length() / 16.0 + cast * 0.5 + thrust * 0.6 + (0.35 if spell_age >= 0.0 else 0.0), 0.0, 1.0)
+		var idle_w := 0.0 if (battle_mode or slash_age >= 0.0 or spell_age >= 0.0 or cam_snap_age >= 0.0) else clampf(1.0 - speed.length() / 2.5, 0.0, 1.0)
+		var look_angles := Vector2(clampf(turn * 0.45, -0.20, 0.20), clampf(-nod * 0.45, -0.15, 0.15))
+		aster.advance(dt, effort, idle_w, look_angles, Vector2.ZERO,
+			clampf(cast + spell_spread, 0.0, 1.0), clampf(cam_w + (0.3 if battle_mode else 0.0), 0.0, 1.0),
+			0.45 if not battle_mode else 0.15, blink_val, 1.0)
+		var breath := (aster.breath_air - 0.5) * 2.0
+		_bone("ribs", Vector3(0.03 * breath + 0.14 * spell_tuck - 0.12 * spell_spread + aster.chest_euler.x * 0.5,
+			slash_twist + aster.chest_euler.y * 0.45, aster.chest_euler.z * 0.4))
+		_bone("neck", aster.neck_euler)
+		_bone("head", Vector3(nod - 0.05 * breath + 0.06 * cam_w + aster.head_euler.x * 0.5,
+			-slash_twist * 0.4 + aster.head_euler.y * 0.5, -tilt.z * 0.35 + aster.head_euler.z * 0.4))
+		aster.apply_eyes()
 
 		# Model-space aim_limb for natural arms & fan holding (breaks T-pose cleanly)
 		var r_upper_dir := Vector3(-0.56 + 0.35 * spell_spread - 0.15 * slash_w, -0.74 + 0.92 * spell_spread + 0.30 * maxf(0.0, slash_w), 0.28 + 0.25 * slash_w)
@@ -520,6 +536,8 @@ func animate(dt: float, speed: Vector3, accel: Vector3, look_at_point: Vector3,
 		_aim_limb("upper_arm.L", "lower_arm.L", l_upper_dir)
 		_aim_limb("lower_arm.L", "hand.L", l_lower_dir)
 		_bone("hand.L", Vector3(0.18 * cam_w, 0.0, 0.10))
+		aster.apply_relaxed_digits(rig, clampf(1.0 - cam_w * 0.55, 0.25, 1.0),
+			clampf(0.45 * (1.0 - maxf(absf(slash_w), spell_spread)), 0.15, 0.45), 0.0)
 
 		# Bind independent Fan bone directly to right hand in model space
 		var fan_id := int(joints.get("Fan", -1))

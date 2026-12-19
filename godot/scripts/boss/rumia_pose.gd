@@ -1,7 +1,9 @@
 extends Node3D
 
 const MODEL := preload("res://boss/rumia/moto_rumia.glb")
+const AsterActor = preload("res://scripts/player/aster_actor.gd")
 var figure: Node3D
+var aster := AsterActor.new()
 var blink_index := -1
 var focus_index := -1
 var voice_index := -1
@@ -106,6 +108,7 @@ func set_figure(model: Node3D) -> void:
 		joints[rig.get_bone_name(i)]=i
 		local_rest.append(rig.get_bone_rest(i).basis.get_rotation_quaternion())
 		world_rest.append(rig.get_bone_global_rest(i).basis.get_rotation_quaternion())
+	aster.reset(3.1)
 
 func bone(key: String, euler: Vector3) -> void:
 	var id := int(joints.get(key,-1))
@@ -175,12 +178,17 @@ func animate(dt: float, speed: Vector3, accel: Vector3, look_at_point: Vector3,
 		tilt+=spring*step
 	drag_pose=drag_pose.lerp(tilt,1.-exp(-dt*3.4))
 	body.rotation=tilt
-	body.position.y=lerpf(.043,.024,lakeside)*sin(age*2.1)+.045*cast
-	var breath:=sin(age*2.2)
 	var nod:=clampf(-atan2(look.y,maxf(.65,Vector2(look.x,look.z).length())),-.26,.26)
-	bone("上半身",Vector3(.028*breath+.09*thrust-.10*cast,.17*thrust*casting_side,tilt.z*-.21))
-	bone("頭",Vector3(nod*.62-tilt.x*.45-.14*cast+.035*talk*sin(age*8.8),
-		.05*sin(age*.81)+clampf(turn*.32,-.25,.25),.09+.032*breath-tilt.z*.38))
+	var effort := clampf(speed.length() / 14.0 + cast * 0.5 + thrust * 0.6 + pounce_pose * 0.7, 0.0, 1.0)
+	var idle_w := clampf(lakeside * (1.0 - cast) * (1.0 - thrust), 0.0, 1.0)
+	aster.advance(dt, effort, idle_w, Vector2(clampf(turn * 0.35, -0.2, 0.2), clampf(nod * 0.3, -0.15, 0.15)),
+		Vector2.ZERO, focus, talk * 0.45, smile, 0.0, 1.0)
+	body.position.y=lerpf(.043,.024,lakeside)*sin(age*2.1)+.045*cast+aster.hip_shift.y*0.6
+	var breath:=(aster.breath_air - 0.5) * 2.0
+	bone("上半身",Vector3(.028*breath+.09*thrust-.10*cast+aster.chest_euler.x*0.55,.17*thrust*casting_side+aster.chest_euler.y*0.55,tilt.z*-.21+aster.chest_euler.z*0.45))
+	bone("首",aster.neck_euler)
+	bone("頭",Vector3(nod*.62-tilt.x*.45-.14*cast+.035*talk*sin(age*8.8)+aster.head_euler.x*0.50,
+		.05*sin(age*.81)+clampf(turn*.32,-.25,.25)+aster.head_euler.y*0.50,.09+.032*breath-tilt.z*.38+aster.head_euler.z*0.45))
 	for sign: float in [-1.,1.]:
 		var side: String="左" if sign>0. else "右"
 		var push:=thrust*(.67+.33*sign*casting_side)
@@ -190,12 +198,12 @@ func animate(dt: float, speed: Vector3, accel: Vector3, look_at_point: Vector3,
 		var lower:=Vector3(sign*.75,-.36+sway+lift,-.34).lerp(Vector3(sign*.10,-.90,.39),lakeside)
 		upper=upper.lerp(Vector3(sign*.77,.12,-.43),cast).lerp(Vector3(sign*.29,-.05,.96),push)
 		lower=lower.lerp(Vector3(sign*.22,.70,.58),cast).lerp(Vector3(-sign*.12,.03,1.),push)
-		bone(side+"肩",Vector3(-cast*.055,0.,sign*(cast*.082+push*.054)))
+		bone(side+"肩",Vector3(-cast*.055,0.,sign*(cast*.082+push*.054+aster.breath.collar.y*6.0)))
 		aim_limb(side+"腕",side+"ひじ",upper)
 		aim_limb(side+"ひじ",side+"手首",lower)
 		bone(side+"手首",Vector3(.08*sin(age*3.+sign),sign*(.07+.10*cast),-sign*(.16+.07*breath+.18*push)))
-		bone(side+"人指１",Vector3(.04,0.,sign*(.17-.14*push)))
-		bone(side+"中指１",Vector3(.04,0.,sign*(.22-.15*push)))
+		bone(side+"人指１",Vector3(.04,0.,sign*(.17-.14*push+.03*aster.breath_follow)))
+		bone(side+"中指１",Vector3(.04,0.,sign*(.22-.15*push+.04*aster.breath_follow)))
 		var tuck:=lerpf(.19,.014,lakeside)+sign*.11*sin(age*2.05)+.15*cast
 		bone(side+"足",Vector3(tuck+local_speed.z*.024,0.,sign*(.026+.041*thrust)))
 		bone(side+"ひざ",Vector3(-tuck*.94-.10*(1.-lakeside),0.,0.))

@@ -3,6 +3,7 @@ extends Node3D
 ## and seat share this node, so grip placement is independent of camera motion.
 
 const CastingPose = preload("res://scripts/combat/casting_pose.gd")
+const AsterActor = preload("res://scripts/player/aster_actor.gd")
 const Gait = preload("res://scripts/player/ground_gait.gd")
 const DEFAULT_WALK: Gait = preload("res://rider/gaits/walk.tres")
 const DEFAULT_RUN: Gait = preload("res://rider/gaits/run.tres")
@@ -17,6 +18,10 @@ const HAT_CONTACT := Vector3(.199,1.425,.135)
 var spark_gust := 0.0
 var side_weight := 0.0
 var _casting := CastingPose.new()
+var _aster := AsterActor.new()
+var _foot_support := AsterActor.FootSupport.new()
+var _idle_weight := 1.0
+var _finger_cascades: Array[Vector4] = []
 const LOCAL_GAITS := "res://rider/local_assets/gaits/"
 
 var walk: Gait = DEFAULT_WALK
@@ -65,6 +70,12 @@ var _landing_age := 1.0
 var _previous_pose: Dictionary = {}
 var _shown_pose: Dictionary = {}
 var _blend_age := MODE_BLEND_TIME
+
+func idle_gaze_offset() -> Vector2:
+	return _aster.rest.face.gaze * _idle_weight
+
+func breath_air() -> float:
+	return _aster.breath_air
 
 func standing_knee_height() -> float:
 	if _legs.is_empty() or _legs[0][1] < 0: return .40
@@ -138,6 +149,8 @@ func _ready() -> void:
 			_wind_bones.append(Vector3(i, -.035, fmod(i * .25, TAU)))
 	_gait.resize(Gait.Track.COUNT)
 	_run_sample.resize(Gait.Track.COUNT)
+	_aster.reset(0.0)
+	_foot_support.reset()
 	_ready_to_pose = true
 	set_mounted(false)
 	pose_ground(0.0, 0.0, 0.0, false, false, 0.0)
@@ -164,7 +177,10 @@ func _prepare_hand(side: String) -> void:
 	var hand_basis := _hand_frame(gripping, Vector3.BACK) * _hand_frame(along, across).inverse()
 	_grip_frames.append((hand_basis * _rest_world[wrist].basis).orthonormalized())
 	_grip_offsets.append(_rest_world[wrist].affine_inverse() * origin.lerp(knuckle, .77))
-	for finger in ["f_index", "f_middle", "f_ring", "f_pinky", "thumb"]:
+	var digit_order := ["thumb", "f_index", "f_middle", "f_ring", "f_pinky"]
+	for digit_idx in digit_order.size():
+		var finger: String = digit_order[digit_idx]
+		var loose_arc: Vector3 = AsterActor.MotionDigits.LOOSE[digit_idx]
 		for joint in range(1, 4):
 			var id := _skeleton.find_bone("DEF-%s.%02d.%s" % [finger, joint, side])
 			if id == -1:
@@ -173,6 +189,8 @@ func _prepare_hand(side: String) -> void:
 			if finger == "thumb":
 				strength *= .43
 			_finger_curls.append(Vector4(id, _arms.size() - 1, strength, 1.0 if joint == 1 else 0.0))
+			var relaxed := loose_arc[joint - 1] * (0.28 if finger == "thumb" else 0.56)
+			_finger_cascades.append(Vector4(id, _arms.size() - 1, relaxed, 1.0 if joint == 1 else 0.0))
 
 func _hand_frame(along: Vector3, across: Vector3) -> Basis:
 	var orthogonal := (across - along * across.dot(along)).normalized()
@@ -190,6 +208,8 @@ func set_mounted(mounted: bool) -> void:
 	_previous_pose = _shown_pose.duplicate()
 	_blend_age = 0.0 if not _previous_pose.is_empty() else MODE_BLEND_TIME
 	_model.position = SEAT_MODEL_OFFSET if mounted else STANDING_MODEL_OFFSET
+	_foot_support.reset()
+	_idle_weight = 0.0
 	if not mounted:
 		_phase = .08
 		_gait_weight = 0.0
@@ -265,7 +285,20 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 		var settle := clampf(_landing_age / .29, 0.0, 1.0)
 		compression = sin(settle * PI) * clampf(.036 + _impact_speed * .014, .036, .107)
 	var right_contact := lerpf(walk.right_contact, run_gait.right_contact, _run_weight)
-	var breath := sin(_elapsed * 2.25) * (.003 + .004 * (1.0 - _gait_weight))
+	var effort := clampf(_run_weight * 0.65 + (0.28 if airborne else 0.0) + _casting.strength * 0.45 + clampf(speed / 6.0, 0.0, 0.35), 0.0, 1.0)
+	var idle_target := (1.0 - _gait_weight) * (1.0 - _air_weight) * (1.0 - _casting.strength)
+	var idle_rate := 4.5 if idle_target > _idle_weight else 12.0
+	_idle_weight = lerpf(_idle_weight, idle_target, 1.0 - exp(-dt * idle_rate))
+	_aster.advance(dt, effort, _idle_weight, Vector2.ZERO, Vector2.ZERO, _casting.strength, 0.0, 0.25, 0.0, 1.0)
+	var left_phase := _phase
+	var right_phase := fposmod(_phase - right_contact, 1.0)
+	var feet_contact := Vector2.ZERO if airborne else Vector2(1.0 if left_phase <= stance else 0.0, 1.0 if right_phase <= stance else 0.0)
+	if not airborne and _gait_weight < 0.05:
+		feet_contact = Vector2.ONE
+	var left_share := clampf(0.5 + 0.25 * _aster.rest.support, 0.15, 0.85) if _gait_weight < 0.15 else -1.0
+	_foot_support.advance(dt, feet_contact, left_share, vertical_velocity, speed, compression * 4.0)
+	var breath := (_aster.breath.chest.y - 0.0017) * (0.45 + 0.55 * (1.0 - _gait_weight))
+	var foot_cushion := (_foot_support.strain.z + _foot_support.strain.w) * 0.011 * (1.0 - _air_weight)
 	var ankle_targets := PackedVector3Array()
 	var ankle_rolls := PackedFloat32Array()
 	for i in 2:
@@ -276,8 +309,10 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 	# Reserve enough vertical travel for both knees. The plant positions above
 	# therefore remain attainable without stretching the imported deform rig.
 	var hip_shift := _gait[Gait.Track.SHIFT] * action
-	hip_shift += Vector3(.011*support_shift, -.013 - .008*action - compression + breath, .014*_run_weight*action)
-	var angles := _gait[Gait.Track.PELVIS] * action
+	var idle_shift := Vector3(_aster.hip_shift.x * 0.55, clampf(_aster.hip_shift.y * 0.45, -0.004, 0.004), _aster.hip_shift.z * 0.45) * _idle_weight
+	var support_bias := (_foot_support.support.x - _foot_support.support.y) * 0.006 * _idle_weight
+	hip_shift += Vector3(.011*support_shift + support_bias, -.013 - .008*action - compression - foot_cushion + breath, .014*_run_weight*action) + idle_shift
+	var angles := _gait[Gait.Track.PELVIS] * action + _aster.hip_euler * 0.42
 	var hip_basis := Basis.from_euler(angles)
 	var root_bone := _body_bones[5]
 	for i in 2:
@@ -297,17 +332,20 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 	# Distribute the recorded upper-body turn along the deform spine. Keep
 	# the head steady enough that the first-person view reads naturally.
 	var spine := _gait[Gait.Track.SPINE] * action
-	var lean := spine.x + compression*1.88 + .11*_air_weight + .15*_view_down
+	var breath_ext := _aster.breath.extension * 1.35
+	var lean := spine.x + compression*1.88 + foot_cushion*2.2 + .11*_air_weight + .15*_view_down + breath_ext + _aster.rest.chest.x * 0.55
 	_twist(_body_bones[0], Vector3.RIGHT, lean*.49)
 	_twist(_body_bones[1], Vector3.RIGHT, lean*.31)
 	_twist(_body_bones[2], Vector3.RIGHT, lean*.20)
-	_twist(_body_bones[2], Vector3.UP, spine.y)
-	_twist(_body_bones[2], Vector3.BACK, spine.z)
+	_twist(_body_bones[2], Vector3.UP, spine.y + _aster.rest.chest.y * 0.50)
+	_twist(_body_bones[2], Vector3.BACK, spine.z + _aster.rest.chest.z * 0.45)
 	var head := _gait[Gait.Track.HEAD] * action
-	_twist(_body_bones[3], Vector3.RIGHT, .45*(head.x-lean*.79-angles.x*.5))
-	_twist(_body_bones[4], Vector3.RIGHT, .55*(head.x-lean*.79-angles.x*.5)+.025*_air_weight)
-	_twist(_body_bones[4], Vector3.UP, head.y)
-	_twist(_body_bones[4], Vector3.BACK, head.z)
+	var idle_head := _aster.head_euler * (0.42 * (1.0 - _view_down))
+	var neck_counter := -breath_ext * 0.55
+	_twist(_body_bones[3], Vector3.RIGHT, .45*(head.x-lean*.79-angles.x*.5) + neck_counter)
+	_twist(_body_bones[4], Vector3.RIGHT, .55*(head.x-lean*.79-angles.x*.5)+.025*_air_weight + idle_head.x)
+	_twist(_body_bones[4], Vector3.UP, head.y + idle_head.y)
+	_twist(_body_bones[4], Vector3.BACK, head.z + idle_head.z)
 	_casting.brace_torso(self)
 	for id in _face_bones:
 		_match(id, _body_bones[4])
@@ -370,6 +408,8 @@ func _pose_ground_arm(i: int, landing: float) -> void:
 	var arm := _arms[i]
 	var side := 1.0 if i == 0 else -1.0
 	_match(arm[7], _body_bones[2])
+	if arm[7] >= 0:
+		_twist(arm[7], Vector3.BACK, side * _aster.breath.collar.y * 8.0)
 	_match(arm[0], arm[7])
 	var shoulder := _bone_world(arm[0]).origin
 	var action := _gait_weight * (1.0 - _air_weight)
@@ -461,12 +501,16 @@ func pose_flight(delta: float, bank: float, lift: float, airspeed: float, boost:
 	if not _mounted:
 		set_mounted(true)
 	_elapsed += delta
-	_casting.advance(maxf(delta, 0.0), _skeleton.global_basis)
-	var damp := 1.0 - exp(-maxf(0.0,delta) * 7.0)
+	var dt := maxf(0.0, delta)
+	_casting.advance(dt, _skeleton.global_basis)
+	var damp := 1.0 - exp(-dt * 7.0)
 	_bank = lerpf(_bank, bank, damp)
 	_lift = lerpf(_lift, lift, damp)
 	_wind = lerpf(_wind, clampf(airspeed / 85.0, 0.0, 1.0), damp)
 	_boost = boost
+	_idle_weight = 0.0
+	_aster.advance(dt, clampf(_wind * 0.45 + _boost * 0.55 + _casting.strength * 0.35, 0.0, 1.0), 0.0,
+		Vector2.ZERO, Vector2.ZERO, _casting.strength, _boost * 0.5, 0.35, 0.0, 0.5)
 	_spring(delta,Vector3(.17+.62*_wind+.26*_boost,-.67*_bank,.16*_lift))
 	_build_flight_pose(Transform3D.IDENTITY)
 	_present_pose(delta)
@@ -474,7 +518,8 @@ func pose_flight(delta: float, bank: float, lift: float, airspeed: float, boost:
 func _build_flight_pose(broom: Transform3D, saddle_swing: float = 0.0, seat: float = 1.0) -> void:
 	_pose.clear()
 	var flutter := sin(_elapsed * 2.2)
-	var lean := lerpf(.675 + .11 * _wind + .24 * _boost - .060 * _lift,.12,side_weight) + .016 * flutter * (1.0-_boost)
+	var breath_ext := _aster.breath.extension * 1.15 * (1.0 - _boost * 0.65)
+	var lean := lerpf(.675 + .11 * _wind + .24 * _boost - .060 * _lift,.12,side_weight) + .016 * flutter * (1.0-_boost) + breath_ext
 	# The supplied model faces +Z, so positive local X pitch leans it forward
 	# before the wrapper turns it to match the flight controller.
 	_twist(_body_bones[5], Vector3.RIGHT, lerpf(.38 + .095 * _boost,.08,side_weight))
@@ -483,7 +528,7 @@ func _build_flight_pose(broom: Transform3D, saddle_swing: float = 0.0, seat: flo
 	_twist(_body_bones[1], Vector3.RIGHT, lean * .20)
 	_twist(_body_bones[2], Vector3.RIGHT, lean * .14)
 	_twist(_body_bones[2], Vector3.BACK, -.30 * _bank - .105 * saddle_swing)
-	_twist(_body_bones[3], Vector3.RIGHT, -lean * .49)
+	_twist(_body_bones[3], Vector3.RIGHT, -lean * .49 - breath_ext * 0.45)
 	_twist(_body_bones[4], Vector3.RIGHT, -lean * .26 + .045 * _lift - .28 * _boost)
 	_twist(_body_bones[2], Vector3.UP, -.47*side_weight)
 	_twist(_body_bones[4], Vector3.UP, -.26 * _bank-.56*side_weight)
@@ -502,7 +547,11 @@ func _build_flight_pose(broom: Transform3D, saddle_swing: float = 0.0, seat: flo
 
 
 func _pose_fingers(strength: float) -> void:
-	for finger in _finger_curls:
+	var use_cascade := not _mounted and _finger_cascades.size() == _finger_curls.size()
+	var relax_blend := (1.0 - _run_weight * 0.55) * (1.0 - _casting.strength * 0.75) if use_cascade else 0.0
+	var breath_mod := 1.0 + 0.055 * _aster.breath_follow
+	for idx in _finger_curls.size():
+		var finger := _finger_curls[idx]
 		var id := int(finger.x)
 		var hand := _arms[int(finger.y)][2]
 		if finger.w > .5:
@@ -514,7 +563,10 @@ func _pose_fingers(strength: float) -> void:
 		var cross_axis := Vector3.BACK
 		if cross_axis.cross(primary).dot(palm_down) < 0.0:
 			cross_axis = -cross_axis
-		_twist(id, cross_axis, finger.z * strength)
+		var angle := finger.z * strength
+		if use_cascade:
+			angle = lerpf(angle, _finger_cascades[idx].z * breath_mod, relax_blend)
+		_twist(id, cross_axis, angle)
 
 
 func _spring(delta: float, target: Vector3) -> void:
@@ -544,7 +596,7 @@ func _pose_wind() -> void:
 
 func _present_pose(delta: float) -> void:
 	_blend_age = minf(MODE_BLEND_TIME, _blend_age + delta)
-	var weight := smoothstep(0.0, MODE_BLEND_TIME, _blend_age)
+	var weight := AsterActor.PoseTransition.smootherstep(_blend_age / MODE_BLEND_TIME)
 	for id in _pose:
 		var local_pose: Transform3D = _pose[id]
 		if weight < 1.0:
