@@ -96,21 +96,34 @@ func _attach_light(light:DirectionalLight3D, label:String) -> void:
 	light.light_angular_distance=.52 if light==sun else .70
 	add_child(light)
 
+var _last_shadow_size := -1
+var _last_shadow_quality := -1
+
+func _apply_shadow_settings(size: int, quality: int) -> void:
+	if _last_shadow_quality != quality:
+		_last_shadow_quality = quality
+		RenderingServer.directional_soft_shadow_filter_set_quality(quality)
+	if _last_shadow_size != size:
+		_last_shadow_size = size
+		RenderingServer.directional_shadow_atlas_set_size(size, true)
+
 ## Performance tier: 0 = High desktop, 1 = Balanced mobile/Web, 2 = Ultra-smooth low-end governor.
 func set_perf_tier(tier: int) -> void:
 	_perf_tier = clampi(tier, 0, 2)
 	_uniform_tick = 1.0
 	RenderingServer.global_shader_parameter_set("genso_visual_quality", QUALITY.STRENGTH[_perf_tier])
-	frame.visible = _perf_tier < 2
-	film.set_shader_parameter("edge_filter", _perf_tier == 1)
-	# One existing color pass, glow only on the highest budget. Mobile retains tone mapping.
-	atmosphere.glow_enabled = _perf_tier == 0
-	rim.visible = _perf_tier == 0 and not portable
+	var mobile_gpu := portable or OS.has_feature("android")
+	# Avoid full-screen hint_screen_texture backbuffer copy + RGBA16F HDR glow mipmap chain
+	# on mobile GLES3 GPUs where switching to High can OOM or crash the shader driver.
+	frame.visible = _perf_tier < 2 and not mobile_gpu
+	film.set_shader_parameter("edge_filter", _perf_tier == 1 and not mobile_gpu)
+	atmosphere.glow_enabled = _perf_tier == 0 and not mobile_gpu
+	rim.visible = _perf_tier == 0 and not mobile_gpu
 	# The handheld budget keeps the same atlas and a single caster pass
 	# across all tiers. Near architecture carries its own soft contact tint.
 	if portable:
-		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD if _perf_tier == 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
-		RenderingServer.directional_shadow_atlas_set_size(1024, true)
+		var q := RenderingServer.SHADOW_QUALITY_HARD if (_perf_tier == 2 or limited_shadows) else RenderingServer.SHADOW_QUALITY_SOFT_LOW
+		_apply_shadow_settings(1024, q)
 		for light in [sun, moon]:
 			light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		sun.directional_shadow_max_distance = 48. if _perf_tier == 2 else 58.
@@ -118,8 +131,7 @@ func set_perf_tier(tier: int) -> void:
 		return
 	match _perf_tier:
 		0:
-			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
-			RenderingServer.directional_shadow_atlas_set_size(2048, true)
+			_apply_shadow_settings(2048, RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 			for light in [sun, moon]:
 				light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 				light.directional_shadow_split_1 = .085
@@ -128,16 +140,14 @@ func set_perf_tier(tier: int) -> void:
 			sun.directional_shadow_max_distance = 153.0
 			moon.directional_shadow_max_distance = 105.0
 		1:
-			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
-			RenderingServer.directional_shadow_atlas_set_size(1024, true)
+			_apply_shadow_settings(1024, RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 			for light in [sun, moon]:
 				light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 				light.directional_shadow_split_1 = .22
 			sun.directional_shadow_max_distance = 78.0
 			moon.directional_shadow_max_distance = 60.0
 		2:
-			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
-			RenderingServer.directional_shadow_atlas_set_size(1024, true)
+			_apply_shadow_settings(1024, RenderingServer.SHADOW_QUALITY_HARD)
 			for light in [sun, moon]:
 				light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 			sun.directional_shadow_max_distance = 48.0

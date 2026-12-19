@@ -340,6 +340,10 @@ var toast_timer: Timer
 var spell_timer: Timer
 var move_finger := -1
 var look_finger := -1
+var pinch_finger := -1
+var look_pos := Vector2.ZERO
+var pinch_pos := Vector2.ZERO
+var pinch_span := 0.0
 var move_origin := Vector2.ZERO
 var move_axis := Vector2.ZERO
 var rise := 0.0
@@ -1181,25 +1185,53 @@ func _input(event: InputEvent) -> void:
 			stick.position = Vector2(18,root.size.y-182)
 			move_axis = Vector2.ZERO
 			_send_axes()
-		if event.index == look_finger: look_finger = -1
+		if event.index == pinch_finger:
+			pinch_finger = -1
+			pinch_span = 0.0
+		elif event.index == look_finger:
+			if pinch_finger != -1:
+				# Promote remaining finger seamlessly without jumping camera angle.
+				look_finger = pinch_finger
+				look_pos = pinch_pos
+				pinch_finger = -1
+				pinch_span = 0.0
+			else:
+				look_finger = -1
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _overlay_active(): return
 	if not root.visible or bag.visible or menu_panel.visible or not is_instance_valid(world): return
 	if event is InputEventScreenTouch and event.pressed:
-		if event.position.x < root.size.x * 0.47 and move_finger == -1:
+		if event.position.x < root.size.x * 0.47 and move_finger == -1 and pinch_finger == -1 and look_finger == -1:
 			move_finger = event.index
 			move_origin = event.position
 			stick.global_position = move_origin-stick.size*.5
 		elif look_finger == -1:
 			look_finger = event.index
+			look_pos = event.position
+		elif pinch_finger == -1 and event.index != move_finger:
+			pinch_finger = event.index
+			pinch_pos = event.position
+			pinch_span = look_pos.distance_to(pinch_pos)
 	elif event is InputEventScreenDrag:
 		if event.index == move_finger:
 			move_axis = ((event.position-move_origin)/78.0).limit_length()
 			_send_axes()
-		elif event.index == look_finger:
-			var angle: Vector2 = event.relative * (2.75 / maxf(1.0,minf(root.size.x,root.size.y)))
-			world._command(["touch",move_axis.x,move_axis.y,rise,angle.x,angle.y])
+		elif event.index == look_finger or event.index == pinch_finger:
+			if event.index == look_finger:
+				look_pos = event.position
+			else:
+				pinch_pos = event.position
+			if look_finger != -1 and pinch_finger != -1:
+				var new_span := look_pos.distance_to(pinch_pos)
+				if pinch_span > 12.0:
+					var delta_dist := -(new_span - pinch_span) * (6.8 / maxf(1.0, minf(root.size.x, root.size.y)))
+					if absf(delta_dist) > 0.001:
+						world._command(["camera_zoom", delta_dist])
+				pinch_span = new_span
+			elif event.index == look_finger:
+				var angle: Vector2 = event.relative * (2.75 / maxf(1.0,minf(root.size.x,root.size.y)))
+				world._command(["touch",move_axis.x,move_axis.y,rise,angle.x,angle.y])
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(world):
@@ -1209,6 +1241,8 @@ func _notification(what: int) -> void:
 		touch_buttons.clear()
 		move_finger = -1
 		look_finger = -1
+		pinch_finger = -1
+		pinch_span = 0.0
 		rise = 0.0
 		_send_axes()
 		world._command(["pause",true])

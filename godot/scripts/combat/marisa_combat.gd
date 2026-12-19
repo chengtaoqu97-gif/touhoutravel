@@ -343,8 +343,6 @@ func command(action: String) -> void:
 				pulse=1.
 				presence=1.
 				_sound("ice")
-				if stage.api:
-					stage.api.spellCutin("marisa", "月符「宵暗月光」")
 				encounter.publish()
 		"ice":
 			if stage.pack.ice_unlocked and stage.pack.is_skill_equipped("ice") and encounter.ice_cd <= EPS and mode=="idle" and not is_frozen() and can_pay_skill(action):
@@ -356,8 +354,6 @@ func command(action: String) -> void:
 				pulse = 1.
 				presence = 1.
 				_sound("ice")
-				if stage.api:
-					stage.api.spellCutin("marisa", "冰符「冰瀑连射」")
 				encounter.publish()
 		"press":
 			if not held:

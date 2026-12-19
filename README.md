@@ -4,6 +4,10 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.33.0 · 绯红流光：馆内精修、画质修复与自由缩放视角**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=330) · [GitHub 发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.33.0) · [更新说明](docs/release-v0.33.0.md)
+
+深度对齐红魔馆内外魔理莎光照、色调映射、湖面反光隔离、骑乘抬升与落地阴影；移除琪露诺／露米娅解锁技符卡弹窗并大幅缩短、收窄其余符卡动画；修复移动端／Android 切换高画质闪退；升级室外与馆内原神风格平滑自由镜头，支持双指捏合与鼠标滚轮缩放（`1.45 m – 8.5 m`）。
+
 **v0.32.0 · 绯红飞翔：红美铃回归、馆内飞行与华丽弹幕升级**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=320) · [GitHub 发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.32.0) · [更新说明](docs/release-v0.32.0.md)
 
 恢复 Web 游戏包内红美铃 3D 骨骼模型（源码仓库继续保持零私有模型文件）；红魔馆室内魔理莎与室外完全一致（外观、扫帚、金色尾迹、ACES + HDR 泛光、速度与镜头）并开放馆内全区域 3D 扫帚飞行；全面升级帕秋莉六阶段 3D 元素弹幕／双重魔法阵及全套玩家攻击特效（星弹、极限火花、激光、华彩乱战、疾风红叶刃、水镜针、月光弹与 15 本藏书）。

@@ -16,6 +16,9 @@ const SUMMON_DURATION := 1.04
 const SUMMON_RISE := .78
 const HANDLE_GRIP := Vector3(.009, .027, -.435)
 
+const MIN_CHASE_DISTANCE := 1.45
+const MAX_CHASE_DISTANCE := 8.5
+
 var yaw := 0.0
 var pitch := 0.0
 var velocity := Vector3.ZERO
@@ -23,6 +26,13 @@ var first_person := false
 var mounted := false
 var grounded := true
 var chase_distance := 4.35
+var _smooth_distance := 4.35
+var _cam_reach := 1.0
+var _cam_yaw := 0.0
+var _cam_pitch := 0.0
+var _follow_lag := Vector3.ZERO
+var _lateral_blend := 0.0
+var combat_aim_weight := 0.0
 var aiming := Basis.IDENTITY
 var bank := 0.0
 var lift_pitch := 0.0
@@ -204,6 +214,14 @@ func _step_summon(delta: float) -> void:
 	if is_instance_valid(rider_visual):
 		rider_visual.call("set_mounted",true)
 
+func set_chase_distance(dist: float, immediate: bool = false) -> void:
+	chase_distance = clampf(dist, MIN_CHASE_DISTANCE, MAX_CHASE_DISTANCE)
+	if immediate:
+		_smooth_distance = chase_distance
+
+func zoom_by(delta: float) -> void:
+	chase_distance = clampf(chase_distance + delta, MIN_CHASE_DISTANCE, MAX_CHASE_DISTANCE)
+
 func snap(at: Vector3, looking_toward: Vector3) -> void:
 	if is_summoning():
 		set_mounted(true)
@@ -211,6 +229,11 @@ func snap(at: Vector3, looking_toward: Vector3) -> void:
 	var direction := (looking_toward - (at + Vector3.UP * _eye_height())).normalized()
 	yaw = atan2(-direction.x, -direction.z)
 	pitch = asin(clampf(direction.y, -.995, .995))
+	_cam_yaw = yaw
+	_cam_pitch = pitch
+	_smooth_distance = chase_distance
+	_cam_reach = 1.0
+	_follow_lag = Vector3.ZERO
 	velocity = Vector3.ZERO
 	bank = 0.0
 	lift_pitch = 0.0
@@ -356,24 +379,61 @@ func eye_anchor() -> Vector3:
 	var reach:=.18 if mounted else .12 + .17 * lean
 	return position + Vector3.UP * (_eye_height() - .06 * lean) - Basis(Vector3.UP, yaw).z * reach
 
-func camera_transform(eye: Camera3D, floor_height: Callable, blocked := Callable()) -> void:
+func camera_transform(eye: Camera3D, floor_height: Callable, blocked := Callable(), dt: float = 0.0) -> void:
 	var pivot := eye_anchor()
 	var extra := Vector3.ZERO
+	var actual_dist := 0.0
 	if first_person:
+		_smooth_distance = chase_distance
+		_cam_yaw = yaw
+		_cam_pitch = pitch
+		_cam_reach = 1.0
+		_follow_lag = Vector3.ZERO
 		if not mounted:
 			ground_heading = yaw
 			view_pivot.rotation.y = yaw
+		eye.global_transform = Transform3D(aiming * Basis(Vector3.BACK, bank * 0.15), pivot)
+		eye.set_cull_mask_value(4, false)
+		return
+	if dt > 0.0:
+		var sd := 1.0 - exp(-dt * 12.0)
+		_smooth_distance = lerpf(_smooth_distance, chase_distance, sd)
+		var ang_d := 1.0 - exp(-dt * 24.0)
+		_cam_yaw = lerp_angle(_cam_yaw, yaw, ang_d)
+		_cam_pitch = lerpf(_cam_pitch, pitch, ang_d)
+		_lateral_blend = lerpf(_lateral_blend, 0.24 * combat_aim_weight, 1.0 - exp(-dt * 8.0))
+		var hvel := Vector3(velocity.x, 0.0, velocity.z)
+		var lag_target := (-hvel * 0.025).limit_length(0.34)
+		lag_target.y = clampf(-velocity.y * 0.015, -0.16, 0.16)
+		_follow_lag = _follow_lag.lerp(lag_target, 1.0 - exp(-dt * (6.5 if velocity.length_squared() > 0.04 else 10.0)))
 	else:
-		var lift := CHASE_HEIGHT if mounted else .48
-		if is_summoning():
-			lift = lerpf(.48,CHASE_HEIGHT,smoothstep(.38,.94,_summon_time/SUMMON_DURATION))
-		extra = aiming.z * chase_distance + Vector3.UP * lift + aiming.x * .34
-		# Probe both terrain and the solid footprints of the nearby buildings.
-		for i in range(1, 15):
-			var at := pivot + extra * (i / 14.0)
-			if at.y < float(floor_height.call(at)) + .24 or (blocked.is_valid() and blocked.call(at)):
-				extra *= maxf(.09, (i - 1) / 14.0)
-				break
-	var camera_bank := bank * (.15 if first_person else .34)
-	eye.global_transform = Transform3D(aiming * Basis(Vector3.BACK,camera_bank), pivot + extra)
-	eye.set_cull_mask_value(4, not first_person)
+		_smooth_distance = chase_distance
+		_cam_yaw = yaw
+		_cam_pitch = pitch
+		_lateral_blend = 0.24 * combat_aim_weight
+		_follow_lag = Vector3.ZERO
+	var cam_basis := Basis.from_euler(Vector3(_cam_pitch, _cam_yaw, 0.0))
+	var zoom_t := smoothstep(MIN_CHASE_DISTANCE, MAX_CHASE_DISTANCE, _smooth_distance)
+	var lift := CHASE_HEIGHT if mounted else lerpf(0.10, 0.56, zoom_t)
+	if is_summoning():
+		lift = lerpf(lerpf(0.10, 0.56, zoom_t), CHASE_HEIGHT, smoothstep(.38, .94, _summon_time / SUMMON_DURATION))
+	# Gentle Genshin low-angle pitch compression when looking upward near the ground.
+	var low_angle := smoothstep(0.18, 0.85, _cam_pitch)
+	var arm_dist := _smooth_distance * (1.0 - 0.18 * low_angle)
+	extra = cam_basis.z * arm_dist + Vector3.UP * lift + cam_basis.x * _lateral_blend + _follow_lag
+	# 24-step spring-arm probe: snap inward immediately on occlusion, ease smoothly outward.
+	var safe := 1.0
+	for i in range(1, 25):
+		var at := pivot + extra * (i / 24.0)
+		if at.y < float(floor_height.call(at)) + .24 or (blocked.is_valid() and blocked.call(at)):
+			safe = maxf(.09, (i - 1) / 24.0)
+			break
+	if dt > 0.0:
+		_cam_reach = safe if safe < _cam_reach else lerpf(_cam_reach, safe, 1.0 - exp(-dt * 7.5))
+	else:
+		_cam_reach = safe
+	extra *= _cam_reach
+	actual_dist = extra.length()
+	var camera_bank := bank * .34
+	eye.global_transform = Transform3D(cam_basis * Basis(Vector3.BACK, camera_bank), pivot + extra)
+	eye.set_cull_mask_value(4, actual_dist > 0.78)

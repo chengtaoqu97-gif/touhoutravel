@@ -50,6 +50,7 @@ var _cutin_img: TextureRect
 var _cutin_who: Label
 var _cutin_spell: Label
 var _cutin_timer: Timer
+var _cutin_tween: Tween
 
 var _active := false
 var _dlg_id := ""
@@ -598,6 +599,9 @@ func _finish() -> void:
 	dialogue_finished.emit(done_id)
 
 func show_cutin(char_id: String, spell_name: String) -> void:
+	if is_instance_valid(_cutin_tween):
+		_cutin_tween.kill()
+		_cutin_tween = null
 	var path := "res://ui/portraits/%s/serious_full.jpg" % char_id
 	var gate := char_id=="meiling"
 	if gate: path = "res://ui/portraits/meiling/serious_full.webp"
@@ -606,14 +610,14 @@ func show_cutin(char_id: String, spell_name: String) -> void:
 	if ResourceLoader.exists(path):
 		_cutin_img.texture = load(path)
 	var is_full_action := char_id == "aya" or gate
-	_cutin_band.set_anchor(SIDE_TOP, 0.19 if is_full_action else 0.27)
-	_cutin_band.set_anchor(SIDE_BOTTOM, 0.65 if is_full_action else 0.56)
+	_cutin_band.set_anchor(SIDE_TOP, 0.22 if is_full_action else 0.29)
+	_cutin_band.set_anchor(SIDE_BOTTOM, 0.52 if is_full_action else 0.48)
 	_cutin_img.set_anchor(SIDE_LEFT, 0.55 if gate else (0.24 if is_full_action else 0.0))
 	_cutin_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if is_full_action else TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	var cst := _cutin_band.get_theme_stylebox("panel") as StyleBoxFlat
 	if cst:
-		cst.bg_color = Color("#132533f2") if is_full_action else Color("#0c1124eb")
-		if gate: cst.bg_color = Color("#102c36ef")
+		cst.bg_color = Color("#132533d8") if is_full_action else Color("#0c1124d4")
+		if gate: cst.bg_color = Color("#102c36db")
 		cst.border_color = Color(CHAR_COLORS.get(char_id, Color("#ffe082")), 0.93)
 	var accent: Color = CHAR_COLORS.get(char_id, Color("#ffe082"))
 	_cutin_who.text = "SPELL CARD // " + str(CHAR_NAMES.get(char_id, char_id))
@@ -622,12 +626,14 @@ func show_cutin(char_id: String, spell_name: String) -> void:
 	_cutin_root.show()
 	_cutin_band.modulate.a = 0.0
 	_cutin_band.position.x = -120.0 if char_id == "marisa" else 120.0
-	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_cutin_band, "modulate:a", 1.0, 0.22)
-	tw.tween_property(_cutin_band, "position:x", 0.0, 0.26)
-	_cutin_timer.start(2.05)
+	_cutin_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_cutin_tween.tween_property(_cutin_band, "modulate:a", 1.0, 0.12)
+	_cutin_tween.tween_property(_cutin_band, "position:x", 0.0, 0.14)
+	_cutin_timer.start(0.74)
 
 func _hide_cutin() -> void:
-	var tw := create_tween()
-	tw.tween_property(_cutin_band, "modulate:a", 0.0, 0.25)
-	tw.finished.connect(func(): if is_instance_valid(_cutin_root): _cutin_root.hide())
+	if is_instance_valid(_cutin_tween):
+		_cutin_tween.kill()
+	_cutin_tween = create_tween()
+	_cutin_tween.tween_property(_cutin_band, "modulate:a", 0.0, 0.16)
+	_cutin_tween.finished.connect(func(): if is_instance_valid(_cutin_root): _cutin_root.hide())

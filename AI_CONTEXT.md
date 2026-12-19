@@ -1,5 +1,13 @@
 # AI_CONTEXT
 
+## v0.33.0 · 绯红流光：馆内精修、画质修复与自由缩放视角（Godot 4.6.3 Compatibility）
+
+- **红魔馆内魔理莎深度一致性**：`scarlet_visit.gd` 修正 `DirectionalLight3D` 为向下斜暖光（`-48°, -28°, 0°`、`#fff0dc`、`1.05`）；新增 `genso_indoor` 全局着色器参数（`project.godot`、`hemisphere.gdshaderinc`）屏蔽室外湖岸水反光并在离馆／`_exit_tree()` 归零；对齐 ACES（`tonemap_exposure = 0.96`、`tonemap_white = 4.2`、`saturation = 1.04`、`contrast = 1.045`）与环境光（门厅 `0.44`、副房 `0.46`）；`set_mounted()` 与 `_step_summon()` 抬升 `rider` 与 `broom_pivot`（`SUMMON_RISE = 0.78`），飞行姿势改为 `flown * 1.25`，新增脚底 `_shadow_disc` 接触阴影。
+- **符卡动画精简**：`marisa_combat.gd` 移除 `"ice"` 与 `"moon"` 的 `spellCutin`；`galgame_dialogue.gd` 缩短至 `0.12s / 0.74s / 0.16s` 并防重叠、缩小与半透明化；新增 `dist/galgame-v33.0.js`、`dist/galgame-v33.0.css`（`1100ms` 超时 / `1.05s` 动画）。
+- **Android / 移动端高画质闪退修复**：`day_lighting.gd` 在 `portable || OS.has_feature("android")` 时禁用 `frame.visible`、`edge_filter`、`atmosphere.glow_enabled` 与 `rim.visible`，并对阴影图集／质量变更去重；`scarlet_visit.gd` 在移动端／Android 禁用 `environment.glow_enabled` 并保护 `SubViewport`（封顶 2560，防重设）；`world.gd` 手动切换画质时清除 `android_recovery` 并排除 Android 的 `MSAA_2X`。
+- **原神风格自由镜头与双指缩放**：`broom_flight.gd` 与 `scarlet_visit.gd` 扩展距离 `1.45–8.5 m`，支持平滑阻尼缩放／旋转／滞后、探索居中／战斗肩后、动态 FOV（`64° → 68.5° → 69.5° → +6.5°`）与近距离自动隐藏头部；`android_hud.gd` 与 `dist/flight-controls.js` 新增双指捏合 `camera_zoom`；桌面 `world.gd`、`scarlet_visit.gd`、`dist/app-v33.0.js` 支持滚轮缩放。
+- **Web 与 Android 版本**：`web_chunks.py` `BUILD = "v33.0"`、`dist/app-v33.0.js`、`dist/sw.js` `gensokyo-summer-v33.0`；`godot/project.godot` 0.33.0、`export_presets.cfg` Android Parallel `330` / `"0.33.0"`。回归新增 `tests/v33_fixes.gd`。参考 [发行日志](docs/release-v0.33.0.md)。
+
 ## v0.32.0 · 绯红飞翔：红美铃回归、馆内飞行与华丽弹幕升级（Godot 4.6.3 Compatibility）
 
 - **红美铃模型 Web PCK 合入**：红美铃 `meiling.glb`／`.import`／`.scn` 因 `.gitignore` 与第三方模型许可不进入 `main` 源码分支；导出 Web 包 `summer-v32.0.pck` 时从 `summer-v30.0.pck` 精确合入 `.godot/imported/meiling.glb-a461bd44a8ed2ef11a487a9d1fa7dccd.scn` 与 `boss/meiling/meiling.glb.import`（GDPC v3、MD5 校验并通过 Godot `--main-pack` 实测）。

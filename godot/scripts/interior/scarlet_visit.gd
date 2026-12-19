@@ -41,15 +41,18 @@ const Appearance = preload("res://scripts/player/marisa_appearance.gd")
 # surface paint, authored gaits, trail, and layer setup.
 const RiderScene = preload("res://rider/marisa_rider.tscn")
 const Face = preload("res://scripts/player/marisa_face.gd")
-const PIVOT := Vector3(0, 1.34, 0)
-const FLIGHT_PIVOT := Vector3(0, 0.78, 0)
+const PIVOT := Vector3(0, 1.38, 0)
+const FLIGHT_PIVOT := Vector3(0, 1.53, 0)
 const DEFAULT_BOOM := 4.35
-const SHOULDER := 0.34
+const MIN_CHASE := 1.45
+const MAX_CHASE := 8.5
+const SHOULDER := 0.26
 var rider: Node3D
 var broom_pivot := Node3D.new()
 var broom_visual: Node3D
 var _broom_rest := Transform3D.IDENTITY
 var gold_trail := GoldTrail.new()
+var _shadow_disc := MeshInstance3D.new()
 var _summon_sparks := CPUParticles3D.new()
 var _summon_ring := MeshInstance3D.new()
 var _ring_tint := StandardMaterial3D.new()
@@ -59,6 +62,11 @@ var _reach := 1.0
 var mounted := false
 var first_person := false
 var chase_distance := DEFAULT_BOOM
+var _smooth_distance := DEFAULT_BOOM
+var _cam_yaw := 0.0
+var _cam_pitch := 0.0
+var _follow_lag := Vector3.ZERO
+var _lateral_blend := 0.0
 var side_saddle := false
 var seat_phase := 0.0
 var speed_mode := 1
@@ -174,10 +182,13 @@ func set_mounted(next: bool, animate: bool = false) -> void:
 	mounted = next
 	side_saddle = false
 	seat_phase = 0.0
+	var lift_y := SUMMON_RISE if (next and not animate) else 0.0
 	if is_instance_valid(rider):
+		rider.position = Vector3(0.0, lift_y, 0.0)
 		rider.side_weight = 0.0
 		if rider.has_method("set_mounted"):
 			rider.call("set_mounted", next and not animate)
+	broom_pivot.position = Vector3(0.0, lift_y, 0.0)
 	walker.velocity = Vector3.ZERO
 	bank = 0.0
 	lift_pitch = 0.0
@@ -227,12 +238,17 @@ func set_first_person(enabled: bool) -> void:
 	_sync_flight_bridge()
 	_follow(0.0)
 
-func set_chase_distance(dist: float) -> void:
-	chase_distance = clampf(dist, 1.85, 8.0)
+func set_chase_distance(dist: float, immediate: bool = true) -> void:
+	chase_distance = clampf(dist, MIN_CHASE, MAX_CHASE)
+	if immediate:
+		_smooth_distance = chase_distance
 	_follow(0.0)
 
+func zoom_by(delta: float) -> void:
+	chase_distance = clampf(chase_distance + delta, MIN_CHASE, MAX_CHASE)
+
 func core_position() -> Vector3:
-	return walker.position + Vector3.UP * (0.45 if mounted else 0.91)
+	return walker.position + Vector3.UP * (0.95 if mounted else 0.91)
 
 func _sync_flight_bridge() -> void:
 	if stage == null or stage.api == null: return
@@ -272,13 +288,24 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	collider.shape = capsule
 	walker.add_child(collider)
 	if stage != null and stage.get("pilot") != null:
-		chase_distance = clampf(float(stage.pilot.chase_distance), 1.85, 8.0)
+		chase_distance = clampf(float(stage.pilot.chase_distance), MIN_CHASE, MAX_CHASE)
+		_smooth_distance = chase_distance
 	camera.near = 0.06
 	camera.far = 145.0
-	camera.fov = 69.0
+	camera.fov = 64.0
 	rider = RiderScene.instantiate() as Node3D
 	walker.add_child(rider)
 	_mark_rider_layers(rider)
+	var shadow_quad := QuadMesh.new()
+	shadow_quad.size = Vector2(1.05, 1.05)
+	var shadow_mat := ShaderMaterial.new()
+	shadow_mat.shader = preload("res://scripts/interior/scarlet_contact.gdshader")
+	_shadow_disc.mesh = shadow_quad
+	_shadow_disc.material_override = shadow_mat
+	_shadow_disc.rotation.x = -PI * 0.5
+	_shadow_disc.position = Vector3(0.0, 0.025, 0.0)
+	_shadow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	walker.add_child(_shadow_disc)
 	walker.add_child(broom_pivot)
 	_build_broom()
 	var sphere := SphereShape3D.new()
@@ -324,16 +351,18 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#221725")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#c8bdd0")
-	env.ambient_light_energy = 0.72
+	env.ambient_light_color = Color("#c8c2d8")
+	env.ambient_light_energy = 0.44
 	env.ambient_light_sky_contribution = 0.0
-	# Match outdoor ACES + paint_curve + HDR Bloom so Marisa and attacks look identical indoors.
+	# Match outdoor ACES + paint_curve + color grading so Marisa looks identical indoors.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.96
+	env.tonemap_white = 4.2
 	env.adjustment_enabled = true
 	env.adjustment_color_correction = PAINT_CURVE
-	var allow_glow: bool = stage == null or not bool(stage.low)
-	env.glow_enabled = allow_glow
+	env.adjustment_saturation = 1.04
+	env.adjustment_contrast = 1.045
+	env.glow_enabled = _allow_glow(-1)
 	env.glow_intensity = 0.24
 	env.glow_strength = 0.72
 	env.glow_bloom = 0.08
@@ -342,13 +371,14 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	world_env.environment = env
 	environment = env
 	viewport.add_child(world_env)
-	# Match outdoor key warmth so marisa_surface.gdshader renders identically indoors.
+	# Overhead angled key matching outdoor warmth (negative X pitch shines downward in Godot).
 	var bounce := DirectionalLight3D.new()
-	bounce.rotation_degrees = Vector3(52.0, -14.0, 0)
-	bounce.light_color = Color("#e8d3be")
-	bounce.light_energy = 0.56
-	bounce.light_specular = 0.22
+	bounce.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
+	bounce.light_color = Color("#fff0dc")
+	bounce.light_energy = 1.05
+	bounce.light_specular = 0.25
 	viewport.add_child(bounce)
+	_apply_indoor_globals()
 	for title in LOCK_NAMES:
 		var match_node := villa.find_child(title, true, false) as Node3D
 		if match_node != null:
@@ -368,6 +398,13 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 		if stage.api.has_method("flightMode") or OS.has_feature("web"):
 			stage.api.flightMode(mounted)
 	return true
+
+func _apply_indoor_globals() -> void:
+	RenderingServer.global_shader_parameter_set("genso_indoor", 1.0)
+	RenderingServer.global_shader_parameter_set("genso_sun_direction", Vector3(0.32, 0.74, 0.59).normalized())
+	RenderingServer.global_shader_parameter_set("genso_daylight", 0.85)
+	RenderingServer.global_shader_parameter_set("genso_dawn", 0.0)
+	RenderingServer.global_shader_parameter_set("genso_dusk", 0.0)
 
 func point(id: String) -> Marker3D:
 	return room_root.find_child(id, true, false) as Marker3D
@@ -396,38 +433,63 @@ func _clear_fraction(offset: Vector3) -> float:
 
 func _follow(dt: float) -> void:
 	var pivot := FLIGHT_PIVOT if mounted else PIVOT
+	var fighting: bool = is_instance_valid(encounter) and encounter.state == "fight"
+	var snap := dt <= 0.0
+	if snap:
+		_smooth_distance = chase_distance
+		_cam_yaw = look_yaw
+		_cam_pitch = look_pitch
+		_follow_lag = Vector3.ZERO
+		_lateral_blend = SHOULDER if fighting else 0.0
+	else:
+		var z_k := 1.0 - exp(-dt * 11.0)
+		var r_k := 1.0 - exp(-dt * 14.0)
+		_smooth_distance = lerpf(_smooth_distance, chase_distance, z_k)
+		_cam_yaw = lerp_angle(_cam_yaw, look_yaw, r_k)
+		_cam_pitch = lerpf(_cam_pitch, look_pitch, r_k)
+		var target_lat := SHOULDER if fighting else 0.0
+		_lateral_blend = lerpf(_lateral_blend, target_lat, 1.0 - exp(-dt * 9.0))
+		var vel := walker.get_real_velocity()
+		var speed := vel.length()
+		var desired_lag := Vector3.ZERO if fighting else (-vel.limit_length(8.0) * 0.016 * smoothstep(0.4, 3.5, speed))
+		_follow_lag = _follow_lag.lerp(desired_lag, 1.0 - exp(-dt * 8.0))
 	if first_person:
 		camera.position = pivot - Basis(Vector3.UP, look_yaw).z * (0.18 if mounted else 0.12)
 		camera.rotation = Vector3(look_pitch, look_yaw, bank * 0.15)
 		camera.set_cull_mask_value(4, false)
 		return
-	camera.set_cull_mask_value(4, true)
 	# Sweep a near-plane-sized sphere in the active room, not the parked exterior.
 	# Retract immediately; ease only the return so a pillar can't cut across the lens.
-	var view := Basis.from_euler(Vector3(look_pitch, look_yaw, 0))
-	var lift := 0.25 if mounted else 0.16
-	var arm := view.z * chase_distance + view.x * SHOULDER + Vector3.UP * lift
-	arm.y = maxf(arm.y, -0.98)
+	var view_yaw := look_yaw if fighting else _cam_yaw
+	var view_pitch := look_pitch if fighting else _cam_pitch
+	var view := Basis.from_euler(Vector3(view_pitch, view_yaw, 0))
+	var dist := chase_distance if fighting else _smooth_distance
+	var zoom_t := inverse_lerp(MIN_CHASE, MAX_CHASE, dist)
+	var lift := (0.25 if mounted else 0.16) + lerpf(0.06, 0.24, zoom_t)
+	var arm := view.z * dist + view.x * _lateral_blend + Vector3.UP * lift
+	var low_cap := lerpf(-0.62, -0.98, zoom_t)
+	arm.y = maxf(arm.y, low_cap)
 	_probe.transform = Transform3D(Basis.IDENTITY, walker.global_position + pivot)
 	var safe := _clear_fraction(arm)
 	# Keep the lens in front of the decorative moulding on solid doors.
-	if safe < 1.0: safe = maxf(0., safe - 0.29 / arm.length())
-	_reach = safe if dt <= 0.0 else minf(safe, lerpf(_reach, safe, 1.0 - exp(-dt * 9.0)))
+	if safe < 1.0: safe = maxf(0., safe - 0.29 / maxf(arm.length(), 0.001))
+	_reach = safe if snap else minf(safe, lerpf(_reach, safe, 1.0 - exp(-dt * 9.0)))
 	arm *= _reach
 	# Back to a wall: look down over the hat instead of moving into the head.
 	# Test the lifted path as well, notably under lintels and gallery stairs.
-	var pitch := look_pitch
-	var depth := chase_distance * _reach
+	var pitch := view_pitch
+	var depth := dist * _reach
 	var tight := 1.0 - smoothstep(1.25, 3.05, depth)
 	if tight > 0.0:
-		var back := Basis(Vector3.UP, look_yaw).z
+		var back := Basis(Vector3.UP, view_yaw).z
 		arm -= back * 0.25 * (1.0 - smoothstep(0., 0.42, depth))
 		arm.y += 0.50 * pow(maxf(0., 2.25 - depth), 2)
 		arm *= _clear_fraction(arm)
 		var raised := -atan2(arm.y + 0.34, maxf(0.01, arm.dot(back)))
 		pitch = lerpf(pitch, raised, sqrt(tight))
-	camera.position = pivot + arm
-	camera.rotation = Vector3(pitch, look_yaw, bank * 0.34)
+	camera.position = pivot + arm + _follow_lag
+	camera.rotation = Vector3(pitch, view_yaw, bank * 0.34)
+	camera.set_cull_mask_value(4, arm.length() > 0.78)
 
 func _step_summon(delta: float) -> void:
 	var prior := _summon_time / SUMMON_DURATION
@@ -435,9 +497,11 @@ func _step_summon(delta: float) -> void:
 	var phase := _summon_time / SUMMON_DURATION
 	var seat := smoothstep(.39, .94, phase)
 	var raised := SUMMON_RISE * seat
-	walker.position.y = _summon_base_y + raised
-	rider.rotation = Vector3(0.0, look_yaw, 0.0)
-	broom_pivot.rotation = rider.rotation
+	if is_instance_valid(rider):
+		rider.position = Vector3(0.0, raised, 0.0)
+		rider.rotation = Vector3(0.0, look_yaw, 0.0)
+	broom_pivot.position = Vector3(0.0, raised, 0.0)
+	broom_pivot.rotation = Vector3(0.0, look_yaw, 0.0)
 	summon_smile = smoothstep(.09, .26, phase) * (1.0 - smoothstep(.89, 1.0, phase))
 	var materialized := smoothstep(.075, .35, phase)
 	var pivot_at := Vector3(.24, .88 - raised, -.04).lerp(Vector3.ZERO, seat)
@@ -463,6 +527,9 @@ func _step_summon(delta: float) -> void:
 	face.tick(delta, 0.0, 0.0, 0.0, false, 0.0, summon_smile)
 	if phase < 1.0:
 		return
+	if is_instance_valid(rider):
+		rider.position = Vector3(0.0, SUMMON_RISE, 0.0)
+	broom_pivot.position = Vector3(0.0, SUMMON_RISE, 0.0)
 	walker.velocity.y = 1.8
 	if is_instance_valid(broom_visual):
 		broom_visual.transform = _broom_rest
@@ -483,6 +550,24 @@ func _animate_rider(dt: float, motion: Vector3, sprint: bool, axes: Vector2 = Ve
 	var velocity := walker.get_real_velocity()
 	var speed := Vector2(velocity.x, velocity.z).length()
 	rider.set_combat_pose(facing.normalized(), 1.0 if casting else 0.0, 1.0 if brace else 0.0)
+	_shadow_disc.visible = is_instance_valid(rider) and rider.visible and not first_person
+	if _shadow_disc.visible:
+		if mounted and not is_summoning():
+			var space := walker.get_world_3d().direct_space_state
+			var q := PhysicsRayQueryParameters3D.create(walker.global_position + Vector3.UP * 0.4, walker.global_position - Vector3.UP * 7.0)
+			q.exclude = [walker.get_rid()]
+			var hit := space.intersect_ray(q)
+			if hit.is_empty():
+				_shadow_disc.visible = false
+			else:
+				var dist := walker.global_position.y - float(hit.position.y)
+				_shadow_disc.global_position = Vector3(walker.global_position.x, float(hit.position.y) + 0.025, walker.global_position.z)
+				var k := clampf(1.0 - dist * 0.09, 0.35, 1.0)
+				_shadow_disc.scale = Vector3(k, k, 1.0)
+		else:
+			_shadow_disc.position = Vector3(0.0, 0.025, 0.0)
+			var lift_k := clampf(1.0 - rider.position.y * 0.25, 0.72, 1.0)
+			_shadow_disc.scale = Vector3(lift_k, lift_k, 1.0)
 	if mounted:
 		var target_yaw := atan2(-facing.x, -facing.z) if fighting and Vector2(facing.x, facing.z).length_squared() > 0.03 else look_yaw
 		var steering := angle_difference(_last_yaw, look_yaw) / maxf(dt, 0.001) if dt > 0.0 else 0.0
@@ -499,14 +584,14 @@ func _animate_rider(dt: float, motion: Vector3, sprint: bool, axes: Vector2 = Ve
 		rider.rotation = body_rot
 		broom_pivot.rotation = body_rot
 		rider.side_weight = smoothstep(0.0, 1.0, seat_phase)
-		rider.pose_flight(dt, bank, lift_cmd, flown * 3.0, boost_weight)
+		rider.pose_flight(dt, bank, lift_cmd, flown * 1.25, boost_weight)
 		if is_instance_valid(broom_visual):
 			broom_visual.visible = rider.visible and not is_summoning()
 			var tip := broom_visual.to_global(Vector3(0, 0, 1.25))
 			gold_trail.update_trail(dt, tip, rider.visible and not is_summoning(), flown, camera.global_position)
 		face.combat_strength = 0.8 if fighting else 0.0
 		face.tick(dt, speed, bank, clampf(lift_pitch / 0.16, -1.0, 1.0), true, boost_weight, 0.0)
-		camera.fov = lerpf(camera.fov, 69.0 + 6.5 * boost_weight, 1.0 - exp(-dt * 4.6))
+		camera.fov = lerpf(camera.fov, 69.5 + 6.5 * boost_weight, 1.0 - exp(-dt * 4.6))
 		return
 	if is_instance_valid(broom_visual):
 		broom_visual.visible = false
@@ -524,18 +609,45 @@ func _animate_rider(dt: float, motion: Vector3, sprint: bool, axes: Vector2 = Ve
 	rider.pose_ground(dt, speed, motion.length(), sprint, not walker.is_on_floor(), walker.velocity.y)
 	face.combat_strength = 0.8 if fighting else 0.0
 	face.tick(dt, speed, 0., 0., false)
-	camera.fov = lerpf(camera.fov, 69.0, 1.0 - exp(-dt * 4.6))
+	var target_fov := 68.5 if (sprint and speed > 1.8) else 64.0
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-dt * 4.6))
 
 func raster_load() -> int:
 	return int(encounter.raster_load()) if is_instance_valid(encounter) and encounter.has_method("raster_load") else 0
 
+func _allow_glow(tier: int) -> bool:
+	if OS.has_feature("android"): return false
+	if stage != null:
+		if bool(stage.get("low")) or bool(stage.get("mobile")) or bool(stage.get("_native_ui")):
+			return false
+		if tier < 0:
+			var t: Variant = stage.get("_perf_tier")
+			tier = 0 if t == null else int(t)
+	elif tier < 0:
+		tier = 0
+	return tier == 0
+
+func apply_quality(tier: int) -> void:
+	if environment != null:
+		environment.glow_enabled = _allow_glow(tier)
+	adjust_size()
+
 func adjust_size() -> void:
 	var parent := get_viewport()
+	if parent == null or parent.get_texture() == null: return
 	# Physical viewport size and the same 3-D scale, applied exactly once.
 	# Using get_visible_rect() here would inherit logical UI stretch dimensions.
-	viewport.size = Vector2i(parent.get_texture().get_size()).max(Vector2i(2,2))
-	viewport.scaling_3d_scale = parent.scaling_3d_scale
-	viewport.msaa_3d = parent.msaa_3d
+	var raw := Vector2(parent.get_texture().get_size())
+	var max_edge := maxf(raw.x, raw.y)
+	if max_edge > 2560.0:
+		raw *= 2560.0 / max_edge
+	var target_size := Vector2i(roundi(raw.x), roundi(raw.y)).max(Vector2i(2, 2))
+	if viewport.size != target_size:
+		viewport.size = target_size
+	if not is_equal_approx(viewport.scaling_3d_scale, parent.scaling_3d_scale):
+		viewport.scaling_3d_scale = parent.scaling_3d_scale
+	if viewport.msaa_3d != parent.msaa_3d:
+		viewport.msaa_3d = parent.msaa_3d
 
 func add_room_finish() -> void:
 	# One batched soft contact-shadow layer replaces unsupported SSAO on Web.
@@ -725,7 +837,8 @@ func enter_annex(id: String) -> bool:
 	environment.fog_density = .98 if id=="library" else .004
 	environment.fog_light_energy = .72
 	environment.ambient_light_color = Color("#cdc6e4" if id=="library" else "#e6cad1")
-	environment.ambient_light_energy = .76
+	environment.ambient_light_energy = 0.46
+	_apply_indoor_globals()
 	next.update_clock(clock)
 	next.focus(walker.position)
 	_arrival = .32
@@ -757,8 +870,9 @@ func leave_annex() -> void:
 	_last_yaw = PI
 	_reset_chase()
 	environment.fog_enabled = false
-	environment.ambient_light_color = Color("#c8bdd0")
-	environment.ambient_light_energy = .72
+	environment.ambient_light_color = Color("#c8c2d8")
+	environment.ambient_light_energy = 0.44
+	_apply_indoor_globals()
 	set_clock(clock)
 	update_lights(true)
 	_arrival = .32
@@ -767,6 +881,7 @@ func leave_annex() -> void:
 	update_hint()
 
 func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set("genso_indoor", 0.0)
 	# Loading a save or returning to title while in an annex owns a detached foyer.
 	if is_instance_valid(villa) and villa.get_parent()==null:
 		villa.free()
@@ -839,8 +954,15 @@ func handle(event: InputEvent) -> void:
 				if not mounted:
 					_jump_queued = true
 					get_viewport().set_input_as_handled()
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		drag = event.pressed
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			drag = event.pressed
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_by(-0.45)
+			get_viewport().set_input_as_handled()
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_by(0.45)
+			get_viewport().set_input_as_handled()
 	if event is InputEventMouseMotion and drag:
 		turn(event.relative * 0.0038)
 

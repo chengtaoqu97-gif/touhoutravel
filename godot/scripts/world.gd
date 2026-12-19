@@ -327,7 +327,10 @@ func _command(args: Array) -> void:
 				mansion_visit.set_first_person(bool(args[1]))
 				return
 			"camera_distance", "distance":
-				mansion_visit.set_chase_distance(float(args[1]))
+				mansion_visit.set_chase_distance(float(args[1]), true)
+				return
+			"camera_zoom":
+				mansion_visit.zoom_by(float(args[1]))
 				return
 			"combat":
 				if args[1] == "release" or (not paused and not suspended): mansion_visit.attack(str(args[1]))
@@ -454,6 +457,7 @@ func _command(args: Array) -> void:
 				touch_turn+=Vector2(float(args[4]),float(args[5]))
 				if touch_move.length_squared()>.0025 or touch_rise!=0 or touch_turn.length_squared()>.000001:_set_tour(false)
 		"quality":
+			android_recovery = false
 			_configure_visuals(str(args[1]))
 		"lighting":
 			lighting_preview=clampi(int(args[1]),-1,3)
@@ -461,8 +465,10 @@ func _command(args: Array) -> void:
 		"speed":speed_mode=clampi(int(args[1]),0,2)
 		"camera": _set_perspective(bool(args[1]))
 		"camera_distance":
-			pilot.chase_distance=clampf(float(args[1]),1.85,8.0)
+			pilot.set_chase_distance(float(args[1]), true)
 			_update_pilot_camera()
+		"camera_zoom":
+			pilot.zoom_by(float(args[1]))
 		"mount": _toggle_mount()
 		"seat": _side_seat(not pilot.side_saddle)
 		"jump": _ask_jump()
@@ -1202,14 +1208,15 @@ func _set_perspective(first:bool) -> void:
 	_update_pilot_camera()
 	_report_perspective()
 
-func _update_pilot_camera() -> void:
+func _update_pilot_camera(dt: float = 0.0) -> void:
 	if overview or cinematic>0:return
 	if chests.is_locking_player():
 		pilot.view_pivot.visible=true
 		chests.update_camera(cam)
 		return
 	pilot.view_pivot.visible=true
-	pilot.camera_transform(cam,_camera_floor,_solid_scenery)
+	pilot.combat_aim_weight = 1.0 if (combat.mode != "idle" or combat.held or combat.current_boss().active) else 0.0
+	pilot.camera_transform(cam,_camera_floor,_solid_scenery,dt)
 	if pilot.first_person:cam.near=.065
 	elif is_instance_valid(regional):
 		var pivot := pilot.eye_anchor()
@@ -1417,6 +1424,8 @@ func _leave_mansion(save := true) -> void:
 	_reset_motion_input()
 	_set_hint("")
 	_wake_outside()
+	RenderingServer.global_shader_parameter_set("genso_indoor", 0.0)
+	_lighting(0.0)
 	# Exterior raster budget may have changed while its rendering was parked.
 	_apply_tier(visual_budget.tier,true)
 	if api:
@@ -1665,7 +1674,15 @@ func _input(e:InputEvent) -> void:
 					_lighting()
 			KEY_1,KEY_2,KEY_3:
 				if not api: _build(["forest","lake","shrine"][e.keycode-KEY_1])
-	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:drag=e.pressed
+	if e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			drag = e.pressed
+		elif e.pressed and not overview and cinematic <= 0 and e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			pilot.zoom_by(-0.45)
+			get_viewport().set_input_as_handled()
+		elif e.pressed and not overview and cinematic <= 0 and e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			pilot.zoom_by(0.45)
+			get_viewport().set_input_as_handled()
 	if e is InputEventMouseMotion and drag and not mobile and cinematic<=0:_look(e.relative)
 
 
@@ -1745,8 +1762,9 @@ func _process(dt:float) -> void:
 	face.tick(dt, planar_speed, pilot.bank, clampf(pilot.lift_pitch / .16, -1., 1.),
 		pilot.mounted, pilot.boost_weight, pilot.summon_smile)
 	var powered_flight := pilot.mounted and not pilot.is_summoning() and not overview and cinematic <= 0.0
-	var kick := 6.5 * pilot.boost_weight if powered_flight and not tour_running else 0.
-	cam.fov = lerpf(cam.fov,69.+kick+combat.fov_kick,1.-exp(-dt*4.6))
+	var sprint_fov := 4.5 if (not pilot.mounted and not overview and cinematic <= 0.0 and planar_speed > 2.0 and (running_touch if mobile else Input.is_key_pressed(KEY_SHIFT))) else 0.0
+	var base_fov := (69.5 + 6.5 * pilot.boost_weight if (powered_flight and not tour_running) else 64.0 + sprint_fov)
+	cam.fov = lerpf(cam.fov, base_fov + combat.fov_kick, 1.0 - exp(-dt * 4.6))
 	var contact := FlightAtmosphere.update(geo, pilot.global_position, pilot.velocity,
 		powered_flight, pilot.launch_origin, pilot.launch_impact, pilot.launch_age, dt)
 	flight_spray.update_spray(dt, pilot.global_position, pilot.velocity, contact)
@@ -1785,8 +1803,9 @@ func _apply_tier(tier: int, force := false) -> void:
 	if _perf_tier == tier and not force: return
 	_perf_tier = tier
 	if is_instance_valid(mansion_visit):
+		RenderingServer.global_shader_parameter_set("genso_visual_quality", Lighting.QUALITY.STRENGTH[tier])
 		_update_render_scale()
-		mansion_visit.adjust_size()
+		mansion_visit.apply_quality(tier)
 		return
 	lighting.set_perf_tier(tier)
 	# Order matters: the mobile edge finish overrides the lighting defaults.
@@ -1800,13 +1819,17 @@ func _update_render_scale() -> void:
 	# Budget physical 3D pixels only; CanvasLayer input and HUD remain sharp.
 	var viewport := get_viewport()
 	var pixels := get_window().size
+	if pixels.x <= 0 or pixels.y <= 0: return
 	var scale := VisualBudget.scale_for(_perf_tier,pixels,_native_ui or mobile,android_recovery)
-	viewport.scaling_3d_scale = scale
+	if not is_equal_approx(viewport.scaling_3d_scale, scale):
+		viewport.scaling_3d_scale = scale
 	# The desktop path already used 2x MSAA; do not stack it onto the mobile
-	# bandwidth bottleneck. Restrict larger Web windows to the budgeted scale.
-	viewport.msaa_3d = Viewport.MSAA_2X if _perf_tier == 0 and not (_native_ui or mobile or OS.has_feature("web")) else Viewport.MSAA_DISABLED
-	# Use the existing edge-adaptive finish where hardware MSAA is disabled.
-	lighting.film.set_shader_parameter("edge_filter", _perf_tier < 2 and viewport.msaa_3d == Viewport.MSAA_DISABLED)
+	# bandwidth bottleneck or GLES3 Android FBOs.
+	var target_msaa := Viewport.MSAA_2X if _perf_tier == 0 and not (_native_ui or mobile or OS.has_feature("web") or OS.has_feature("android")) else Viewport.MSAA_DISABLED
+	if viewport.msaa_3d != target_msaa:
+		viewport.msaa_3d = target_msaa
+	# Use the existing edge-adaptive finish where hardware MSAA is disabled and the post pass is active.
+	lighting.film.set_shader_parameter("edge_filter", lighting.frame.visible and _perf_tier < 2 and viewport.msaa_3d == Viewport.MSAA_DISABLED)
 
 	# Keep the readout honest on resize and on thermal/load-related changes.
 	if OS.has_feature("web") and api and api.graphicsTier:
@@ -1820,12 +1843,12 @@ func _step_perf_governor(dt: float) -> void:
 
 func _move_player(dt:float) -> void:
 	if chests.is_locking_player():
-		_update_pilot_camera()
+		_update_pilot_camera(dt)
 		return
 	if combat.is_frozen():
 		pilot.velocity = pilot.velocity.lerp(Vector3.ZERO, 1.0 - exp(-dt * 14.0))
 		jump_requested = false
-		_update_pilot_camera()
+		_update_pilot_camera(dt)
 		return
 	var axes:=touch_move
 	var up:=touch_rise
@@ -1847,7 +1870,7 @@ func _move_player(dt:float) -> void:
 	limit_rider_motion(before)
 	if pilot.mounted: _check_ridge(before,pilot.position)
 	jump_requested=false
-	_update_pilot_camera()
+	_update_pilot_camera(dt)
 
 func _tree_hit(a: Vector3,b: Vector3,radius: float) -> Vector4:
 	var hit := regional.tree_contact(a,b,radius)
