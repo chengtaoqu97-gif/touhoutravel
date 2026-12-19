@@ -84,7 +84,7 @@ func run() -> void:
 	room._physics_process(.02)
 	await settle()
 	check(h.root.visible and h.minimap == map and map.visible and map.room=="mansion" and map.enemies.size()>=5 and h.place_label.text.contains("红魔馆"),"foyer reuses map with room pins")
-	check(h.shoot_button==shot and shot.get_global_rect().get_center()==shot_pos and shot.disabled and h.jump_button.disabled and h.mount_button.disabled and h.run_button.disabled,"same thumb cluster, unavailable controls disabled")
+	check(h.shoot_button==shot and shot.get_global_rect().get_center()==shot_pos and shot.disabled and not h.jump_button.disabled and not h.mount_button.disabled and not h.run_button.disabled,"same thumb cluster, indoor flight/jump/run enabled")
 	check(h.hp_meter.hp==2 and h.pmeter.power==99. and not h.wind_button.visible and h.ice_button.visible and h.rainbow_button.visible and h.rainbow_button.disabled,"outdoor stats and equipped slots preserved")
 	check(not h.interact_button.text.begins_with("采") and h.interact_button.visible,"door uses the same interaction pill without collection prefix")
 	tap(h.minimap_toggle)

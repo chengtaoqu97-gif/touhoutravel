@@ -170,6 +170,7 @@ func step_friendly(dt: float, combat: Node) -> void:
 		if not hit.is_empty():
 			combat._hit(hit,32 if moon else 14)
 			combat.pool.burst(hit.position,true,true)
+			combat.pool.flare(hit.position, combat.pool.Flare.HIT, 1.65 if moon else 1.2, 0.26)
 			combat._sound("shatter")
 			friendly.remove(i)
 			continue

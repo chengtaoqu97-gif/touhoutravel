@@ -98,32 +98,39 @@ void fragment() {
 		float r = length(q);
 		float kind = round(item.x * 4.0);
 		if (kind < 0.5) {
-			float star = exp(-min(abs(q.x), abs(q.y)) * 18.0) * (1.0 - smoothstep(0.1, 1.0, r));
-			float diag = exp(-abs(abs(q.x) - abs(q.y)) * 22.0) * (1.0 - smoothstep(0.0, 0.55, r)) * 0.55;
-			float core = exp(-r * r * 30.0);
-			float ring = exp(-abs(r - (0.35 + 0.55 * age)) * 26.0) * 0.6;
-			tint = mix(vec3(1.6, 1.25, 0.55), vec3(2.6, 2.5, 2.2), core);
-			opacity = (1.0 - age) * clamp(max(max(star, diag), max(core, ring)), 0.0, 1.0);
+			float star = exp(-min(abs(q.x), abs(q.y)) * 15.0) * (1.0 - smoothstep(0.12, 1.0, r));
+			float diag = exp(-abs(abs(q.x) - abs(q.y)) * 17.0) * (1.0 - smoothstep(0.0, 0.85, r)) * 0.82;
+			float core = exp(-r * r * 22.0);
+			float ring = exp(-abs(r - (0.26 + 0.62 * age)) * 24.0) * 0.78;
+			float ring2 = exp(-abs(r - (0.14 + 0.46 * age)) * 28.0) * 0.62;
+			vec3 flare_col = mix(vec3(1.85, 1.32, 0.48), vec3(0.95, 1.55, 2.35), clamp(ring2 * 1.15, 0.0, 1.0));
+			tint = mix(flare_col, vec3(2.85, 2.70, 2.35), clamp(core + 0.35 * star, 0.0, 1.0));
+			opacity = (1.0 - age) * clamp(max(max(star, diag), max(core, max(ring, ring2))), 0.0, 1.0);
 		} else if (kind > 3.5) {
 			// Cancelled bullet: a tiny blue-white point drifting to Marisa.
 			float diamond = abs(q.x) + abs(q.y);
 			float core = 1.0 - smoothstep(0.30 - aa, 0.30 + aa, diamond);
-			float glow = exp(-r * 3.2) * 0.7;
-			tint = mix(vec3(0.55, 1.05, 1.9), vec3(2.4), core);
+			float glow = exp(-r * 2.8) * 0.85;
+			tint = mix(vec3(0.65, 1.25, 2.2), vec3(2.7), core);
 			opacity = (1.0 - smoothstep(0.7, 1.0, age)) * max(core, glow);
 		} else {
-			float radius = mix(0.12, 0.92, 1.0 - pow(1.0 - age, 2.4));
-			float width = kind > 2.5 ? 0.11 : 0.06;
-			float ring = exp(-abs(r - radius) / width * 2.2);
-			float inner = (1.0 - smoothstep(0.0, radius, r)) * 0.22;
-			vec3 c = kind < 1.5 ? vec3(1.9, 0.55, 0.70) : (kind < 2.5 ? vec3(0.65, 1.30, 2.0) : vec3(2.2, 1.70, 0.60));
+			float radius = mix(0.10, 0.92, 1.0 - pow(1.0 - age, 2.4));
+			float width = kind > 2.5 ? 0.12 : 0.068;
+			float ring = exp(-abs(r - radius) / width * 2.1);
+			float ring2 = exp(-abs(r - radius * 0.72) / (width * 0.75) * 2.6) * 0.72;
+			float inner = (1.0 - smoothstep(0.0, radius, r)) * 0.30;
+			vec3 c = kind < 1.5 ? vec3(2.15, 0.58, 0.78) : (kind < 2.5 ? vec3(0.70, 1.55, 2.35) : vec3(2.45, 1.88, 0.65));
+			vec3 c2 = kind < 1.5 ? vec3(2.4, 1.25, 0.65) : (kind < 2.5 ? vec3(1.25, 0.92, 2.45) : vec3(1.2, 2.15, 2.45));
 			float rays = 0.0;
 			if (kind > 2.5) {
 				float a = atan(q.y, q.x);
-				rays = pow(abs(cos(a * 8.0 + item.y * 6.28)), 30.0) * (1.0 - smoothstep(0.2, 1.0, r)) * 0.8;
+				rays = max(
+					pow(abs(cos(a * 8.0 + item.y * 6.28)), 22.0),
+					pow(abs(cos(a * 4.0 - item.y * 3.14)), 28.0) * 0.85
+				) * (1.0 - smoothstep(0.15, 1.0, r)) * 1.0;
 			}
-			tint = mix(c, vec3(2.6), 0.45 * ring);
-			opacity = (1.0 - smoothstep(0.55, 1.0, age)) * clamp(ring + inner + rays, 0.0, 1.0);
+			tint = mix(mix(c, c2, clamp(ring2, 0.0, 1.0)), vec3(2.85), 0.48 * ring + 0.32 * rays);
+			opacity = (1.0 - smoothstep(0.55, 1.0, age)) * clamp(ring + ring2 + inner + rays, 0.0, 1.0);
 		}
 	} else {
 		bool mist = item.x > 0.8;

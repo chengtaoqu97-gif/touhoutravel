@@ -21,17 +21,60 @@ var return_pos := Vector3.ZERO
 var _arrival := 0.
 
 const SCENE_PATH := "res://architecture/scarlet_interior/scarlet_interior.tscn"
-const WALK := 4.35
-# Same scene as World, including the private GLB loader, surface paint and authored gaits.
-# Only the presentation is instanced. No second inventory, combat or movement controller.
+const WALK_SPEED := 1.7
+const RUN_SPEED := 3.65
+const JUMP_SPEED := 4.5
+const GRAVITY := 15.0
+const FLIGHT_SPEEDS := [6.5, 13.5, 22.0]
+const FLIGHT_RISE := 7.2
+const SUMMON_DURATION := 1.04
+const SUMMON_RISE := 0.78
+const HANDLE_GRIP := Vector3(0.009, 0.027, -0.435)
+const RIDER_LAYER := 8
+const BODY_LAYER := 1
+const HEAD_PARTS := ["头", "脸", "hair", "帽"]
+const PAINT_CURVE := preload("res://shaders/paint_curve.tres")
+const GoldTrail = preload("res://scripts/player/broom_gold_trail.gd")
+const Props = preload("res://scripts/env/flight_props.gd")
+const Appearance = preload("res://scripts/player/marisa_appearance.gd")
+# Exact same scene and broom model as World, including the private GLB loader,
+# surface paint, authored gaits, trail, and layer setup.
 const RiderScene = preload("res://rider/marisa_rider.tscn")
 const Face = preload("res://scripts/player/marisa_face.gd")
 const PIVOT := Vector3(0, 1.34, 0)
-const BOOM := 3.65
+const FLIGHT_PIVOT := Vector3(0, 0.78, 0)
+const DEFAULT_BOOM := 4.35
+const SHOULDER := 0.34
 var rider: Node3D
+var broom_pivot := Node3D.new()
+var broom_visual: Node3D
+var _broom_rest := Transform3D.IDENTITY
+var gold_trail := GoldTrail.new()
+var _summon_sparks := CPUParticles3D.new()
+var _summon_ring := MeshInstance3D.new()
+var _ring_tint := StandardMaterial3D.new()
 var face := Face.new()
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _reach := 1.0
+var mounted := false
+var first_person := false
+var chase_distance := DEFAULT_BOOM
+var side_saddle := false
+var seat_phase := 0.0
+var speed_mode := 1
+var boost_held := false
+var boost_weight := 0.0
+var rise_input := 0.0
+var bank := 0.0
+var lift_pitch := 0.0
+var summon_smile := 0.0
+var _summon_time := SUMMON_DURATION
+var _summon_base_y := 0.0
+var _last_yaw := 0.0
+var _turn_speed := 0.0
+var _jump_queued := false
+var _last_mounted_notified := false
+var _last_fp_notified := false
 const LOCK_NAMES := ["RemiliaDoor", "RemiliaLock", "RemiliaBlocker", "RemiliaDoorCollider"]
 var viewport := SubViewport.new()
 var villa: Node3D
@@ -53,6 +96,154 @@ var lights: Array[OmniLight3D] = []
 var render_zones := {}
 var last_light_at := Vector3.INF
 var _active := false
+
+func _mark_rider_layers(node: Node, part_is_head: bool = false) -> void:
+	var label := str(node.name).to_lower()
+	part_is_head = part_is_head or label in HEAD_PARTS
+	if node is GeometryInstance3D:
+		node.layers = RIDER_LAYER if part_is_head else RIDER_LAYER | BODY_LAYER
+	for child in node.get_children():
+		_mark_rider_layers(child, part_is_head)
+
+func _build_broom() -> void:
+	var path := "res://rider/local_assets/marisa_broom.glb"
+	if ResourceLoader.exists(path):
+		var packed := load(path) as PackedScene
+		if packed != null:
+			broom_visual = packed.instantiate() as Node3D
+			if broom_visual != null:
+				Appearance.paint_model(broom_visual)
+	if broom_visual == null:
+		broom_visual = Props.broom()
+	broom_pivot.add_child(broom_visual)
+	_broom_rest = broom_visual.transform
+	broom_visual.visible = mounted
+	_prepare_summon_effect()
+
+func _prepare_summon_effect() -> void:
+	var speck := SphereMesh.new()
+	speck.radius = .033
+	speck.height = .066
+	speck.radial_segments = 5
+	speck.rings = 2
+	var sparkle_tint := StandardMaterial3D.new()
+	sparkle_tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sparkle_tint.albedo_color = Color("#ffebb4")
+	sparkle_tint.emission_enabled = true
+	sparkle_tint.emission = Color("#ffc86a")
+	speck.material = sparkle_tint
+	_summon_sparks.mesh = speck
+	_summon_sparks.emitting = false
+	_summon_sparks.one_shot = true
+	_summon_sparks.amount = 22
+	_summon_sparks.lifetime = .53
+	_summon_sparks.explosiveness = .84
+	_summon_sparks.direction = Vector3.UP
+	_summon_sparks.spread = 155.0
+	_summon_sparks.initial_velocity_min = .36
+	_summon_sparks.initial_velocity_max = 1.84
+	_summon_sparks.gravity = Vector3(0,.65,0)
+	_summon_sparks.scale_amount_min = .24
+	_summon_sparks.scale_amount_max = 1.0
+	var fade := Curve.new()
+	fade.add_point(Vector2(0.0,1.0))
+	fade.add_point(Vector2(.47,.52))
+	fade.add_point(Vector2(1.0,0.0))
+	_summon_sparks.scale_amount_curve = fade
+	_summon_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	broom_pivot.add_child(_summon_sparks)
+
+	var circle := TorusMesh.new()
+	circle.inner_radius = .28
+	circle.outer_radius = .295
+	circle.rings = 28
+	circle.ring_segments = 5
+	_ring_tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ring_tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ring_tint.albedo_color = Color("#ffe2a5")
+	circle.material = _ring_tint
+	_summon_ring.mesh = circle
+	_summon_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_summon_ring.hide()
+	broom_pivot.add_child(_summon_ring)
+
+func is_summoning() -> bool:
+	return mounted and _summon_time < SUMMON_DURATION
+
+func set_mounted(next: bool, animate: bool = false) -> void:
+	mounted = next
+	side_saddle = false
+	seat_phase = 0.0
+	if is_instance_valid(rider):
+		rider.side_weight = 0.0
+		if rider.has_method("set_mounted"):
+			rider.call("set_mounted", next and not animate)
+	walker.velocity = Vector3.ZERO
+	bank = 0.0
+	lift_pitch = 0.0
+	boost_weight = 0.0
+	summon_smile = 0.0
+	_turn_speed = 0.0
+	_last_yaw = look_yaw
+	_summon_time = 0.0 if next and animate else SUMMON_DURATION
+	_summon_base_y = walker.position.y
+	_summon_ring.hide()
+	_summon_sparks.emitting = false
+	if is_instance_valid(broom_visual):
+		broom_visual.transform = _broom_rest
+		broom_visual.visible = next and not is_summoning() and is_instance_valid(rider) and rider.visible
+	if not next and is_instance_valid(rider):
+		rider.rotation = Vector3(0.0, look_yaw, 0.0)
+		broom_pivot.rotation = Vector3(0.0, look_yaw, 0.0)
+		gold_trail.clear()
+	_sync_flight_bridge()
+
+func toggle_mount() -> void:
+	if not _active or _frozen() or _arrival > 0.0: return
+	set_mounted(not mounted, not mounted)
+
+func toggle_side_saddle() -> void:
+	if not mounted: return
+	side_saddle = not side_saddle
+	if side_saddle:
+		boost_held = false
+		running = false
+	if stage != null and stage.api != null:
+		if stage.api.has_method("seatMode") or OS.has_feature("web"):
+			stage.api.seatMode(side_saddle)
+
+func cycle_speed_mode(mode: int = -1) -> void:
+	if mode >= 0:
+		speed_mode = clampi(mode, 0, FLIGHT_SPEEDS.size() - 1)
+	else:
+		speed_mode = (speed_mode + 1) % FLIGHT_SPEEDS.size()
+
+func request_jump() -> void:
+	if not mounted:
+		_jump_queued = true
+
+func set_first_person(enabled: bool) -> void:
+	first_person = enabled
+	_sync_flight_bridge()
+	_follow(0.0)
+
+func set_chase_distance(dist: float) -> void:
+	chase_distance = clampf(dist, 1.85, 8.0)
+	_follow(0.0)
+
+func core_position() -> Vector3:
+	return walker.position + Vector3.UP * (0.45 if mounted else 0.91)
+
+func _sync_flight_bridge() -> void:
+	if stage == null or stage.api == null: return
+	if _last_mounted_notified != mounted:
+		_last_mounted_notified = mounted
+		if stage.api.has_method("flightMode") or OS.has_feature("web"):
+			stage.api.flightMode(mounted)
+	if _last_fp_notified != first_person:
+		_last_fp_notified = first_person
+		if stage.api.has_method("camera") or OS.has_feature("web"):
+			stage.api.camera(first_person)
 
 func build(scene: PackedScene, world: Node = null) -> bool:
 	stage = world
@@ -80,17 +271,23 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	collider.position.y = 0.825
 	collider.shape = capsule
 	walker.add_child(collider)
+	if stage != null and stage.get("pilot") != null:
+		chase_distance = clampf(float(stage.pilot.chase_distance), 1.85, 8.0)
 	camera.near = 0.06
 	camera.far = 145.0
-	camera.fov = 66.0
+	camera.fov = 69.0
 	rider = RiderScene.instantiate() as Node3D
 	walker.add_child(rider)
+	_mark_rider_layers(rider)
+	walker.add_child(broom_pivot)
+	_build_broom()
 	var sphere := SphereShape3D.new()
 	sphere.radius = 0.20
 	_probe.shape = sphere
 	_probe.exclude = [walker.get_rid()]
 	walker.add_child(camera)
 	viewport.add_child(walker)
+	viewport.add_child(gold_trail)
 	camera.make_current()
 	rider.set_mounted(false)
 	face.bind(rider)
@@ -127,20 +324,30 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#221725")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#c4b9cb")
-	env.ambient_light_energy = 0.68
+	env.ambient_light_color = Color("#c8bdd0")
+	env.ambient_light_energy = 0.72
 	env.ambient_light_sky_contribution = 0.0
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# Match outdoor ACES + paint_curve + HDR Bloom so Marisa and attacks look identical indoors.
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
+	env.adjustment_enabled = true
+	env.adjustment_color_correction = PAINT_CURVE
+	var allow_glow: bool = stage == null or not bool(stage.low)
+	env.glow_enabled = allow_glow
+	env.glow_intensity = 0.24
+	env.glow_strength = 0.72
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 1.12
+	env.glow_hdr_scale = 1.5
 	world_env.environment = env
 	environment = env
 	viewport.add_child(world_env)
-	# A single non-shadowed indirect bounce keeps dark walnut and ceiling relief
-	# readable on Compatibility. It never contributes outside this World3D.
+	# Match outdoor key warmth so marisa_surface.gdshader renders identically indoors.
 	var bounce := DirectionalLight3D.new()
 	bounce.rotation_degrees = Vector3(52.0, -14.0, 0)
-	bounce.light_color = Color("#ceb4a0")
-	bounce.light_energy = 0.32
-	bounce.light_specular = 0.16
+	bounce.light_color = Color("#e8d3be")
+	bounce.light_energy = 0.56
+	bounce.light_specular = 0.22
 	viewport.add_child(bounce)
 	for title in LOCK_NAMES:
 		var match_node := villa.find_child(title, true, false) as Node3D
@@ -157,6 +364,9 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	adjust_size()
 	get_viewport().size_changed.connect(adjust_size)
 	_active = true
+	if stage != null and stage.api != null:
+		if stage.api.has_method("flightMode") or OS.has_feature("web"):
+			stage.api.flightMode(mounted)
 	return true
 
 func point(id: String) -> Marker3D:
@@ -166,12 +376,17 @@ func aim_at(target: Vector3) -> void:
 	# Yaw is relative to the player's feet, never the offset shoulder camera.
 	var d := target - (walker.global_position + PIVOT)
 	look_yaw = atan2(-d.x, -d.z)
-	look_pitch = clampf(atan2(d.y - 0.16, Vector2(d.x,d.z).length() + BOOM), -0.85, 0.35)
+	look_pitch = clampf(atan2(d.y - 0.16, Vector2(d.x,d.z).length() + chase_distance), -0.85, 0.35)
+	_last_yaw = look_yaw
 	_reset_chase()
 
 func _reset_chase() -> void:
-	rider.rotation.y = look_yaw
-	rider.pose_ground(0., 0., 0., false, false, 0.)
+	rider.rotation = Vector3(0.0, look_yaw, 0.0)
+	broom_pivot.rotation = rider.rotation
+	if mounted:
+		rider.pose_flight(0.0, bank, 0.0, 0.0, 0.0)
+	else:
+		rider.pose_ground(0., 0., 0., false, false, 0.)
 	_follow(0.)
 
 func _clear_fraction(offset: Vector3) -> float:
@@ -180,12 +395,20 @@ func _clear_fraction(offset: Vector3) -> float:
 	return hit[0] if not hit.is_empty() else 1.0
 
 func _follow(dt: float) -> void:
+	var pivot := FLIGHT_PIVOT if mounted else PIVOT
+	if first_person:
+		camera.position = pivot - Basis(Vector3.UP, look_yaw).z * (0.18 if mounted else 0.12)
+		camera.rotation = Vector3(look_pitch, look_yaw, bank * 0.15)
+		camera.set_cull_mask_value(4, false)
+		return
+	camera.set_cull_mask_value(4, true)
 	# Sweep a near-plane-sized sphere in the active room, not the parked exterior.
 	# Retract immediately; ease only the return so a pillar can't cut across the lens.
 	var view := Basis.from_euler(Vector3(look_pitch, look_yaw, 0))
-	var arm := view.z * BOOM + view.x * 0.78 + Vector3.UP * 0.16
+	var lift := 0.25 if mounted else 0.16
+	var arm := view.z * chase_distance + view.x * SHOULDER + Vector3.UP * lift
 	arm.y = maxf(arm.y, -0.98)
-	_probe.transform = Transform3D(Basis.IDENTITY, walker.global_position + PIVOT)
+	_probe.transform = Transform3D(Basis.IDENTITY, walker.global_position + pivot)
 	var safe := _clear_fraction(arm)
 	# Keep the lens in front of the decorative moulding on solid doors.
 	if safe < 1.0: safe = maxf(0., safe - 0.29 / arm.length())
@@ -194,7 +417,7 @@ func _follow(dt: float) -> void:
 	# Back to a wall: look down over the hat instead of moving into the head.
 	# Test the lifted path as well, notably under lintels and gallery stairs.
 	var pitch := look_pitch
-	var depth := BOOM * _reach
+	var depth := chase_distance * _reach
 	var tight := 1.0 - smoothstep(1.25, 3.05, depth)
 	if tight > 0.0:
 		var back := Basis(Vector3.UP, look_yaw).z
@@ -203,30 +426,105 @@ func _follow(dt: float) -> void:
 		arm *= _clear_fraction(arm)
 		var raised := -atan2(arm.y + 0.34, maxf(0.01, arm.dot(back)))
 		pitch = lerpf(pitch, raised, sqrt(tight))
-	camera.position = PIVOT + arm
-	camera.rotation = Vector3(pitch, look_yaw, 0)
+	camera.position = pivot + arm
+	camera.rotation = Vector3(pitch, look_yaw, bank * 0.34)
 
-func _animate_rider(dt: float, motion: Vector3, sprint: bool) -> void:
+func _step_summon(delta: float) -> void:
+	var prior := _summon_time / SUMMON_DURATION
+	_summon_time = minf(SUMMON_DURATION, _summon_time + delta)
+	var phase := _summon_time / SUMMON_DURATION
+	var seat := smoothstep(.39, .94, phase)
+	var raised := SUMMON_RISE * seat
+	walker.position.y = _summon_base_y + raised
+	rider.rotation = Vector3(0.0, look_yaw, 0.0)
+	broom_pivot.rotation = rider.rotation
+	summon_smile = smoothstep(.09, .26, phase) * (1.0 - smoothstep(.89, 1.0, phase))
+	var materialized := smoothstep(.075, .35, phase)
+	var pivot_at := Vector3(.24, .88 - raised, -.04).lerp(Vector3.ZERO, seat)
+	var orientation := Basis.from_euler(Vector3(.70, -.16, -.11) * (1.0 - seat))
+	var hand := Transform3D(orientation, pivot_at + Vector3.UP * sin(seat * PI) * .16)
+	if is_instance_valid(broom_visual):
+		broom_visual.visible = materialized > .001 and rider.visible
+		broom_visual.transform = hand.scaled_local(Vector3.ONE * lerpf(.08, 1.0, materialized)) * _broom_rest
+		hand = broom_visual.transform
+	rider.pose_summon(delta, phase, hand, raised)
+	var grip := hand * HANDLE_GRIP
+	if prior < .125 and phase >= .125:
+		_summon_sparks.position = grip
+		_summon_sparks.restart()
+		_summon_sparks.emitting = true
+	_summon_ring.visible = phase >= .07 and phase < .42
+	if _summon_ring.visible:
+		var flare := smoothstep(.07, .42, phase)
+		_summon_ring.position = grip
+		_summon_ring.rotation = Vector3(.38, 0, .29)
+		_summon_ring.scale = Vector3.ONE * lerpf(.24, 1.85, flare)
+		_ring_tint.albedo_color.a = sin(PI * flare) * .84
+	face.tick(delta, 0.0, 0.0, 0.0, false, 0.0, summon_smile)
+	if phase < 1.0:
+		return
+	walker.velocity.y = 1.8
+	if is_instance_valid(broom_visual):
+		broom_visual.transform = _broom_rest
+		broom_visual.visible = rider.visible
+	rider.set_mounted(true)
+	summon_smile = 0.0
+
+func _animate_rider(dt: float, motion: Vector3, sprint: bool, axes: Vector2 = Vector2.ZERO, lift_cmd: float = 0.0) -> void:
 	var facing := motion
 	var casting := false
 	var brace := false
 	var fighting: bool = is_instance_valid(encounter) and encounter.state == "fight"
 	if fighting:
-		# The existing arena solves projectiles and grazing from the walker core.
-		# Match its auto-aim pose without ever using the camera as a muzzle.
 		var battle: Node = encounter.battle
-		facing = battle.origin - (walker.global_position + Vector3.UP * 0.91)
+		facing = battle.origin - core_position()
 		casting = battle.fire_cd > 0.0 or battle.repeats > 0
 		brace = battle.skill == "spark" and battle.repeats > 0
-	if Vector2(facing.x, facing.z).length_squared() > 0.03:
-		var heading := atan2(-facing.x, -facing.z)
-		rider.rotation.y = lerp_angle(rider.rotation.y, heading, 1.0 - exp(-16.0 * dt))
 	var velocity := walker.get_real_velocity()
 	var speed := Vector2(velocity.x, velocity.z).length()
 	rider.set_combat_pose(facing.normalized(), 1.0 if casting else 0.0, 1.0 if brace else 0.0)
+	if mounted:
+		var target_yaw := atan2(-facing.x, -facing.z) if fighting and Vector2(facing.x, facing.z).length_squared() > 0.03 else look_yaw
+		var steering := angle_difference(_last_yaw, look_yaw) / maxf(dt, 0.001) if dt > 0.0 else 0.0
+		_turn_speed = lerpf(_turn_speed, clampf(steering, -4.0, 4.0), 1.0 - exp(-dt * 9.0))
+		_last_yaw = look_yaw
+		var flown := velocity.length()
+		var fw := smoothstep(0.6, 12.0, flown)
+		var target_bank := clampf(0.35 * tanh(_turn_speed * 0.56) * fw - 0.23 * axes.x, -0.55, 0.55)
+		var damp := 1.0 - exp(-dt * 6.0)
+		bank = lerpf(bank, target_bank, damp)
+		var slope := atan2(velocity.y, maxf(speed, 3.2))
+		lift_pitch = lerpf(lift_pitch, clampf(slope * 0.42, -0.38, 0.38) - boost_weight * 0.048, damp)
+		var body_rot := Vector3(lift_pitch, lerp_angle(rider.rotation.y, target_yaw, 1.0 - exp(-dt * 12.0)), bank)
+		rider.rotation = body_rot
+		broom_pivot.rotation = body_rot
+		rider.side_weight = smoothstep(0.0, 1.0, seat_phase)
+		rider.pose_flight(dt, bank, lift_cmd, flown * 3.0, boost_weight)
+		if is_instance_valid(broom_visual):
+			broom_visual.visible = rider.visible and not is_summoning()
+			var tip := broom_visual.to_global(Vector3(0, 0, 1.25))
+			gold_trail.update_trail(dt, tip, rider.visible and not is_summoning(), flown, camera.global_position)
+		face.combat_strength = 0.8 if fighting else 0.0
+		face.tick(dt, speed, bank, clampf(lift_pitch / 0.16, -1.0, 1.0), true, boost_weight, 0.0)
+		camera.fov = lerpf(camera.fov, 69.0 + 6.5 * boost_weight, 1.0 - exp(-dt * 4.6))
+		return
+	if is_instance_valid(broom_visual):
+		broom_visual.visible = false
+	gold_trail.clear()
+	bank = lerpf(bank, 0.0, 1.0 - exp(-dt * 8.0))
+	lift_pitch = lerpf(lift_pitch, 0.0, 1.0 - exp(-dt * 8.0))
+	if first_person:
+		rider.rotation = Vector3(0.0, look_yaw, 0.0)
+	elif Vector2(facing.x, facing.z).length_squared() > 0.03:
+		var heading := atan2(-facing.x, -facing.z)
+		rider.rotation = Vector3(0.0, lerp_angle(rider.rotation.y, heading, 1.0 - exp(-16.0 * dt)), 0.0)
+	broom_pivot.rotation = rider.rotation
+	if rider.has_method("set_view_down"):
+		rider.set_view_down(smoothstep(0.52, 1.35, -look_pitch) if first_person else 0.0)
 	rider.pose_ground(dt, speed, motion.length(), sprint, not walker.is_on_floor(), walker.velocity.y)
 	face.combat_strength = 0.8 if fighting else 0.0
 	face.tick(dt, speed, 0., 0., false)
+	camera.fov = lerpf(camera.fov, 69.0, 1.0 - exp(-dt * 4.6))
 
 func raster_load() -> int:
 	return int(encounter.raster_load()) if is_instance_valid(encounter) and encounter.has_method("raster_load") else 0
@@ -374,6 +672,9 @@ func _clear_input() -> void:
 	axis = Vector2.ZERO
 	drag = false
 	running = false
+	boost_held = false
+	rise_input = 0.0
+	_jump_queued = false
 	walker.velocity = Vector3.ZERO
 
 func _ask() -> void:
@@ -403,6 +704,7 @@ func enter_annex(id: String) -> bool:
 		if next: next.free()
 		return false
 	_clear_input()
+	gold_trail.clear()
 	return_pos = Vector3(-13,-4.435,-32.14) if id=="library" else Vector3(0,.055,-22.89)
 	viewport.remove_child(villa)
 	room_id = id
@@ -412,6 +714,7 @@ func enter_annex(id: String) -> bool:
 	walker.position = point("PlayerSpawn").global_position
 	look_pitch = -0.09
 	look_yaw = 0.
+	_last_yaw = 0.
 	_reset_chase()
 	environment.fog_enabled = true
 	environment.fog_light_color = Color("#555172" if id=="library" else "#704451")
@@ -422,7 +725,7 @@ func enter_annex(id: String) -> bool:
 	environment.fog_density = .98 if id=="library" else .004
 	environment.fog_light_energy = .72
 	environment.ambient_light_color = Color("#cdc6e4" if id=="library" else "#e6cad1")
-	environment.ambient_light_energy = .75
+	environment.ambient_light_energy = .76
 	next.update_clock(clock)
 	next.focus(walker.position)
 	_arrival = .32
@@ -433,12 +736,14 @@ func enter_annex(id: String) -> bool:
 			room_root.add_child(encounter)
 			encounter.setup(stage,walker,camera,point("ReaderSeat").global_position,self)
 	room_changed.emit(room_id)
+	_sync_flight_bridge()
 	update_hint()
 	return true
 
 func leave_annex() -> void:
 	if room_id == "mansion" or travel_locked or _frozen() or (is_instance_valid(encounter) and encounter.in_battle()): return
 	_clear_input()
+	gold_trail.clear()
 	var former := room_root
 	encounter = null
 	viewport.remove_child(former)
@@ -449,14 +754,16 @@ func leave_annex() -> void:
 	walker.position = return_pos
 	look_pitch = -0.10
 	look_yaw = PI
+	_last_yaw = PI
 	_reset_chase()
 	environment.fog_enabled = false
-	environment.ambient_light_color = Color("#c4b9cb")
-	environment.ambient_light_energy = .68
+	environment.ambient_light_color = Color("#c8bdd0")
+	environment.ambient_light_energy = .72
 	set_clock(clock)
 	update_lights(true)
 	_arrival = .32
 	room_changed.emit(room_id)
+	_sync_flight_bridge()
 	update_hint()
 
 func _exit_tree() -> void:
@@ -513,9 +820,25 @@ func handle(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _frozen(): return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
-		interact()
-		get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_E:
+				interact()
+				get_viewport().set_input_as_handled()
+			KEY_R:
+				toggle_mount()
+				get_viewport().set_input_as_handled()
+			KEY_C:
+				if mounted:
+					toggle_side_saddle()
+					get_viewport().set_input_as_handled()
+			KEY_V:
+				set_first_person(not first_person)
+				get_viewport().set_input_as_handled()
+			KEY_SPACE:
+				if not mounted:
+					_jump_queued = true
+					get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		drag = event.pressed
 	if event is InputEventMouseMotion and drag:
@@ -528,23 +851,71 @@ func _physics_process(delta: float) -> void:
 	var control := (Vector2(horizontal, vertical) + axis).limit_length()
 	_arrival = maxf(0.,_arrival-delta)
 	var sprint := running or Input.is_key_pressed(KEY_SHIFT)
+	var fighting: bool = is_instance_valid(encounter) and encounter.state == "fight"
+	var key_rise := (1.0 if (mounted and Input.is_key_pressed(KEY_SPACE)) else 0.0) - (1.0 if (mounted and not fighting and Input.is_key_pressed(KEY_Q)) else 0.0)
+	var lift_cmd := clampf(rise_input + key_rise, -1.0, 1.0)
 	if is_instance_valid(encounter) and not is_instance_valid(threshold):
-		encounter.tick(delta,control.length_squared()>.01,sprint)
+		encounter.tick(delta,control.length_squared()>.01,sprint or (mounted and boost_weight > 0.35))
+	if is_instance_valid(broom_visual):
+		broom_visual.visible = mounted and not is_summoning() and is_instance_valid(rider) and rider.visible
 	shared_hud.refresh(self, delta)
 	if _frozen():
 		_clear_input()
+		gold_trail.clear()
 		update_hint()
 		return
-	var speed := WALK*(1.87 if room_id=="library" and sprint else 1.)
-	var motion := Basis(Vector3.UP, look_yaw) * Vector3(control.x, 0, control.y) * speed
-	walker.velocity.x = move_toward(walker.velocity.x, motion.x, 29.0 * delta)
-	walker.velocity.z = move_toward(walker.velocity.z, motion.z, 29.0 * delta)
-	walker.velocity.y = maxf(walker.velocity.y - 24.0 * delta, -18.0)
-	walker.move_and_slide()
-	if walker.position.y < -45:
-		walker.position = point("PlayerSpawn").global_position
-		walker.velocity = Vector3.ZERO
-	_animate_rider(delta, motion, room_id == "library" and sprint)
+	if is_summoning():
+		_step_summon(delta)
+		_follow(delta)
+		if room_id == "mansion": update_lights()
+		else: room_root.focus(walker.position)
+		update_hint()
+		return
+	if mounted:
+		seat_phase = move_toward(seat_phase, 1.0 if side_saddle else 0.0, delta / 0.58)
+		var seat_ease := smoothstep(0.0, 1.0, seat_phase)
+		var boosting := not side_saddle and (boost_held or running or Input.is_key_pressed(KEY_SHIFT))
+		var airspeed: float = float(FLIGHT_SPEEDS[speed_mode]) * (1.42 if boosting else 1.0)
+		var heading := Basis(Vector3.UP, look_yaw)
+		var pitch_mag := clampf(look_pitch, -0.77, 0.88) * smoothstep(0.035, 0.28, absf(look_pitch))
+		var pitch_drive := pitch_mag * (1.0 - smoothstep(0.02, 0.7, absf(lift_cmd)))
+		var move_dir := heading * Vector3(control.x * 0.84, -sin(pitch_drive) * control.y * 0.56, cos(pitch_drive) * control.y)
+		var target := move_dir * airspeed + Vector3.UP * lift_cmd * FLIGHT_RISE
+		var cap := minf(float(FLIGHT_SPEEDS[speed_mode]), float(FLIGHT_SPEEDS[1])) * 0.45
+		target = target.lerp(target.limit_length(cap), seat_ease)
+		var horiz := Vector2(walker.velocity.x, walker.velocity.z)
+		var resp := lerpf(6.7, 3.8, maxf(float(speed_mode) * 0.5, 0.64 if boosting else 0.0)) if control.length_squared() > 0.001 else 8.4
+		resp = lerpf(resp, 2.75, seat_ease)
+		horiz = horiz.lerp(Vector2(target.x, target.z), 1.0 - exp(-resp * delta))
+		var vy := lerpf(walker.velocity.y, target.y, 1.0 - exp(-delta * lerpf(5.6, 2.8, seat_ease)))
+		walker.velocity = Vector3(horiz.x, vy, horiz.y)
+		if side_saddle:
+			walker.velocity = walker.velocity.limit_length(lerpf(walker.velocity.length(), minf(walker.velocity.length(), cap), seat_ease))
+		walker.move_and_slide()
+		var sprinting := not side_saddle and (boosting or speed_mode == 2) and control.length_squared() > 0.20
+		boost_weight = lerpf(boost_weight, smoothstep(1.8, 8.0, walker.velocity.length()) if sprinting else 0.0, 1.0 - exp(-delta * 5.1))
+		if walker.position.y < -45:
+			walker.position = point("PlayerSpawn").global_position
+			walker.velocity = Vector3.ZERO
+		_animate_rider(delta, move_dir * airspeed, boosting, control, lift_cmd)
+	else:
+		var speed := RUN_SPEED if sprint else WALK_SPEED
+		var motion := Basis(Vector3.UP, look_yaw) * Vector3(control.x, 0, control.y) * speed
+		var horiz := Vector2(walker.velocity.x, walker.velocity.z)
+		var resp := 13.0 if walker.is_on_floor() else 5.3
+		horiz = horiz.lerp(Vector2(motion.x, motion.z), 1.0 - exp(-resp * delta))
+		walker.velocity.x = horiz.x
+		walker.velocity.z = horiz.y
+		if _jump_queued and walker.is_on_floor():
+			walker.velocity.y = JUMP_SPEED
+		_jump_queued = false
+		if not walker.is_on_floor():
+			walker.velocity.y = maxf(walker.velocity.y - GRAVITY * delta, -18.0)
+		walker.move_and_slide()
+		if walker.position.y < -45:
+			walker.position = point("PlayerSpawn").global_position
+			walker.velocity = Vector3.ZERO
+		_animate_rider(delta, motion, sprint, control, 0.0)
 	_follow(delta)
 	if room_id=="mansion": update_lights()
 	else: room_root.focus(walker.position)

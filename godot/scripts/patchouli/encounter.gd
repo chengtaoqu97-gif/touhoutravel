@@ -233,7 +233,7 @@ func _begin(difficulty: int) -> void:
 	walker.velocity = Vector3.ZERO
 	visit.aim_at(center + Vector3.UP*1.63)
 	grazes = 0
-	battle.begin(walker.position + Vector3.UP*0.91, difficulty)
+	battle.begin(visit.core_position(), difficulty)
 	cast_timer = 0.0
 	hurt = 0.0
 
@@ -439,7 +439,7 @@ func tick(dt: float, moving: bool, wants_run: bool) -> void:
 		d.y = 0
 		if d.length() > Battle.FIELD_RADIUS:
 			walker.position = center + d.limit_length(Battle.FIELD_RADIUS) + Vector3.UP * (walker.position.y-center.y)
-		var result := battle.advance(dt, walker.position + Vector3.UP*0.91)
+		var result := battle.advance(dt, visit.core_position())
 		var pos := battle.origin
 		actor_base.position = pos - Vector3.UP*0.91
 		var face := walker.position - pos

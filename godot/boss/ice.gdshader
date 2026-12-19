@@ -25,11 +25,12 @@ void vertex(){
 		v.xy *= taper;
 		scale_vec = vec3(r, r, r * 2.75);
 	} else if (kind == 5.0) {
-		// Player ice needle: sleek sharp 3D crystal spear.
-		float r = 0.22;
-		float taper = 1.0 - 0.62 * abs(v.z);
+		// Player ice needle: sleek sharp 3D diamond crystal spear with longer tail.
+		float r = 0.25;
+		float taper = 1.0 - 0.65 * abs(v.z);
 		v.xy *= taper;
-		scale_vec = vec3(r, r, r * 3.1);
+		float stretch = v.z > 0.0 ? 3.8 : 2.9;
+		scale_vec = vec3(r, r, r * stretch);
 	} else if (kind == 1.0) {
 		// 3D faceted ice crystal diamond.
 		float r = 0.36;
@@ -45,10 +46,10 @@ void vertex(){
 		float r = 0.78 * (1.0 + 0.045 * sin(TIME * 8.0 + ice.g * 6.283));
 		scale_vec = vec3(r);
 	} else if (kind == 14.0) {
-		// 3D crescent comet moon bolt with elongated trailing tail (+Z).
-		float r = 0.42;
-		float tail_stretch = v.z > 0.0 ? 2.6 : 1.15;
-		float tail_pinch = v.z > 0.0 ? (1.0 - 0.55 * v.z) : 1.0;
+		// 3D crescent comet moon bolt with long luminous trailing tail (+Z).
+		float r = 0.47;
+		float tail_stretch = v.z > 0.0 ? 3.6 : 1.25;
+		float tail_pinch = v.z > 0.0 ? (1.0 - 0.62 * v.z) : 1.0;
 		v.xy *= tail_pinch;
 		v.z *= tail_stretch;
 		scale_vec = vec3(r, r, r);
@@ -77,7 +78,7 @@ vec3 palette(float kind, float seed){
 		return vec3(0.76, 0.26, 1.0);
 	}
 	if (kind == 3.0) return vec3(0.84, 0.92, 1.0);
-	if (kind == 5.0) return vec3(0.45, 0.98, 1.0);
+	if (kind == 5.0) return vec3(0.40, 0.98, 1.0);
 	if (kind == 6.0) return vec3(1.0, 0.15, 0.22);
 	if (kind == 7.0) return vec3(0.18, 0.52, 1.0);
 	if (kind == 8.0) return vec3(0.18, 0.94, 0.44);
@@ -86,7 +87,7 @@ vec3 palette(float kind, float seed){
 	if (kind == 11.0) return vec3(0.86, 0.92, 1.0);
 	if (kind == 12.0) return vec3(0.32, 0.28, 0.98);
 	if (kind == 13.0) return vec3(0.26, 0.42, 1.0);
-	return vec3(0.68, 0.34, 1.0);
+	return vec3(0.78, 0.44, 1.0);
 }
 
 void fragment(){
@@ -107,17 +108,24 @@ void fragment(){
 
 	// Bright Touhou white core, rich 3D-shaded body, crisp dark rim for sky legibility, and HDR bloom edge.
 	float core_pow = (kind == 13.0) ? 1.35 : ((kind == 2.0 || kind == 3.0) ? 1.55 : 1.75);
-	float white_core = smoothstep(0.48, 0.88, pow(ndotv, core_pow));
+	float white_core = smoothstep(0.46, 0.86, pow(ndotv, core_pow));
 	float rim_dark = (1.0 - smoothstep(0.18, 0.42, ndotv)) * smoothstep(0.05, 0.18, ndotv);
-	float fresnel_glow = pow(1.0 - ndotv, 2.5);
+	float fresnel_glow = pow(1.0 - ndotv, 2.3);
 
-	vec3 shaded_body = tint * mix(0.68, 1.28, hemi) + vec3(0.28) * spec;
+	vec3 shaded_body = tint * mix(0.72, 1.34, hemi) + vec3(0.32) * spec;
 	if (kind == 3.0) {
 		shaded_body = mix(vec3(0.45, 0.65, 0.92), vec3(0.95, 0.98, 1.0), hemi);
 	}
-	vec3 col = mix(shaded_body, tint * 0.44, rim_dark * 0.65);
-	col = mix(col, vec3(1.55), white_core);
-	col += tint * fresnel_glow * 1.15;
+	vec3 col = mix(shaded_body, tint * 0.44, rim_dark * 0.60);
+	col = mix(col, vec3(1.75), white_core);
+	if (kind == 5.0) {
+		float facet_spark = pow(abs(sin(dot(world_normal, vec3(4.0, 7.0, 5.0)) + TIME * 6.0)), 6.0);
+		col += vec3(0.55, 1.65, 2.15) * fresnel_glow * 1.45 + vec3(1.4, 2.1, 2.4) * (0.45 * facet_spark);
+	} else if (kind == 14.0) {
+		col += mix(vec3(1.35, 0.65, 2.25), vec3(1.85, 1.85, 2.35), 0.5 + 0.5 * sin(TIME * 10.0)) * fresnel_glow * 1.55;
+	} else {
+		col += tint * fresnel_glow * 1.25;
+	}
 
 	ALBEDO = col;
 

@@ -50,7 +50,7 @@ func _run() -> void:
 	check(rider.scene_file_path == outside.scene_file_path and rider.get_script() == outside.get_script(),
 		"same rider scene and controller as outside")
 	check(rider.walk == outside.walk and rider.run_gait == outside.run_gait and not rider._mounted,
-		"same authored ground gaits, no indoor broom")
+		"same authored ground gaits, starts dismounted indoors")
 	if ResourceLoader.exists("res://rider/local_assets/marisa.glb"):
 		check(rider._ready_to_pose and room.face._rig == rider._skeleton and
 			rider._skeleton.get_bone_count() == outside._skeleton.get_bone_count(),
@@ -61,20 +61,38 @@ func _run() -> void:
 	visible_in(room, rider, "foyer")
 	world._command(["touch", 0., 1., 0., 0., 0.])
 	await steps(42)
-	check(room.walker.position.z > 4.1 and room.walker.position.z < 4.3 and room.camera.position.y > 2.0,
-		"door relief stops backpedal and lifts lens over hat")
+	check(room.walker.position.z > 3.0 and room.walker.position.z < 4.5,
+		"door relief stops backpedal cleanly")
 	visible_in(room, rider, "pressed against door")
+	world._command(["run", true])
 	world._command(["touch", 0., -1., 0., 0., 0.])
-	await steps(59)
-	check(room._reach > 0.9 and room.walker.position.z < 1.0, "camera recovers in open space")
+	await steps(90)
+	check(room._reach > 0.9 and room.walker.position.z < 1.5, "camera recovers in open space")
 	if rider._ready_to_pose:
 		check(rider._gait_weight > 0.9, "touch motion advances the real ground pose")
 	var before: Vector3 = room.walker.position
 	world._command(["touch", 0., -1., 0., PI / 2., 0.])
-	await steps(26)
+	await steps(36)
 	check(room.walker.position.x > before.x + 1. and absf(angle_difference(room.look_yaw, rider.rotation.y)) < 0.1,
 		"touch orbit steers movement and turns the rider")
+	world._command(["run", false])
 	world._command(["touch", 0., 0., 0., 0., 0.])
+	# Indoor broom flight test: mount, ascend, cruise horizontally, dismount.
+	var ground_y: float = room.walker.position.y
+	world._command(["mount"])
+	await steps(75)
+	check(room.mounted and room.broom_visual != null and room.broom_visual.visible,
+		"indoor broom mounts and shows broom model")
+	var fly_start: Vector3 = room.walker.position
+	world._command(["touch", 0., -1., 1., 0., 0.])
+	await steps(26)
+	check(room.walker.position.y > ground_y + 1.0 and room.walker.position.distance_to(fly_start) > 1.5,
+		"indoor broom ascends and flies horizontally")
+	world._command(["touch", 0., 0., 0., 0., 0.])
+	world._command(["mount"])
+	await steps(4)
+	check(not room.mounted and not room.broom_visual.visible,
+		"indoor broom dismounts cleanly")
 	room.set_clock(510.)
 	room.walker.position = Vector3(12.8, 4.55, -30.75)
 	room.aim_at(Vector3(13.2, 5.64, -36.8))

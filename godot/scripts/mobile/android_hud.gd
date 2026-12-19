@@ -864,7 +864,7 @@ func _build() -> void:
 	outdoor_menu.append(_menu_item(grid,"地图","map",_toggle_starts))
 	outdoor_menu.append(_menu_item(grid,"留影","photo",func(): world._command(["photo",0])))
 	outdoor_menu.append(_menu_item(grid,"昼夜","clock",_clock_preview))
-	camera_button = _menu_item(grid,"第一人称" if first_person else "第三人称","camera",func(): world._command(["camera",not world.pilot.first_person]))
+	camera_button = _menu_item(grid,"第一人称" if first_person else "第三人称","camera",func(): world._command(["camera",not (world.mansion_visit.first_person if indoor_mode != "outside" and is_instance_valid(world.mansion_visit) else world.pilot.first_person)]))
 	outdoor_menu.append(_menu_item(grid,"巡游","back",func(): world._command(["tour",0])))
 	outdoor_menu.append(camera_button)
 	_menu_item(grid,"设置","settings",_show_settings)
@@ -1341,7 +1341,7 @@ func seatMode(side: bool) -> void:
 
 func flightMode(mounted: bool) -> void:
 	seat_button.visible = mounted
-	seatMode(mounted and world.pilot.side_saddle)
+	seatMode(mounted and (world.mansion_visit.side_saddle if indoor_mode != "outside" and is_instance_valid(world.mansion_visit) else world.pilot.side_saddle))
 	mounted_now = mounted
 	mount_button.accessibility_name = "收扫帚" if mounted else "骑扫帚"
 	_highlight(mount_button, mounted)
@@ -1999,17 +1999,14 @@ func _show_quests(filter_cat: String = "all", selected_id: String = "") -> void:
 func scarletRoom(id: String) -> void:
 	run_button.button_pressed = false
 	run_button.visible = true
-	run_button.disabled = id != "library"
-	_place(run_button,8,96)
-	(run_button.get_node("Art") as TextureRect).texture = _tex("run")
+	run_button.disabled = false
 	mount_button.visible = true
 	jump_button.visible = true
-	seat_button.hide()
-	up_button.hide()
-	down_button.hide()
-	mount_button.disabled = true
-	jump_button.disabled = true
-	camera_button.text = "第三人称"
+	mount_button.disabled = false
+	jump_button.disabled = false
+	var indoor_mounted: bool = is_instance_valid(world.mansion_visit) and world.mansion_visit.mounted
+	flightMode(indoor_mounted)
+	camera_button.text = "第一人称" if is_instance_valid(world.mansion_visit) and world.mansion_visit.first_person else "第三人称"
 	for button in outdoor_menu: button.disabled = true
 	minimap.room = id
 	place_label.add_theme_font_override("font",indoor_title)

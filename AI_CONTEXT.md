@@ -1,5 +1,13 @@
 # AI_CONTEXT
 
+## v0.32.0 · 绯红飞翔：红美铃回归、馆内飞行与华丽弹幕升级（Godot 4.6.3 Compatibility）
+
+- **红美铃模型 Web PCK 合入**：红美铃 `meiling.glb`／`.import`／`.scn` 因 `.gitignore` 与第三方模型许可不进入 `main` 源码分支；导出 Web 包 `summer-v32.0.pck` 时从 `summer-v30.0.pck` 精确合入 `.godot/imported/meiling.glb-a461bd44a8ed2ef11a487a9d1fa7dccd.scn` 与 `boss/meiling/meiling.glb.import`（GDPC v3、MD5 校验并通过 Godot `--main-pack` 实测）。
+- **馆内魔理莎与室外一致 + 全区域扫帚飞行**（`scripts/interior/scarlet_visit.gd`、`scripts/patchouli/encounter.gd`、`scripts/world.gd`、`scripts/mobile/android_hud.gd`、`dist/index.html`、`dist/app-v32.0.js`）：复用 `marisa_broom.glb`、`BroomGoldTrail`、ACES + `paint_curve.tres` + HDR Glow、FOV 69°、肩后 4.35 m 及完整步态／跳跃／飞行速度曲线；打通 `mount`、`jump`、`rise`、`boost`、`run`、`seat`／`side_seat`、`speed`、`camera`、`camera_distance`／`distance` 室内转发；帕秋莉战使用 `visit.core_position()` 同步飞行／步行受击核心。
+- **帕秋莉六阶段 3D 弹幕与双重魔法阵**（`scripts/patchouli/{orb_pool.gd,voile_ink.gdshader,elemental.gd}`）：敌弹池 1600、室内玩家池 320、法阵几何上限 520；强化晶体高光／棱镜边缘／拖尾光带，加密六阶段立体弹幕并新增反向旋转内环、六芒星、卫星连线及地面符文阵。
+- **全套玩家攻击特效升级**（零单弹动态灯）：`combat_pool.gd`、`rainbow_rush.gdshader`、`pool_sprite.gdshaderinc`、`spell_visuals.gd`（11 冲击波环、56 聚气星尘、激光八卦阵）、`spell_core.gdshader`、`spell_column.gdshader`（三股彩虹螺旋 + 电弧细丝）、`rainbow_rush.gd`、`maple_gale.gd`（容量 48、双层月牙残影、双风涡环、22 枫叶）、`maple_gale.gdshader`、`ice_field.gd`、`boss/ice.gdshader`、`patchouli/folio.gd`（池 128，原波次／弹道／伤害不变）。
+- **Web 与 Android 版本**：`web_chunks.py` `BUILD = "v32.0"`、`dist/app-v32.0.js`、`dist/sw.js` `gensokyo-summer-v32.0`；`godot/project.godot` 0.32.0、`export_presets.cfg` Android 并行版 320 / 0.32.0（用户提供的 `.pem` 仅为公钥证书，不含私钥，未生成不匹配签名的 APK）。参考 [发行日志](docs/release-v0.32.0.md)。
+
 ## v0.31.0 · 灵动幻想乡（Aster Motion 动作与表演层，Godot 4.6.3 Compatibility）
 
 - 集成 [`29551noname-code/godot-aster-motion`](https://github.com/29551noname-code/godot-aster-motion) 核心纯 GDScript 模块至 `godot/addons/aster_motion/`（MIT 许可，保留原 `LICENSE`，零 Vulkan / Forward+ 依赖，兼容 WebGL 2 与 Android GLES 3.0）。包含 `breath_cycle.gd`、`rest_performance.gd`、`expressive_gaze.gd`、`foot_support.gd`、`pose_transition.gd`、`motion_digits.gd`、`skeleton_contract.gd`、`motion_retarget.gd` 及完整的 `motion_score.gd` / `motion_text.gd` / `motion_player.gd` / `motion_queue.gd` 语义动作管线。

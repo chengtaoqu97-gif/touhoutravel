@@ -15,36 +15,41 @@ void fragment(){
 		float y=q.y-.49+1.10*q.x*q.x;
 		float taper=max(.03,1.-q.x*q.x);
 		float e=abs(y)/taper;
-		float filament=sin(19.*q.x-22.*TIME+8.*y)*.5+.5;
-		c=mix(red,mint,smoothstep(-.065,.065,y));
-		c=mix(c,snow,1.-smoothstep(.015,.092,e));
-		a=1.-smoothstep(.07,.17,e)+.40*(1.-smoothstep(.08,.51,e));
-		a+=.51*(1.-smoothstep(.006,.048,abs(e-.205-filament*.05)));
+		float e2=abs(y+.18*taper)/taper;
+		float filament=sin(21.*q.x-28.*TIME+8.*y)*.5+.5;
+		float arc2=1.-smoothstep(.02,.10,e2);
+		c=mix(red*1.25,mint*1.28,smoothstep(-.065,.065,y));
+		c=mix(c,gold*1.35,arc2*.52);
+		c=mix(c,snow*1.22,1.-smoothstep(.016,.11,e));
+		a=1.-smoothstep(.075,.20,e)+.55*(1.-smoothstep(.08,.56,e))+.48*arc2;
+		a+=.62*(1.-smoothstep(.005,.055,abs(e-.21-filament*.06)));
 		a*=smoothstep(.0,.16,taper);
 	} else if(motif.x<1.5){
 		float theta=atan(q.x,q.y);
-		float tips=pow(.5+.5*cos(8.*theta),1.6)*(1.-smoothstep(1.72,2.68,abs(theta)));
-		float edge=.4+.57*tips-.3*smoothstep(.18,2.8,abs(theta));
+		float tips=pow(.5+.5*cos(8.*theta),1.5)*(1.-smoothstep(1.72,2.68,abs(theta)));
+		float edge=.4+.58*tips-.3*smoothstep(.18,2.8,abs(theta));
 		float d=min(r-edge,max(abs(q.x)-.035,abs(q.y+.45)-.46));
-		c=mix(red,gold,1.-smoothstep(.0,.48,r));
-		a=1.-smoothstep(-.035,.02,d);
+		c=mix(red*1.35,gold*1.45,1.-smoothstep(.0,.52,r));
+		c=mix(c,snow,exp(-max(0.,r)*5.)*.42);
+		a=max(1.-smoothstep(-.035,.02,d),.32*exp(-max(0.,d)*6.));
 	} else if(motif.x<2.5){
 		float x=q.x-.24*q.y*q.y;
 		float w=.65*sqrt(max(0.,1.-pow(abs((q.y-.11)/.86),2.)))*(.86-.28*q.y);
 		float stripe=fract((q.y-abs(x)*.52)*10.);
 		float dist=abs(x)-w+smoothstep(.82,1.,stripe)*.17;
 		float spine=max(abs(x)-.026,abs(q.y)-.95);
-		c=mix(vec3(.035,.04,.11),vec3(.13,.34,.40),stripe*.54+max(x,0.));
-		c=mix(c,mint,smoothstep(-.08,.0,dist));
-		c=mix(c,gold,1.-smoothstep(-.01,.015,spine));
+		c=mix(vec3(.04,.06,.16),vec3(.16,.44,.52),stripe*.58+max(x,0.));
+		c=mix(c,mint*1.25,smoothstep(-.09,.0,dist));
+		c=mix(c,gold*1.35,1.-smoothstep(-.01,.018,spine));
 		a=(1.-smoothstep(-.025,.002,dist))*step(.01,w);
 		a=max(a,1.-smoothstep(-.01,.01,spine));
-		if(a<.1){ c=mint; a=.35*(1.-smoothstep(0.,.36,max(0.,abs(x)-w)))*(1.-smoothstep(.63,1.,abs(q.y))); }
+		if(a<.1){ c=mint*1.15; a=.42*(1.-smoothstep(0.,.40,max(0.,abs(x)-w)))*(1.-smoothstep(.63,1.,abs(q.y))); }
 	} else {
 		float arc=cos(atan(q.y,q.x)*8.);
-		c=mix(mint,gold,smoothstep(.1,.93,arc));
-		a=.23*(1.-r)+1.-smoothstep(.008,.04,abs(r-.82));
-		a+=.64*(1.-smoothstep(.012,.03,abs(r-.58-.18*arc)));
+		c=mix(mint*1.28,gold*1.35,smoothstep(.08,.90,arc));
+		a=.30*(1.-r)+1.-smoothstep(.008,.052,abs(r-.82));
+		a+=.72*(1.-smoothstep(.012,.042,abs(r-.58-.18*arc)));
+		a+=.45*(1.-smoothstep(.010,.032,abs(r-.34+.08*arc)));
 	}
 	ALBEDO=c;
 	ALPHA=clamp(a,0.,1.)*motif.y;

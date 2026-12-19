@@ -153,17 +153,17 @@ func drops(at: Vector3, count: int) -> void:
 			pickups_spawned += 1
 
 func burst(at: Vector3, water: bool, strong: bool = false) -> void:
-	var amount := (14 if strong else 7) if water else (11 if strong else 5)
+	var amount := (18 if strong else 9) if water else (15 if strong else 7)
 	for i in amount:
 		var mist := water and i % 3 == 0
 		var theta := _rng.randf_range(0.0, TAU)
-		var speed := _rng.randf_range(1.0, 3.8) * (1.4 if strong else 1.0)
-		var velocity := Vector3(cos(theta) * speed, _rng.randf_range(0.8, 4.8), sin(theta) * speed)
+		var speed := _rng.randf_range(1.2, 4.4) * (1.45 if strong else 1.0)
+		var velocity := Vector3(cos(theta) * speed, _rng.randf_range(0.9, 5.2), sin(theta) * speed)
 		if mist:
 			velocity *= 0.55
-			velocity.y += 0.85
+			velocity.y += 0.90
 		var kind := 2 if mist else (1 if water else 0)
-		var lifetime := _rng.randf_range(0.48, 0.74) if mist else _rng.randf_range(0.15, 0.43)
+		var lifetime := _rng.randf_range(0.50, 0.78) if mist else _rng.randf_range(0.18, 0.48)
 		if _motes.add(at, velocity, kind, lifetime, _rng.randf()) < 0:
 			break
 
@@ -203,6 +203,7 @@ func _step_shots(dt: float, trace: Callable, on_hit: Callable) -> void:
 		if not hit.is_empty():
 			shot_impacts += 1
 			burst(hit.position, hit.water)
+			flare(hit.position, Flare.HIT, 1.15 if _shots.kinds[i] == 0 else 0.85, 0.22)
 			on_hit.call(hit, 7 if _shots.kinds[i] == 0 else 3)
 			_shots.remove(i)
 			continue
@@ -215,13 +216,13 @@ func _step_shots(dt: float, trace: Callable, on_hit: Callable) -> void:
 		var dir := _shots.velocities[i].normalized()
 		var up := Vector3.RIGHT if absf(dir.y) > 0.99 else Vector3.UP
 		# The real star flies along -Z; +Z is the tapered, faceted tail.
-		var size := .64 if _shots.kinds[i] == 0 else .48
+		var size := .72 if _shots.kinds[i] == 0 else .55
 		var basis := Basis.looking_at(dir, up).scaled(Vector3.ONE * size)
 		_shots.mesh.set_instance_transform(i, Transform3D(basis, _shots.positions[i]))
 		_shots.mesh.set_instance_color(i, SHOT_COLORS[_shots.kinds[i]])
 		var age := _shots.ages[i]
-		_shots.mesh.set_instance_custom_data(i, Color(1., fposmod(_shots.seeds[i]+age*1.8,1.),
-			minf(1.55,age*SHOT_SPEED), smoothstep(0.,.055,SHOT_LIFE-age)))
+		_shots.mesh.set_instance_custom_data(i, Color(1., fposmod(_shots.seeds[i]+age*2.2,1.),
+			minf(2.65,age*SHOT_SPEED), smoothstep(0.,.055,SHOT_LIFE-age)))
 	_shots.publish_bounds()
 
 func _step_items(dt: float, player: Vector3, player_velocity: Vector3, on_pickup: Callable,

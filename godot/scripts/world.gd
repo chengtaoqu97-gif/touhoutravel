@@ -302,7 +302,32 @@ func _command(args: Array) -> void:
 			"touch":
 				if not paused and not suspended:
 					mansion_visit.axis = Vector2(float(args[1]), float(args[2])).limit_length()
+					mansion_visit.rise_input = float(args[3]) if args.size() > 3 else 0.0
 					mansion_visit.turn(Vector2(float(args[4]), float(args[5])) * sensitivity)
+				return
+			"mount":
+				if not paused and not suspended: mansion_visit.toggle_mount()
+				return
+			"jump":
+				if not paused and not suspended: mansion_visit.request_jump()
+				return
+			"rise":
+				mansion_visit.rise_input = float(args[1]) if not paused and not suspended else 0.0
+				return
+			"boost":
+				mansion_visit.boost_held = bool(args[1]) and not paused and not suspended
+				return
+			"seat", "side_seat":
+				if not paused and not suspended: mansion_visit.toggle_side_saddle()
+				return
+			"speed":
+				if not paused and not suspended: mansion_visit.cycle_speed_mode(int(args[1]) if args.size() > 1 else -1)
+				return
+			"camera":
+				mansion_visit.set_first_person(bool(args[1]))
+				return
+			"camera_distance", "distance":
+				mansion_visit.set_chase_distance(float(args[1]))
 				return
 			"combat":
 				if args[1] == "release" or (not paused and not suspended): mansion_visit.attack(str(args[1]))
@@ -316,6 +341,8 @@ func _command(args: Array) -> void:
 				mansion_visit.stopped = bool(args[1]) or (paused if args[0]=="suspend" else suspended)
 				mansion_visit.attack("release")
 				mansion_visit.running = false
+				mansion_visit.boost_held = false
+				mansion_visit.rise_input = 0.0
 				mansion_visit.axis = Vector2.ZERO
 				mansion_visit.drag = false
 			"save", "audio", "title", "save_rest", "sensitivity", "track_quest", "quality": pass
@@ -1394,7 +1421,8 @@ func _leave_mansion(save := true) -> void:
 	_apply_tier(visual_budget.tier,true)
 	if api:
 		api.interior_mode(false)
-		if OS.has_feature("web"): api.flightMode(pilot.mounted)
+		api.flightMode(pilot.mounted)
+		api.camera(pilot.first_person)
 	_sync_music()
 	_update_pilot_camera()
 	if save: _sync_journal()

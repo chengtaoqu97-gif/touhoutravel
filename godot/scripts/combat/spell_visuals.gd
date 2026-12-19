@@ -71,19 +71,19 @@ func _ready() -> void:
 	_waves = MultiMeshInstance3D.new()
 	_setup_effect(_waves, _crests, RIPPLES)
 	_crests.render_priority = 4
-	_waves.multimesh = _instances(_crest_mesh(), 7)
+	_waves.multimesh = _instances(_crest_mesh(), 11)
 	_waves.custom_aabb = AABB(Vector3(-4.5,-4.5,-48.0),Vector3(9.0,9.0,48.5))
 	_direction.add_child(_waves)
 	if not _android_profile:
 		_dust = MultiMeshInstance3D.new()
 		_setup_effect(_dust, _sparks, MOTES)
-		_dust.multimesh = _instances(_octahedron(), 32)
-		_dust.custom_aabb = AABB(Vector3(-2.4,-2.4,-2.0),Vector3(4.8,4.8,2.3))
+		_dust.multimesh = _instances(_octahedron(), 56)
+		_dust.custom_aabb = AABB(Vector3(-2.8,-2.8,-2.4),Vector3(5.6,5.6,2.7))
 		_direction.add_child(_dust)
 		_light = OmniLight3D.new()
 		_light.light_color = Color("#ffe5bc")
-		_light.omni_range = 14.0
-		_light.omni_attenuation = 1.45
+		_light.omni_range = 16.0
+		_light.omni_attenuation = 1.4
 		_light.shadow_enabled = false
 		_light.visible = false
 		add_child(_light)
@@ -127,7 +127,7 @@ func update_visuals(muzzle_frame: Transform3D, end: Vector3, mode: String, elaps
 	_device.scale.z = 1.0 + 0.15*pulse
 	_column.visible = (laser or spark) and distance > 0.015
 	if _column.visible:
-		var width := 2.35 if spark else 0.19
+		var width := 2.48 if spark else 0.24
 		var bounds := AABB(Vector3(-width*1.4,-width*1.4,-distance-0.1),
 			Vector3(width*2.8,width*2.8,distance+0.2))
 		for child in _column.get_children():
@@ -144,17 +144,17 @@ func update_visuals(muzzle_frame: Transform3D, end: Vector3, mode: String, elaps
 		_crests.set_shader_parameter("reach",distance)
 		_crests.set_shader_parameter("energy",energy)
 	if not _android_profile:
-		_dust.visible = charged
-		if charged:
+		_dust.visible = charged or (spark and energy > 0.05)
+		if _dust.visible:
 			_sparks.set_shader_parameter("clock_time",elapsed)
-			_sparks.set_shader_parameter("energy",0.35+0.65*buildup)
-		_light.visible = spark and energy > 0.001
+			_sparks.set_shader_parameter("energy",(0.42+0.72*buildup) if charged else energy*0.95)
+		_light.visible = (spark or laser) and energy > 0.001
 		if _light.visible:
 			_light.position = _direction_hint * minf(distance,6.5)
-			_light.light_energy = energy*(4.2+0.45*sin(elapsed*17.0))
-	_seal.visible = charged or (spark and energy > 0.01)
+			_light.light_energy = energy*((4.8+0.55*sin(elapsed*17.0)) if spark else 1.8)
+	_seal.visible = charged or ((spark or laser) and energy > 0.01)
 	if _seal.visible:
-		var diameter_scale := lerpf(0.10,1.25,smoothstep(0.0,0.48,elapsed)) if charged else 1.35 + 0.14*sin(elapsed*11.0)
+		var diameter_scale := lerpf(0.10,1.32,smoothstep(0.0,0.48,elapsed)) if charged else ((1.48 + 0.16*sin(elapsed*11.0)) if spark else (0.58 + 0.05*sin(elapsed*14.0)))
 		_seal.scale = Vector3.ONE * diameter_scale
 		_seal.position.z = -0.10-0.22*diameter_scale
 		_inscription.set_shader_parameter("clock_time",_clock)
@@ -163,7 +163,7 @@ func update_visuals(muzzle_frame: Transform3D, end: Vector3, mode: String, elaps
 	if _aperture.visible:
 		_halo.set_shader_parameter("clock_time",_clock)
 		_halo.set_shader_parameter("energy",flash)
-		_halo.set_shader_parameter("radius",(0.30+0.88*float(spark)+0.48*buildup)*(1.0+0.05*sin(_clock*20.0)))
+		_halo.set_shader_parameter("radius",(0.34+0.96*float(spark)+0.52*buildup)*(1.0+0.06*sin(_clock*20.0)))
 
 func _instances(mesh: Mesh, count: int) -> MultiMesh:
 	var group := MultiMesh.new()
@@ -173,7 +173,7 @@ func _instances(mesh: Mesh, count: int) -> MultiMesh:
 	group.instance_count = count
 	for i in count:
 		group.set_instance_transform(i,Transform3D.IDENTITY)
-		group.set_instance_custom_data(i,Color(float(i)/7.0 if count == 7 else fposmod(i*0.618034,1.0),
+		group.set_instance_custom_data(i,Color(float(i)/11.0 if count == 11 else fposmod(i*0.618034,1.0),
 			fposmod(i*0.754877,1.0),fposmod(i*0.56984,1.0),fposmod(i*0.438447,1.0)))
 	return group
 

@@ -21,7 +21,7 @@ var speed := 50.0
 func _ready() -> void:
 	field = Pool.new()
 	add_child(field)
-	field.init_pool(64)
+	field.init_pool(128)
 
 func start(index: int, origin: Vector3, target: Vector3, indoor: bool) -> void:
 	volume = index
@@ -59,7 +59,7 @@ func _shoot() -> void:
 		var at := source
 		var to := focus
 		var k := 1.0
-		var r := 0.14 + 0.036 * floorf(volume / 5.0)
+		var r := 0.175 + 0.042 * floorf(volume / 5.0)
 		var ink: Color = COLORS[volume]
 		match volume:
 			0: k = 1.25
@@ -69,7 +69,7 @@ func _shoot() -> void:
 				to += right * 0.16 * offset
 			3: to += right * offset * source.distance_to(focus) * 0.065
 			4:
-				r = 0.43
+				r = 0.50
 				k = 0.68
 			5: at += radial * (0.53 + wave * 0.38)
 			6: at += up * (0.9 + 0.31 * wave) + right * offset * 0.45
@@ -84,7 +84,7 @@ func _shoot() -> void:
 			11:
 				at += radial * (0.5 + 0.18 * wave)
 				k = 0.7 + 0.13 * j
-				r = 0.17 + 0.036 * j
+				r = 0.20 + 0.04 * j
 			12:
 				at += radial * (0.48 + 0.28 * wave)
 				to -= radial * 0.44
@@ -95,8 +95,9 @@ func _shoot() -> void:
 			14:
 				at += right * (0.55 if j < 2 else -0.55) + up * (j % 2 - 0.5) * 0.24
 				ink = Color("#68f3ff") if j < 2 else Color("#ffaeef")
-				r = 0.32
+				r = 0.38
 				k = 1.6
 		var v := at.direction_to(to)
 		if v.is_zero_approx(): v = dir
-		field.launch(at, v * k * speed, ink, 1.9 if speed > 50.0 else 1.1, r, volume in [5,7,9,10,12], 0.0, 0.0, STRENGTH[volume])
+		if (j + wave) % 2 == 1: ink = ink.lerp(Color.WHITE, 0.22)
+		field.launch(at, v * k * speed, ink, 1.9 if speed > 50.0 else 1.1, r, volume in [5,7,9,10,12] or (j % 2 == 0 and volume >= 10), 0.0, 0.0, STRENGTH[volume])

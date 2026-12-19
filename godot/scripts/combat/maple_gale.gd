@@ -63,7 +63,7 @@ func _prepare() -> void:
 	batch.transform_format=MultiMesh.TRANSFORM_3D
 	batch.use_custom_data=true
 	batch.mesh=plane
-	batch.instance_count=32
+	batch.instance_count=48
 	batch.visible_instance_count=0
 	var node:=MultiMeshInstance3D.new()
 	node.multimesh=batch
@@ -249,16 +249,21 @@ func _advance_blade(dt: float) -> void:
 		reset_cast()
 		return
 	var lite: bool=world.mobile or world.low
-	# Translucent arc echoes and maple confetti use the same allocation as the blade.
-	for i in (2 if lite else 4):
-		var back:=minf(travel,.62*i)
-		_quad(at+facing.z*back,facing,Vector3(HALF_WIDTH,1.,1.),0,1. if i==0 else .24/i)
-	var n:=6 if lite else 12
+	# Translucent arc echoes, trailing wind vortex rings, and denser maple confetti.
+	for i in (3 if lite else 6):
+		var back:=minf(travel,.55*i)
+		var size_k := 1.0 + 0.08 * i
+		_quad(at+facing.z*back,facing,Vector3(HALF_WIDTH*size_k,size_k,1.),0,1. if i==0 else .34/sqrt(float(i)))
+	for r_i in (1 if lite else 2):
+		var ring_back := minf(travel, 0.8 + 1.6 * r_i)
+		var spin_r := Basis(Vector3.BACK, clock * (6.0 - 2.0 * r_i))
+		_quad(at + facing.z * ring_back, facing * spin_r, Vector3.ONE * (1.25 + 0.35 * r_i), 3, 0.55 - 0.18 * r_i)
+	var n:=10 if lite else 22
 	for i in n:
 		var t:=fposmod(travel*.095+float(i)/n,1.)
 		var x:=sin(i*2.41+t*.6)
-		var p:=at+facing*Vector3(x*1.84,.47-x*x+.44*sin(i*1.8+t*5.),minf(travel,.19+t*6.))
-		_quad(p,facing*Basis(Vector3.BACK,i+t*5.),Vector3.ONE*(.10+.08*absf(x)),1,1.-t*t)
+		var p:=at+facing*Vector3(x*2.05,.47-x*x+.52*sin(i*1.8+t*5.),minf(travel,.19+t*7.2))
+		_quad(p,facing*Basis(Vector3.BACK,i+t*5.),Vector3.ONE*(.12+.09*absf(x)),1,1.-t*t)
 
 func _quad(p: Vector3, axes: Basis, size: Vector3, style: int, alpha: float) -> void:
 	batch.set_instance_transform(used,Transform3D(axes.scaled_local(size),p))

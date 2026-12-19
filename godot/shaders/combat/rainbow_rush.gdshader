@@ -25,7 +25,7 @@ void vertex() {
 	form = vec4(star, tail, near_mask * INSTANCE_CUSTOM.a, sin(roll) * 0.5 + 0.5);
 	if (tail > 0.5) {
 		local_ink = vec3(VERTEX.xy, UV.x);
-		VERTEX.xy *= mix(0.103, 0.125, star) * near_mask;
+		VERTEX.xy *= mix(0.145, 0.175, star) * (1.0 - 0.55 * UV.x) * near_mask;
 		VERTEX.z = UV.x * INSTANCE_CUSTOM.b;
 	} else {
 		vec2 axis = vec2(cos(roll), sin(roll));
@@ -43,26 +43,29 @@ void vertex() {
 void fragment() {
 	float face = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float key = clamp(dot(NORMAL, vec3(-0.51, 0.66, 0.55)), 0.0, 1.0);
-	float glint = pow(max(dot(NORMAL, normalize(VIEW + vec3(-0.36, 0.55, 0.70))), 0.0), 9.0);
-	float lit = 0.54 + 0.45 * key + 0.10 * face;
-	vec3 edge = mix(tint, vec3(0.83, 0.95, 1.0), 0.20);
+	float glint = pow(max(dot(NORMAL, normalize(VIEW + vec3(-0.36, 0.55, 0.70))), 0.0), 8.0);
+	float lit = 0.68 + 0.52 * key + 0.16 * face;
+	vec3 edge = mix(tint, vec3(0.92, 0.98, 1.0), 0.42);
 	if (form.y > 0.5) {
 		float t = local_ink.z;
 		// A prismatic jet, faceted around the real flight direction.
-		float band = 1.0 - smoothstep(0.03, 0.24, abs(t - 0.28));
-		float falloff = (1.0 - t) * smoothstep(0.32, 1.05, -VERTEX.z);
-		ALBEDO = tint * (0.62 + 0.26 * key + 0.11 * band);
-		EMISSION = tint * (0.28 + 0.28 * band) * falloff;
-		ALPHA = form.z * falloff * (0.48 + 0.22 * face);
+		float band = 1.0 - smoothstep(0.02, 0.26, abs(t - 0.22));
+		float shimmer = 0.8 + 0.2 * sin(t * 18.0 - TIME * 22.0);
+		float falloff = pow(max(1.0 - t, 0.0), 1.15) * smoothstep(0.26, 0.96, -VERTEX.z);
+		vec3 core_jet = mix(tint * 1.35, vec3(1.15, 1.08, 1.0), 0.42 * (1.0 - t));
+		ALBEDO = core_jet * (0.78 + 0.28 * key + 0.22 * band);
+		EMISSION = (tint * (0.75 + 0.72 * band) + vec3(0.95, 0.97, 1.0) * (0.35 * band)) * falloff * shimmer;
+		ALPHA = form.z * falloff * (0.72 + 0.24 * face);
 	} else {
-		float rim = 1.0 - smoothstep(0.07, 0.52, face);
+		float rim = 1.0 - smoothstep(0.05, 0.58, face);
 		// The orb's refractive belt fades to small poles. On stars the lighting
 		// is carried by planar bevels with a contrasting central facet.
-		float belt = (1.0 - smoothstep(0.065, 0.17, abs(local_ink.z + local_ink.x * 0.35))) * (1.0 - form.x);
-		float prism = (1.0 - smoothstep(0.22, 0.78, length(local_ink.xy))) * form.x;
-		ALBEDO = mix(tint * lit, edge, 0.50 * rim + 0.38 * prism + 0.22 * belt);
-		EMISSION = tint * (0.23 + 0.24 * form.w + 0.45 * rim + 0.27 * glint)
-			+ edge * (0.54 * glint + 0.17 * belt);
+		float belt = (1.0 - smoothstep(0.06, 0.19, abs(local_ink.z + local_ink.x * 0.35))) * (1.0 - form.x);
+		float prism = (1.0 - smoothstep(0.18, 0.80, length(local_ink.xy))) * form.x;
+		vec3 rainbow_rim = mix(edge, tint.gbr * 1.25 + vec3(0.15), 0.32 * rim);
+		ALBEDO = mix(tint * lit, rainbow_rim, 0.58 * rim + 0.48 * prism + 0.28 * belt);
+		EMISSION = tint * (0.52 + 0.36 * form.w + 0.88 * rim + 0.52 * glint)
+			+ rainbow_rim * (0.85 * glint + 0.35 * belt + 0.28 * prism);
 		ALPHA = form.z;
 	}
 }

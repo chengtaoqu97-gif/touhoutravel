@@ -4,6 +4,10 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.32.0 · 绯红飞翔：红美铃回归、馆内飞行与华丽弹幕升级**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=320) · [GitHub 发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.32.0) · [更新说明](docs/release-v0.32.0.md)
+
+恢复 Web 游戏包内红美铃 3D 骨骼模型（源码仓库继续保持零私有模型文件）；红魔馆室内魔理莎与室外完全一致（外观、扫帚、金色尾迹、ACES + HDR 泛光、速度与镜头）并开放馆内全区域 3D 扫帚飞行；全面升级帕秋莉六阶段 3D 元素弹幕／双重魔法阵及全套玩家攻击特效（星弹、极限火花、激光、华彩乱战、疾风红叶刃、水镜针、月光弹与 15 本藏书）。
+
 **v0.31.0 · 灵动幻想乡（Aster Motion 动作层）**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=310) · [GitHub 发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.31.0) · [更新说明](docs/release-v0.31.0.md)
 
 集成 [`godot-aster-motion`](https://github.com/29551noname-code/godot-aster-motion) 纯 GDScript 动作与表演层（MIT）：升级魔理莎动态呼吸、红魔馆与野外静止待机表演、双足落地缓冲、自然指节弯曲与视线微动；同步为射命丸文、琪露诺、露米娅与红美铃接入统一待机/呼吸/眼动与五指放松层，并建立 54 骨骼跨角色迁移基础。保留原有存档与 [v0.30.0 幻想乡的一天](docs/release-v0.30.0.md)、[v0.29.0 红魔馆与帕秋莉](docs/release-v0.29.0.md)、[v0.28.0 移动画质设置](docs/release-v0.28.0.md)。

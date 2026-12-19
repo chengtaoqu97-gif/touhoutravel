@@ -128,12 +128,13 @@ func flush() -> void:
 		var s := shots[i]
 		var forward := s.v.normalized()
 		var up := Vector3.UP if absf(forward.y) < 0.997 else Vector3.RIGHT
-		var k := s.radius / (0.375 if s.star else 0.285)
+		var pulse := 1.0 + (0.10 if s.star else 0.06) * sin(7.5 * s.age + 1.3 * s.serial)
+		var k := (s.radius / (0.375 if s.star else 0.285)) * pulse
 		var basis := Basis.looking_at(forward, up).scaled(Vector3.ONE * k)
 		batch.set_instance_transform(i, Transform3D(basis, s.p))
 		batch.set_instance_color(i, s.tint)
-		var trail := minf(1.85 if s.damage == 0 else 2.8, s.age * s.v.length() / k)
-		batch.set_instance_custom_data(i, Color(float(s.star), fposmod(0.75 * s.age + 0.37 * s.serial, 1.0), trail, 1.0))
+		var trail := minf(2.4 if s.damage == 0 else 3.4, s.age * s.v.length() / maxf(k, 0.01))
+		batch.set_instance_custom_data(i, Color(float(s.star), fposmod(0.92 * s.age + 0.37 * s.serial, 1.0), trail, 1.0))
 		if i == 0: bounds.position = s.p
 		else: bounds = bounds.expand(s.p)
 	if count > 0: batch.custom_aabb = bounds.grow(5.0)

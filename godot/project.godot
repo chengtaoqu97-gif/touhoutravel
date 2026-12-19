@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/version="0.31.0"
+config/version="0.32.0"
 config/name="幻想乡巡游"
 config/icon.android="res://scripts/mobile/app_icon.svg"
 run/main_scene="res://title.tscn"

@@ -184,7 +184,7 @@ func advance(dt: float) -> void:
 	_track(dt)
 	var bounds := AABB()
 	var used := 0
-	var trail := 1.4 if combat.stage.mobile or combat.stage.low else 2.25
+	var trail := 2.0 if combat.stage.mobile or combat.stage.low else 3.2
 	for slot in _wave * LANES:
 		var limit := _expires[slot]
 		if limit <= 0.0: continue
@@ -198,6 +198,8 @@ func advance(dt: float) -> void:
 		if _strike(a, b, 1.0 - (age - t0) / dt, 1.0 - (age - t1) / dt, wave):
 			# Defeating a boss may synchronously enter dialogue and cancel us.
 			if _wave == 0: return
+			if combat.pool != null:
+				combat.pool.flare(a.lerp(b, 0.5), combat.pool.Flare.HIT, 1.35, 0.24)
 			_expires[slot] = 0.0
 			continue
 		if age >= limit:
