@@ -7,11 +7,12 @@ const FlightInput = (() => {
     return [Math.round(width * scale), Math.round(height * scale)];
   }
 
-  function bind({ movePad, lookPad, stick, liftButtons, active, send }) {
+  function bind({ movePad, lookPad, stick, liftButtons, active, send, onZoom }) {
     const knob = stick.firstElementChild;
     const radius = 44, deadZone = .055;
-    let mover = null, viewer = null, anchorX = 0, anchorY = 0;
-    let lastX = 0, lastY = 0, radiansPerPx = 0;
+    let mover = null, anchorX = 0, anchorY = 0;
+    const viewers = new Map();
+    let pinchSpan = 0, radiansPerPx = 0;
     let x = 0, y = 0, dx = 0, dy = 0, scheduled = 0;
     const lifts = new Map();
 
@@ -62,22 +63,38 @@ const FlightInput = (() => {
       if (event.pointerId !== mover) return;
       mover = null; x = y = 0; home(); queue();
     });
+    function currentSpan() {
+      const pts = [...viewers.values()];
+      return pts.length === 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+    }
     on(lookPad, event => {
-      if (viewer !== null) return false;
-      viewer = event.pointerId;
-      lastX = event.clientX; lastY = event.clientY;
+      if (viewers.size >= 2) return false;
+      viewers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const rect = lookPad.parentElement.getBoundingClientRect();
       radiansPerPx = 2.75/Math.max(1,Math.min(rect.width,rect.height));
+      if (viewers.size === 2) pinchSpan = currentSpan();
       return true;
     }, event => {
-      if (event.pointerId !== viewer) return;
-      dx += (event.clientX-lastX)*radiansPerPx;
-      dy += (event.clientY-lastY)*radiansPerPx;
-      lastX = event.clientX; lastY = event.clientY;
-      queue();
+      const prev = viewers.get(event.pointerId);
+      if (!prev) return;
+      const nx = event.clientX, ny = event.clientY;
+      if (viewers.size === 1) {
+        dx += (nx - prev.x) * radiansPerPx;
+        dy += (ny - prev.y) * radiansPerPx;
+        prev.x = nx; prev.y = ny;
+        queue();
+      } else if (viewers.size === 2) {
+        prev.x = nx; prev.y = ny;
+        const nextSpan = currentSpan();
+        if (pinchSpan > 12 && onZoom) {
+          const rect = lookPad.parentElement.getBoundingClientRect();
+          const deltaDist = -(nextSpan - pinchSpan) * (6.8 / Math.max(1, Math.min(rect.width, rect.height)));
+          if (Math.abs(deltaDist) > 0.001) onZoom(deltaDist);
+        }
+        pinchSpan = nextSpan;
+      }
     }, event => {
-      if (event.pointerId !== viewer) return;
-      viewer = null;
+      if (viewers.delete(event.pointerId) && viewers.size < 2) pinchSpan = 0;
     });
     for (const button of liftButtons) on(button, event => {
       lifts.set(event.pointerId, Number(button.dataset.rise)); queue(); return true;
@@ -86,7 +103,7 @@ const FlightInput = (() => {
     });
     return function reset() {
       if (scheduled) cancelAnimationFrame(scheduled);
-      scheduled = 0; mover = viewer = null; lifts.clear();
+      scheduled = 0; mover = null; viewers.clear(); pinchSpan = 0; lifts.clear();
       x = y = dx = dy = 0; home(); flush();
     };
   }
