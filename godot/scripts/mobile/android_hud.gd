@@ -12,6 +12,7 @@ const UI_PATH := "user://ui.cfg"
 const REGIONS := {"forest":"魔法森林","lake":"雾之湖","shrine":"博丽神社","ridge":"妖怪之山"}
 const THEMES := ["stg","note","wa","classic"]
 const THEME_NAMES := {"stg":"原作","note":"手账","wa":"和风","classic":"经典"}
+const ROUTE_FONT := preload("res://scripts/mobile/Routes.otf")
 const BODY_FONT := preload("res://scripts/mobile/NativeHud.otf")
 const MANOR_FONT := preload("res://scripts/interior/scarlet_ui.otf")
 const LIBRARY_FONT := preload("res://scripts/patchouli/Voile.otf")
@@ -400,6 +401,12 @@ func _tex(name: String) -> Texture2D:
 func _title_font() -> Font:
 	return HAND_FONT if ui_theme == "note" else (BRUSH_FONT if ui_theme in ["wa","stg"] else BODY_FONT)
 
+func _route_font(base: Font) -> Font:
+	var result := FontVariation.new()
+	result.base_font = base
+	result.fallbacks = [ROUTE_FONT]
+	return result
+
 func _text_font() -> Font:
 	return HAND_FONT if ui_theme == "note" else BODY_FONT
 
@@ -482,7 +489,7 @@ func _build() -> void:
 	# from the in-game story fonts without mutating the active skin resource.
 	indoor_title = FontVariation.new()
 	indoor_title.base_font = _title_font()
-	indoor_title.fallbacks = [LIBRARY_FONT, MANOR_FONT, preload("res://scripts/ui/JourneyUI.otf")]
+	indoor_title.fallbacks = [LIBRARY_FONT, MANOR_FONT, ROUTE_FONT, preload("res://scripts/ui/JourneyUI.otf")]
 	_safe_area.call_deferred()
 
 	# Top-left: collapsible minimap + persistent Marisa HP (3) & P (200) card.
@@ -1872,7 +1879,10 @@ func _show_circle(cid: String) -> void:
 	for c in circles:
 		if c is Dictionary and str(c.get("id", "")) == cid:
 			title = str(c.get("name", title))
-	bag_rows.add_child(_panel_label("✦ " + title, 28, true))
+	var route_font := _route_font(_title_font())
+	var heading_label := _panel_label("✦ " + title, 28, true)
+	heading_label.add_theme_font_override("font", route_font)
+	bag_rows.add_child(heading_label)
 	var respawn_id := str(save_data.get("last_circle", ""))
 	bag_rows.add_child(_panel_label("⇅ 上下滑动查看全部内容 · ①休息 ②整备 ③传送 ④炼药", 14))
 	_button(bag_rows, "① 休息 · 恢复所有生命 (%d/3)" % current_hp, func(): world._command(["circle_rest", 0]); _show_circle(cid), false)
@@ -1907,14 +1917,33 @@ func _show_circle(cid: String) -> void:
 				rainbow_row.icon = preload("res://scripts/mobile/rainbow.svg")
 				rainbow_row.add_theme_constant_override("icon_max_width",30)
 	bag_rows.add_child(_panel_label("③ 传送 · 前往已激活魔法阵（传送后自动设为复活点）", 19, true))
+	var areas := {}
 	for c in circles:
 		if not (c is Dictionary): continue
-		var tid := str(c.get("id", ""))
-		var tname := str(c.get("name", tid))
-		var tactive := bool(c.get("active", false))
-		var suffix := " · 当前" if tid == cid else (" · 复活点" if tid == respawn_id else "")
-		var tbtn := _button(bag_rows, ("✦ " if tactive else "◇ ") + tname + (suffix if tactive else "（未激活）"), func(): bag.hide(); world._command(["teleport", tid]), false)
-		tbtn.disabled = (not tactive) or (tid == cid)
+		var area := str(c.get("region", "其他"))
+		if not areas.has(area): areas[area] = []
+		areas[area].append(c)
+	for area: String in areas:
+		var stops: Array = areas[area]
+		var count := 0
+		var rows := VBoxContainer.new()
+		rows.hide()
+		for c: Dictionary in stops:
+			var tid := str(c.id)
+			var tactive := bool(c.active)
+			if tactive: count += 1
+			if tid == cid: rows.show()
+			var suffix := " · 当前" if tid == cid else (" · 复活点" if tid == respawn_id else "")
+			var stop_title := ("✦ " if tactive else "◇ ") + str(c.short) + (suffix if tactive else "（未激活）")
+			stop_title += "   X %d  Z %d" % [int(c.x), int(c.z)]
+			var tbtn := _button(rows, stop_title, func(): bag.hide(); world._command(["teleport", tid]), false)
+			tbtn.add_theme_font_override("font", route_font)
+			tbtn.disabled = not tactive or tid == cid
+		var heading := "%s　%d / %d 已激活" % [area, count, stops.size()]
+		if rows.visible: heading += " · 当前区域"
+		var toggle := _button(bag_rows, heading, func(): rows.visible = not rows.visible, false)
+		toggle.add_theme_font_override("font", route_font)
+		bag_rows.add_child(rows)
 	bag_rows.add_child(_panel_label("④ 炼药 · 调制药剂与魔法", 19, true))
 	_button(bag_rows, "打开炼药台配方", func(): _show_bag("alchemy"), false)
 	_button(bag_rows, "关闭", bag.hide, false)
@@ -2143,7 +2172,7 @@ func interior_mode(active: bool) -> void:
 	if boss_line.has_meta("gate"): boss_line.remove_meta("gate")
 	boss_line.add_theme_font_override("font",_title_font())
 	boss_caption.add_theme_font_override("font",_title_font())
-	lock_label.add_theme_font_override("font",_text_font())
+	lock_label.add_theme_font_override("font",_route_font(_text_font()))
 	boss_strip.hide()
 	position(player_xz.x,player_xz.y,player_yaw_now)
 	_refresh_stats()

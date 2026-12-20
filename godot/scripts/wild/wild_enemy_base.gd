@@ -8,7 +8,7 @@ const Field = preload("res://scripts/boss/ice_field.gd")
 const FADE_SECONDS := .9
 const POP_SECONDS := .32
 
-var species := Species.FAIRY
+var species: int = Species.FAIRY
 var max_hp := 30
 var hp := 0
 var hit_radius := .5

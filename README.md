@@ -4,6 +4,12 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.35.0 · 山路与野遇**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=350) · [站点和小怪清单](docs/release-v0.35.0.md)
+
+六个室外区域各新增 3 个传送点和 4 种当地小怪。共 23 个传送点，菜单按区域分组，保留原存档。前往妖怪之山时，可从北谷登山路一路点亮山脚、半山、峰顶和北岭。
+
+## 往期版本
+
 **v0.34.0 · 绘卷同调：UI 风格统一、四技能上限与 Android 高画质稳定修复**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=340) · [GitHub 发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.34.0) · [更新说明](docs/release-v0.34.0.md)
 
 为手账／原作／和风三套皮肤定制「疾风」「华彩」「横坐」配套图标并重绘藏书快捷栏（下移避开角色头部、移除移动端键盘提示）；限制一次最多同时携带 4 个技能（超出须在已激活传送点整备更换，触控圆弧动态排布 4 格）；进一步消除 Android 切换高画质时的 GLES 3.0 着色器重编译、阴影 FBO 重建与回调内同步改分辨率闪退根因。

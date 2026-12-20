@@ -1,6 +1,8 @@
 extends SceneTree
 ## Run from desktop Godot before export. Pack the same surfaces and materials.
 const Models = preload("res://scripts/wild/wild_models.gd")
+const LocalModels = preload("res://scripts/wild/regional_models.gd")
+const Catalog = preload("res://scripts/wild/regional_catalog.gd")
 const Loot = preload("res://scripts/wild/wild_loot.gd")
 const DEST := "res://android_meshes"
 
@@ -10,6 +12,8 @@ func _initialize() -> void:
 	Models.sunflower_fairy()
 	Models.phantom()
 	Models.kedama()
+	for index in Catalog.KEYS.size():
+		LocalModels.make(index)
 	Models.tile()
 	for k in range(Loot.Kind.DEW, Loot.Kind.ECTOPLASM + 1):
 		Models.drop(k)

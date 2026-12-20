@@ -8,6 +8,9 @@ const Fairy = preload("res://scripts/wild/wild_fairy.gd")
 const Kedama = preload("res://scripts/wild/wild_kedama.gd")
 const Sunflower = preload("res://scripts/wild/wild_sunflower.gd")
 const Phantom = preload("res://scripts/wild/wild_phantom.gd")
+const Catalog = preload("res://scripts/wild/regional_catalog.gd")
+const Regional = preload("res://scripts/wild/wild_regional.gd")
+const LocalModels = preload("res://scripts/wild/regional_models.gd")
 const Models = preload("res://scripts/wild/wild_models.gd")
 const Batch = preload("res://scripts/wild/wild_batch.gd")
 const Loot = preload("res://scripts/wild/wild_loot.gd")
@@ -18,8 +21,8 @@ const Geography = preload("res://scripts/env/landscape.gd")
 const Pool = preload("res://scripts/combat/combat_pool.gd")
 const S := Base.Species
 const Trace = preload("res://scripts/combat/combat_trace.gd")
-const SPECIES_KEYS := ["fairy", "kedama", "sunflower", "phantom"]
-const REGION_CAP := {"forest": 5, "lake": 5, "shrine": 4, "meadow": 4}
+static var SPECIES_KEYS := ["fairy", "kedama", "sunflower", "phantom"] + Catalog.KEYS
+const REGION_CAP := {"forest": 5, "lake": 5, "shrine": 4, "scarlet": 4, "mountain": 5, "meadow": 4}
 const SPAWN_NEAR := 24.0
 const SPAWN_FAR := 68.0
 const RECYCLE := 115.0
@@ -87,16 +90,7 @@ func _ready() -> void:
 	var scripts := {S.FAIRY: Fairy, S.KEDAMA: Kedama, S.SUNFLOWER: Sunflower, S.PHANTOM: Phantom}
 	var meshes := {S.FAIRY: Models.fairy(), S.KEDAMA: Models.kedama(), S.SUNFLOWER: Models.sunflower_fairy(), S.PHANTOM: Models.phantom()}
 	for species: int in sizes:
-		var list: Array[Base] = []
-		var script: GDScript = scripts[species]
-		for i in int(sizes[species]):
-			var foe: Base = script.new()
-			foe.name = "Wild%s%02d" % [SPECIES_KEYS[species].capitalize(), i]
-			add_child(foe)
-			foe.retire()
-			list.append(foe)
-		pools[species] = list
-		_bodies[species] = Batch.new(self, "Wild%sBodies" % SPECIES_KEYS[species].capitalize(), meshes[species], int(sizes[species]), 2.5)
+		_create_pool(species, scripts[species], meshes[species], sizes[species])
 	_motes = Batch.new(self, "WildMotes", Models.mote(), MOTE_CAPACITY, 1.0)
 	_mote_pos.resize(MOTE_CAPACITY)
 	_mote_vel.resize(MOTE_CAPACITY)
@@ -104,6 +98,23 @@ func _ready() -> void:
 	_mote_life.resize(MOTE_CAPACITY)
 	_mote_kind.resize(MOTE_CAPACITY)
 	_mote_seed.resize(MOTE_CAPACITY)
+
+func _create_pool(species: int, script: GDScript, mesh: Mesh, size: int) -> void:
+	var list: Array[Base] = []
+	var prefix := "Wild" + str(SPECIES_KEYS[species]).capitalize().replace(" ", "")
+	for i in size:
+		var foe: Base = script.new()
+		foe.name = prefix + "%02d" % i
+		add_child(foe)
+		foe.retire()
+		list.append(foe)
+	pools[species] = list
+	_bodies[species] = Batch.new(self, prefix + "Bodies", mesh, size, 2.5)
+
+func target_name(target: Node) -> String:
+	if target is Regional:
+		return Catalog.NAMES[target.variant]
+	return "野外妖怪"
 
 func configure(world: Node, caster: Node) -> void:
 	stage = world
@@ -116,6 +127,9 @@ func configure(world: Node, caster: Node) -> void:
 		if action in ["offer", "alchemy", "hotpot"]:
 			_safe_points.append(place.pos)
 			_safe_radii.append(SHRINE_SAFE if action == "offer" else ALCHEMY_SAFE)
+	for circle: Dictionary in stage.shrines.circles:
+		_safe_points.append(circle.pos)
+		_safe_radii.append(12.0)
 	reset()
 
 func reset() -> void:
@@ -184,7 +198,8 @@ func step(dt: float) -> void:
 
 func boss_lock() -> bool:
 	var gate: Node = stage.get("meiling_story") if stage else null
-	return (is_instance_valid(gate) and gate.fight.active) or combat.rumia.active or combat.encounter.active or combat.rumia.level > .01 or combat.encounter.barrier.level > .01
+	var ridge: Node = stage.get("aya_story") if stage else null
+	return (is_instance_valid(ridge) and ridge.fight.active) or (is_instance_valid(gate) and gate.fight.active) or combat.rumia.active or combat.encounter.active or combat.rumia.level > .01 or combat.encounter.barrier.level > .01
 
 func clock_time() -> float:
 	return combat.rumia.clock_time()
@@ -280,7 +295,7 @@ func _spawn_tick(dt: float, player: Vector3) -> void:
 	if spawn_wait > 0.0:
 		return
 	spawn_wait = 0.55
-	if groups.size() >= max_groups():
+	if groups.size() >= max_groups() or in_safe_zone(player):
 		return
 	var phase := Clock.phase_at(clock_time())
 	var spawned_this_tick := 0
@@ -295,7 +310,7 @@ func _spawn_tick(dt: float, player: Vector3) -> void:
 		if region_count(region) >= int(REGION_CAP.get(region, 4)):
 			continue
 		var tags: Array = habitat.tags
-		var species := _choose(tags, phase)
+		var species := _choose(tags, phase, region)
 		if species < 0:
 			continue
 		var anchor := anchor_at(xz, species, tags)
@@ -318,53 +333,58 @@ func region_count(region: String) -> int:
 			n += 1
 	return n
 
-## Habitat tags: forest trail/woods/edge/deep/glade, lake shore/slope/water/trail,
-## shrine outskirts/backhill. Empty when nothing lives here.
+## The mansion and its switchback approach sit inside the lake area in the atlas.
+func region_at(xz: Vector2) -> String:
+	if xz.distance_squared_to(Vector2(370, -1860)) <= 280.0 * 280.0:
+		var path := Geometry2D.get_closest_point_to_segment(xz, Vector2(234, -1688), Vector2(340, -1780))
+		if xz.distance_squared_to(Vector2(370, -1860)) <= 155.0 * 155.0 or xz.distance_squared_to(path) < 55.0 * 55.0:
+			return "scarlet"
+	var area: String = stage.geo.area(xz)
+	if area == "ridge": return "mountain"
+	if area == "valley": return "meadow"
+	return area
+
 func habitat_at(xz: Vector2) -> Dictionary:
+	if xz.distance_to(Geography.SHRINE) <= 34.0:
+		return {}
 	var geo = stage.geo
 	var tags: Array[String] = []
-	var region := ""
-	var to_shrine := xz.distance_to(Geography.SHRINE)
-	var road: bool = geo.path_distance(xz) < 7.0
-	if to_shrine < 175.0:
-		if to_shrine > 34.0:
-			region = "shrine"
+	var region := region_at(xz)
+	if geo.path_distance(xz) < 7.0:
+		tags.append("trail")
+	match region:
+		"shrine":
 			tags.append("outskirts")
-			if xz.y < Geography.SHRINE.y - 20.0:
-				tags.append("backhill")
-			if road:
-				tags.append("trail")
-	elif geo.forest_weight(xz) > .16:
-		region = "forest"
-		var w: float = geo.forest_weight(xz)
-		if road: tags.append("trail")
-		elif w > .42: tags.append("woods")
-		if w < .64: tags.append("edge")
-		if w > .72: tags.append("deep")
-		if w > .38 and _open_ground(xz): tags.append("glade")
-	else:
-		var coast: float = geo.coast(xz)
-		var h: float = geo.atlas_height(xz)
-		if coast < 280.0 and xz.x > -1200.0 and xz.y > -2300.0 and xz.y < 1400.0:
-			region = "lake"
+			if xz.y < Geography.SHRINE.y - 20.0: tags.append("backhill")
+		"forest":
+			var w: float = geo.forest_weight(xz)
+			if "trail" not in tags and w > .42: tags.append("woods")
+			if w < .64: tags.append("edge")
+			if w > .72: tags.append("deep")
+			if w > .38 and _open_ground(xz): tags.append("glade")
+		"lake":
+			var coast: float = geo.coast(xz)
+			var h: float = geo.atlas_height(xz)
 			if h < -1.2 and coast < -20.0:
 				tags.append("water")
-				if coast > -150.0:
-					tags.append("edge")
+				if coast > -150.0: tags.append("edge")
 			elif h >= -1.2 and h < 32.0 and coast < 180.0:
 				tags.append("shore")
 				if h > 1.2: tags.append("slope")
-		if road:
-			region = "lake"
-			tags.append("trail")
 	if tags.is_empty():
-		region = "meadow"
-		tags.append("edge")
-		tags.append("woods")
-		tags.append("slope")
+		tags.append_array(["edge", "woods", "slope"])
 	return {"region": region, "tags": tags}
 
-func _choose(tags: Array, phase: int) -> int:
+func _choose(tags: Array, phase: int, region := "") -> int:
+	var index := Catalog.AREAS.find(region)
+	if index >= 0 and _rng.randf() < .62:
+		var first := Catalog.FIRST + index * Catalog.PER_AREA
+		# Prefer a species that is not already in the nearby groups.
+		var choices := [first, first + 1, first + 2, first + 3]
+		for group in groups:
+			if not group.leaving: choices.erase(group.species)
+		if not choices.is_empty():
+			return choices[_rng.randi_range(0, choices.size() - 1)]
 	var options: Array[int] = []
 	var weights: Array[float] = []
 	var homes := {S.FAIRY: ["shore", "outskirts", "edge"], S.KEDAMA: ["trail", "woods"],
@@ -373,13 +393,16 @@ func _choose(tags: Array, phase: int) -> int:
 	for species: int in homes:
 		if not phase_allows(species, phase):
 			continue
+		# Shared enemies keep their time windows and prefer their usual terrain.
+		var weight := .18
 		for tag: String in homes[species]:
 			if tag in tags:
-				options.append(species)
-				weights.append(rarity[species])
+				weight = 1.0
 				break
+		options.append(species)
+		weights.append(float(rarity[species]) * weight)
 	if options.is_empty():
-		return -1
+		return S.KEDAMA
 	var total := 0.0
 	for w in weights:
 		total += w
@@ -393,7 +416,7 @@ func _choose(tags: Array, phase: int) -> int:
 func anchor_at(xz: Vector2, species: int, tags: Array) -> Vector3:
 	var ground: float = stage._camera_floor(Vector3(xz.x, 0.0, xz.y))
 	var lift := {S.FAIRY: 2.4, S.KEDAMA: 1.7, S.SUNFLOWER: 3.0, S.PHANTOM: 2.6}
-	var height: float = lift[species]
+	var height: float = lift.get(species, 2.85)
 	if "water" in tags:
 		height = 2.2
 	return Vector3(xz.x, ground + height, xz.y)
@@ -458,6 +481,13 @@ func spawn_group(species: int, anchor: Vector3, region: String) -> Dictionary:
 			if _rng.randf() < .25:
 				var a := _rng.randf() * TAU
 				plan.append([S.PHANTOM, Vector3(cos(a), .3, sin(a)) * 12.0, 0])
+		_:
+			if region.is_empty() or Catalog.area_of(species) != region or region_at(Vector2(anchor.x, anchor.z)) != region:
+				return {}
+			var variant := species - Catalog.FIRST
+			if not pools.has(species):
+				_create_pool(species, Regional, LocalModels.make(variant), REGION_CAP[region])
+			plan.append([species, Vector3.ZERO, variant])
 	for entry: Array in plan:
 		var foe := _acquire(int(entry[0]))
 		if foe == null:
@@ -524,7 +554,7 @@ func _defeat(foe: Base) -> void:
 	defeated += 1
 	stage.pack.record_defeat(SPECIES_KEYS[foe.species])
 	_journal_dirty = true
-	var mote_kind: int = [1, 3, 0, 2][foe.species]
+	var mote_kind: int = [1, 3, 0, 2][foe.species % 4]
 	_burst_motes(at, mote_kind, 16 if foe.species == S.SUNFLOWER else 9, 2.8)
 	combat._sound("retreat")
 	combat.pool.burst(at, false, true)
@@ -533,7 +563,7 @@ func _defeat(foe: Base) -> void:
 
 ## ice_field callbacks
 func strike() -> void:
-	if immune > 0.0:
+	if immune > 0.0 or in_safe_zone(core()):
 		return
 	var at := core()
 	if buffs.absorb():

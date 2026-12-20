@@ -1,6 +1,6 @@
 extends Node3D
 ## Gensokyo teleportation magic circles:
-## Forest of Magic (spawn), Misty Lake shore, Hakurei Shrine entrance, North Youkai Mountain.
+## Keep the first five IDs and their order stable for old saves.
 const Geography = preload("res://scripts/env/landscape.gd")
 const CIRCLE_SHADER := preload("res://shaders/boss/boss_magic_circle.gdshader")
 const GUIDE_RADIUS := 68.0
@@ -13,6 +13,24 @@ const DEFINITIONS := [
 	{"id": "shrine", "name": "博丽神社 · 参道魔法阵", "short": "博丽神社"},
 	{"id": "scarlet_gate", "name": "红魔馆 · 门前魔法阵", "short": "红魔馆"},
 	{"id": "mountain", "name": "妖怪之山 · 北岭魔法阵", "short": "妖怪之山北面"},
+	{"id": "forest_west", "name": "魔法森林 · 西林深处", "short": "西林深处", "xz": Vector2(-3780, 1050)},
+	{"id": "forest_north", "name": "魔法森林 · 北林山口", "short": "北林山口", "xz": Vector2(-3221, 399)},
+	{"id": "forest_east", "name": "魔法森林 · 东林小径", "short": "东林小径", "xz": Vector2(-2195, 861)},
+	{"id": "lake_west", "name": "雾之湖 · 西岸路口", "short": "西岸路口", "xz": Vector2(-705, 674)},
+	{"id": "lake_east", "name": "雾之湖 · 东湖小岛", "short": "东湖小岛", "xz": Vector2(372, 228)},
+	{"id": "lake_north", "name": "雾之湖 · 北湖小岛", "short": "北湖小岛", "xz": Vector2(-365, -1512)},
+	{"id": "shrine_south", "name": "博丽神社 · 山下参道", "short": "山下参道", "xz": Vector2(2051, 823)},
+	{"id": "shrine_west", "name": "博丽神社 · 西山坡", "short": "西山坡", "xz": Vector2(1910, 735)},
+	{"id": "shrine_north", "name": "博丽神社 · 神社后山", "short": "神社后山", "xz": Vector2(2080, 519)},
+	{"id": "scarlet_shore", "name": "红魔馆 · 湖岸入口", "short": "湖岸入口", "xz": Vector2(234, -1688)},
+	{"id": "scarlet_bend", "name": "红魔馆 · 山路转角", "short": "山路转角", "xz": Vector2(309, -1754)},
+	{"id": "scarlet_garden", "name": "红魔馆 · 花园外侧", "short": "花园外侧", "xz": Vector2(389, -1843)},
+	{"id": "mountain_foot", "name": "妖怪之山 · 山脚入口", "short": "山脚入口", "xz": Vector2(-4097, -2430)},
+	{"id": "mountain_pass", "name": "妖怪之山 · 半山风口", "short": "半山风口", "xz": Vector2(-4986, -3330)},
+	{"id": "mountain_peak", "name": "妖怪之山 · 峰顶山道", "short": "峰顶山道", "xz": Vector2(-5442, -4525)},
+	{"id": "meadow_west", "name": "河谷原野 · 西谷小径", "short": "西谷小径", "xz": Vector2(-1280, 630)},
+	{"id": "meadow_east", "name": "河谷原野 · 东谷参道", "short": "东谷参道", "xz": Vector2(1260, 760)},
+	{"id": "meadow_north", "name": "河谷原野 · 北谷登山路", "short": "北谷登山路", "xz": Vector2(-3550, -1030)},
 ]
 
 var stage: Node
@@ -40,10 +58,17 @@ func setup(world: Node) -> void:
 	}
 	for def: Dictionary in DEFINITIONS:
 		var id: String = str(def.id)
-		var xz: Vector2 = coords[id]
+		var xz: Vector2 = coords.get(id, def.get("xz"))
 		var pos: Vector3 = geo.point(xz)
 		pos.y = maxf(pos.y, 0.08) + 0.12
 		var entry := _build_circle(id, str(def.name), str(def.short), pos)
+		entry["region"] = str(def.name).get_slice(" · ", 0)
+		if def.has("xz"):
+			# Tilt only the ground rune. Beacons and labels stay upright on slopes.
+			var dx := geo.height(xz + Vector2.RIGHT * 3.5) - geo.height(xz - Vector2.RIGHT * 3.5)
+			var dz := geo.height(xz + Vector2.DOWN * 3.5) - geo.height(xz - Vector2.DOWN * 3.5)
+			var normal := Vector3(-dx, 7.0, -dz).normalized()
+			entry.disc.basis = Basis(Quaternion(Vector3.UP, normal)) * entry.disc.basis
 		circles.append(entry)
 	sync_visuals()
 
@@ -123,7 +148,10 @@ func _build_circle(id: String, title: String, short_name: String, pos: Vector3) 
 	# Floating world label visible when approaching
 	var label := Label3D.new()
 	label.text = title
-	label.font = preload("res://scripts/mobile/NativeHud.otf")
+	var label_font := FontVariation.new()
+	label_font.base_font = preload("res://scripts/mobile/NativeHud.otf")
+	label_font.fallbacks = [preload("res://scripts/mobile/Routes.otf")]
+	label.font = label_font
 	label.font_size = 44
 	label.outline_size = 9
 	label.pixel_size = 0.011
@@ -228,6 +256,10 @@ func step(dt: float, player_pos: Vector3) -> void:
 
 	for c in circles:
 		var id: String = str(c.id)
+		var nearby := player_pos.distance_squared_to(c.pos) <= 240.0 * 240.0 or id == _activating_id
+		c.node.visible = nearby
+		if not nearby:
+			continue
 		var active := is_activated(id)
 		if active != bool(c.get("last_active", false)):
 			sync_visuals()
@@ -291,7 +323,7 @@ func radar_entries(player_pos: Vector3) -> Array:
 		var id: String = str(c.id)
 		var active := is_activated(id)
 		var dist := Vector2(player_pos.x - c.pos.x, player_pos.z - c.pos.z).length()
-		if active or dist <= GUIDE_RADIUS * 1.35:
+		if active or dist <= (900.0 if id.begins_with("mountain") or id == "meadow_north" else 350.0):
 			out.append([roundi(c.pos.x), roundi(c.pos.z), 4 if active else 3])
 	return out
 
@@ -303,6 +335,7 @@ func metadata_list() -> Array:
 			"id": id,
 			"name": str(c.name),
 			"short": str(c.short),
+			"region": str(c.region),
 			"x": roundi(c.pos.x),
 			"z": roundi(c.pos.z),
 			"active": is_activated(id),

@@ -47,7 +47,7 @@ const RECIPES := {
 	29: {"station": "alchemy", "parts": {24: 2, 14: 1}},
 	30: {"station": "alchemy", "parts": {26: 1, 25: 1, 22: 1}},
 }
-const WILD_KEYS := ["points", "fairy", "kedama", "sunflower", "phantom", "offerings"]
+static var WILD_KEYS := ["points", "fairy", "kedama", "sunflower", "phantom", "offerings"] + preload("res://scripts/wild/regional_catalog.gd").KEYS
 const GOALS := ["hotpot", "alchemy", "ridge", "visit"]
 
 var study := preload("res://scripts/patchouli/study.gd").new()

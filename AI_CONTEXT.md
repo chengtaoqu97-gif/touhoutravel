@@ -1,5 +1,14 @@
 # AI_CONTEXT
 
+## v0.35.0 · 山路与野遇（Godot 4.6.3 Compatibility）
+
+- 在 v0.34.0 的基础上，为魔法森林、雾之湖、博丽神社、红魔馆外、妖怪之山、河谷原野各新增 3 个传送点，共 23 个。详见 [区域清单](docs/release-v0.35.0.md)。保留原有 5 个 ID 和顺序，存档继续沿用 activated_circles 和 last_circle。
+- teleport_shrines.gd 输出 region 分组和坐标。Web flight-panel-v35.0.js 与 Android HUD 均按区域折叠，默认展开当前位置。北谷登山路和妖怪之山的未激活标记探测距离提高到 900 米，其余 350 米。远处法阵暂停视觉更新。Routes.otf 为 Noto Sans CJK SC 补字子集，许可见 licenses/OFL-Noto-Sans-CJK.txt。
+- regional_catalog.gd 中每区 4 个稳定存档键，依次对应 wild_regional.gd 行为、regional_models.gd 造型及 android_meshes/regional_XX.res。改模型后在桌面执行 godot --headless --path godot --script ../android/bake_wild.gd。新增 24 种野怪按需创建对象池，每种 1 个 MultiMesh，复用原弹幕池和总组数上限。
+- wild_ecology.gd 以 geo.area 和红魔馆外的专属范围判断区域，生成和移动时均检查边界，通用种保留昼夜限制。法阵周围 12 米保护，射命丸文战斗期间清退野怪。未改动室内剧情。
+- 回归入口为 tests/v35_routes.gd，覆盖普通模式和 -- --native-ui、落点、存档、分组交互、自然刷新、区域限制、弹幕、掉落与计数。另有 tests/v34_fixes.gd 和 tests/world_chests.gd。旧 tests/wild_ecology.gd 在上版即有与实际参数不符的断言。
+- Web 使用 v35.0 分块和原 v26.0 运行时，部署到 gh-pages。Android Parallel 版本为 350 / 0.35.0，包名不变。Web 与原生包均需从上一版已发布 PCK 保留红美铃的运行时 .scn 和 .import，禁止单独公开模型。原生 APK 执行 compact_gles.py、16 KB 对齐，发布前核对旧并行版证书并签名。签名材料不得进入仓库。
+
 ## v0.34.0 · 绘卷同调：UI 风格统一、四技能上限与 Android 高画质稳定修复（Godot 4.6.3 Compatibility）
 
 - **UI 风格全皮肤统一**：生成 `godot/ui/themes/{note,stg,wa}/{wind,rainbow,seat}.png` 与 `dist/assets/ui/{note,stg,wa}/*.webp`（精确复用各皮肤纸底／木纹／朱框／圆盘），`android_hud.gd` 统一 `wind`/`rainbow` 尺寸为标准技能键、`seat` 在非 `classic` 皮肤使用图标按键，`_layout_skill_arc()` 动态排布最多 4 个已携带技能；重绘 `patchouli/outdoor.gd`、室内 `book_button`/`cycle_button` 及 Web `.combat-folio` 适配四皮肤并下移至 `-68`，移动端去掉 `K`/`U` 键位前缀。

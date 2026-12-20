@@ -524,7 +524,7 @@ func _update_lock_target() -> void:
 				best_label = "守护妖精" if target.get("orbit_radius") != null else "阴阳靶"
 				best_vel = target.velocity if target.get("velocity") != null else Vector3.ZERO
 			else:
-				best_label = "野外妖怪"
+				best_label = wild.target_name(target)
 				best_vel = Vector3.ZERO
 	locked_target = best_node
 	locked_name = best_label
