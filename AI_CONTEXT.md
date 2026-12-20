@@ -1,5 +1,15 @@
 # AI_CONTEXT
 
+## v0.36.0 · 林间光影（Godot 4.6.3 Compatibility）
+
+- [本版更新](docs/release-v0.36.0.md)以 v0.35.0 为基础。地图、采集规则、角色、操作和存档格式保持原样。
+- 在仓库根执行 `godot --headless --path godot --script ../tools/bake_surface_marks.gd` 可重建 512×512 的 surface_marks.png。RGBA 分别记录草叶笔触、碎石高度、落叶高度和树冠间隙。按线性数据读取，开启 mipmap，关闭 fix_alpha_border。atlas_ground 与 scarlet_surfaces 共用此图。
+- 林道近景对道路距离做插值。日照控制林间光斑，远景与流畅档降低采样。nature.gd 用一个 MultiMesh 处理蘑菇贴地阴影，随节点离树隐藏，重新长出时复用原槽位。
+- regional_forest 为枝干生成环绕 UV，foliage_lighting 统一树叶明暗。shrine_surfaces 处理木纹、朱漆与瓦釉。scarlet_surfaces 以 estate_origin 计算砖墙、彩窗和入口灯光。day_lighting 调整晨昏补光和林雾，安卓继续用固定阴影设置，未新增灯光节点。
+- 回归脚本 tests/v36_surfaces.gd 可在无窗口模式检查采集与昼夜，使用 Compatibility 图形环境时还会核对贴图 mipmap 和阴影实例位置。另测 visual_budget、mountain_trees、v34_fixes、v35_routes 和 WebGL 启动。安卓尚未真机验证。
+- Web 使用 v36.0 清单和 v26.0 运行时。web_chunks.py 可复用已校验的 v35.0 分块。重新打包前将 gh-pages 的 boot-v35.0.json 和对应分块放入 dist/world。发布和清理旧版本时须保留新清单引用的旧文件，避免误删。Pages 空间已接近上限。
+- Android Parallel 版本为 360 / 0.36.0。两端继续保留上一版红美铃运行时资源，仅放入游戏包。执行 compact_gles.py、16 KB 对齐、原并行版证书比对和签名验证。签名材料保留在仓库之外。
+
 ## v0.35.0 · 山路与野遇（Godot 4.6.3 Compatibility）
 
 - 在 v0.34.0 的基础上，为魔法森林、雾之湖、博丽神社、红魔馆外、妖怪之山、河谷原野各新增 3 个传送点，共 23 个。详见 [区域清单](docs/release-v0.35.0.md)。保留原有 5 个 ID 和顺序，存档继续沿用 activated_circles 和 last_circle。

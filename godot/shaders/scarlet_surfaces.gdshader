@@ -7,12 +7,14 @@ render_mode cull_back;
 uniform sampler2D pigment : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D patina : repeat_enable, filter_linear_mipmap;
-uniform sampler2D grit : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D grit : repeat_enable, filter_linear_mipmap;
 uniform int finish = 0;
 uniform float ground_y = 22.75;
 global uniform float genso_visual_quality;
 global uniform float genso_daylight;
 global uniform float genso_dusk;
+global uniform vec3 genso_sun_direction;
+uniform vec2 estate_origin;
 varying vec3 point;
 
 void vertex() {
@@ -43,7 +45,13 @@ void fragment() {
 	float sky=clamp(dot(normalize(NORMAL),VIEW),0.,1.);
 	vec3 tone=vec3(.5);
 	vec2 projected=point.xz+vec2(.27,-1.)*y;
+	// Keep vertical weathering on the masonry even along the side wings.
+	vec2 side_uv=vec2(point.z-estate_origin.y,y);
+	vec2 front_uv=vec2(point.x-estate_origin.x,y);
 	vec2 grain_uv=projected*vec2(.085,.060);
+	if (finish<3 || finish==6 || finish==8) {
+		grain_uv=(abs(face.z)>abs(face.x) ? front_uv : side_uv)*vec2(.155,.048);
+	}
 	if (finish!=5 && genso_visual_quality>.28) {
 		tone=texture(patina,grain_uv).rgb;
 	}
@@ -60,10 +68,17 @@ void fragment() {
 		float foot=1.-smoothstep(.06,3.5,y+tone.g*.6);
 		float clay=dot(tex,vec3(.40,.46,.14));
 		float mortar=smoothstep(.33,.60,clay);
-		vec3 glaze=finish==1 ? vec3(.57,.62,.78) : vec3(.78,.83,.87);
+		// Break up the kiln tint at a wider scale than the brick courses.
+		float fired=smoothstep(.27,.72,tone.g*.82+.18*tone.b);
+		vec3 glaze=finish==1 ? vec3(.58,.72,.92) : vec3(.86,.82,.78);
 		paint*=glaze*(1.-.14*foot-.104*pockets*detail);
 		paint=mix(paint,paint*vec3(.73,.90,.79),foot*(.32+.54*tone.b));
-		paint*=1.+(mortar-.36)*.11;
+		paint*=1.+(mortar-.36)*.19;
+		if (finish==1) {
+			float high=clamp(face.y,0.,1.);
+			paint*=mix(vec3(.71,.81,.93),vec3(1.04,1.06,1.15),high);
+			paint+=vec3(.018,.029,.061)*high*(.52+.48*fired);
+		}
 		float value=dot(paint,vec3(.27,.57,.16));
 		paint=mix(paint,vec3(value),finish==1 ? .26 : .14);
 		if(finish==6 || finish==0) {
@@ -72,7 +87,9 @@ void fragment() {
 			float wall_shade=1.-smoothstep(.73,1.7,y);
 			paint*=mix(vec3(.82,.87,.93),vec3(1.01,1.01,.98),wash);
 			paint=mix(paint,paint*vec3(.33,.55,.34),dirt*.56);
-			paint+=vec3(.016,.018,.022)*(1.-wall_shade);
+			paint*=mix(vec3(.72,.79,.92),vec3(1.09,1.03,.91),fired);
+			paint+=vec3(.011,.014,.019)*(1.-wall_shade);
+			paint=mix(paint,paint*vec3(.92,1.07,1.08)+vec3(.058,.049,.037),mortar*.63*proximity);
 		} else if(finish==2) {
 			// Cool stone retains a readable silhouette in the eaves' shade.
 			paint+=vec3(.09,.105,.119)*(.58+clay*.7);
@@ -106,9 +123,14 @@ void fragment() {
 		// warm at night. Keep every mullion from the authored window atlas.
 		float rim=(1.-sky)*(1.-sky);
 		float glint=smoothstep(.06,.48,tex.r);
-		vec3 reflection=vec3(.085,.143,.22)*sun*(.6+rim)*(.65+.35*glint);
+		vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+		float sky_band=smoothstep(-.16,.28,ray.y);
+		vec3 glass_sky=mix(vec3(.041,.068,.081),vec3(.16,.29,.435),sky_band);
+		float sun_glint=smoothstep(.95,.999,dot(ray,genso_sun_direction));
+		vec3 reflection=(glass_sky+vec3(.58,.37,.16)*sun_glint)*sun*(.39+rim)*(.45+.55*glint);
 		paint*=vec3(.78,.74,.92);
-		EMISSION=tex*(vec3(.32,.26,.31)+dusk_lamp*1.18)+reflection;
+		vec3 stained=mix(tex,vec3(dot(tex,vec3(.54,.33,.13)))*vec3(1.,.55,.21),.28);
+		EMISSION=stained*(vec3(.24,.25,.34)+dusk_lamp*1.06)+reflection;
 		METALLIC=.09;
 		rough=.24+.16*(1.-glint);
 	} else {
@@ -127,13 +149,26 @@ void fragment() {
 		rough-=.08*damp;
 		// Retain the original garden texture and its large-scale beds.
 		// One shared near-field grain lookup on the two horizontal mats only.
-		if (genso_visual_quality>.46) {
-			float grit_value=dot(texture(grit,point.xz*.41).rgb,vec3(.23,.61,.16));
-			paint*=1.+clamp((grit_value-.46)*.71,-.19,.19)*detail;
+		if (genso_visual_quality>.28) {
+			vec3 marks=texture(grit,point.xz*.217+tone.rg*.053).rgb;
+			float relief_value=finish==3 ? marks.r-.46 : marks.g-.5;
+			float falloff=1.-smoothstep(14.,52.,-VERTEX.z);
+			paint*=1.+relief_value*(finish==3 ? .76 : 1.24)*falloff;
+			paint*=1.+min(marks.b-.5,0.)*.74*falloff;
+			paint=mix(paint,vec3(.47,.219,.105),max(marks.b-.50,0.)*1.5*falloff);
 		}
 	}
 	if (finish==3 || finish==4 || finish==8) {
 		paint*=1.-rider_contact(point)*smoothstep(.5,.88,face.y);
+	}
+	// The two honey-glass sconces sit beside the entrance arch.
+	// Return warm light to the door surround and steps without OmniLights.
+	if (finish!=5 && (sun<.96 || genso_dusk>.0) && y<12.) {
+		vec2 q=point.xz-estate_origin;
+		vec3 to_lamp=vec3(abs(q.x)-7.9,y-4.81,q.y-22.46);
+		float pool=max(0.,1.-dot(to_lamp,to_lamp)*.017);
+		float dusk=max(1.-sun,genso_dusk*.78);
+		EMISSION+=vec3(1.,.50,.155)*(.22+paint)*pool*pool*.71*dusk;
 	}
 	ALBEDO=max(paint,vec3(.002));
 	ROUGHNESS=rough;

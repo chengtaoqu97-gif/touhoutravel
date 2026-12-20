@@ -5,18 +5,18 @@ const QUALITY := preload("res://scripts/env/visual_budget.gd")
 const Clock = preload("res://scripts/env/day_cycle.gd")
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
 const CLOUD_NOISE := preload("res://summer_cloud_noise.png")
-const SOLAR_DAY := Color("#fff0dc")
+const SOLAR_DAY := Color("#fff1d9")
 const SOLAR_LOW := Color("#ffd2a0")
 const SOLAR_EVENING := Color("#ffad77")
 const MOONLIGHT := Color("#b6ccf5")
 const RIM_DAY := Color("#8cb6ed")
 const RIM_DUSK := Color("#c488b8")
 const RIM_NIGHT := Color("#4f68a8")
-const CLEAR_AMBIENT := Color("#b6cbe4")
+const CLEAR_AMBIENT := Color("#abc9e9")
 const NIGHT_AMBIENT := Color("#91a4d2")
 const DAWN_AMBIENT := Color("#cdc7de")
-const DUSK_AMBIENT := Color("#b9abd0")
-const CLEAR_HAZE := Color("#a6bbd0")
+const DUSK_AMBIENT := Color("#c8b2de")
+const CLEAR_HAZE := Color("#9ab5ce")
 const NIGHT_HAZE := Color("#56698b")
 const DAWN_HAZE := Color("#dfcfc7")
 const DUSK_HAZE := Color("#c6a4b3")
@@ -210,8 +210,8 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	RenderingServer.global_shader_parameter_set("genso_moon_visibility",moon_vis)
 	# Keep the same clock and color progression. A cooler skylight balances the
 	# directional warmth without making the authored skin and foliage fluorescent.
-	var sun_energy:=1.23*smoothstep(-.086,.172,solar.y)*lerpf(.55,1.,daylight)
-	var moon_energy:=.70*night*smoothstep(-.085,.29,lunar.y)
+	var sun_energy:=1.17*smoothstep(-.086,.172,solar.y)*lerpf(.55,1.,daylight)
+	var moon_energy:=.73*night*smoothstep(-.085,.29,lunar.y)
 	var sun_color:=SOLAR_LOW.lerp(SOLAR_DAY,smoothstep(.055,.51,solar.y)).lerp(SOLAR_EVENING,dusk*.83)
 	var sun_shadows:=.97*smoothstep(.016,.32,sun_energy)
 	var moon_shadows:=.88*smoothstep(.008,.32,moon_energy)*(1.-smoothstep(.044,.275,sun_energy))
@@ -230,15 +230,18 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 		rim.visible = false
 	var canopy:=forest_cover*(1.0-smoothstep(4.,160.,clearance))
 	atmosphere.ambient_light_color=NIGHT_AMBIENT.lerp(CLEAR_AMBIENT,daylight).lerp(DAWN_AMBIENT,dawn*.78).lerp(DUSK_AMBIENT,dusk*.65)
-	atmosphere.ambient_light_energy=lerpf(.39,.35,daylight)+.040*dawn+.037*dusk-.038*canopy
+	# Lift shaded eaves when the sun disappears before moonrise. Strong
+	# daylight preserves the contrast of the existing cast shadows.
+	var twilight := (1.-smoothstep(.015,.28,solar.y))*maxf(dawn,dusk)
+	atmosphere.ambient_light_energy=lerpf(.40,.36,daylight)+.05*dawn+.043*dusk+.094*twilight-.025*canopy
 	atmosphere.fog_light_color=NIGHT_HAZE.lerp(CLEAR_HAZE,daylight).lerp(DAWN_HAZE,dawn*.83).lerp(DUSK_HAZE,dusk*.86)
 	atmosphere.fog_light_energy=lerpf(.68,.90,daylight)
 	var altitude_thinning := lerpf(1., .34, smoothstep(100., 1500., clearance))
 	var valley_haze := lerpf(.00035, .00038, daylight) * altitude_thinning
-	atmosphere.fog_density = lerpf(valley_haze, .00164, canopy) * (1. + .34*dawn + .19*dusk)
+	atmosphere.fog_density = lerpf(valley_haze, .00132, canopy) * (1. + .34*dawn + .19*dusk)
 	atmosphere.fog_height_density = .00176 + .0028*dawn + .0014*dusk
 	atmosphere.fog_sun_scatter = .12 + .22*daylight + .32*(dawn+dusk)
-	atmosphere.tonemap_exposure=lerpf(1.02,.905,daylight)+.026*dawn-.11*dusk_arena
+	atmosphere.tonemap_exposure=lerpf(1.03,.91,daylight)+.026*dawn+.032*twilight-.11*dusk_arena
 	film.set_shader_parameter("warmth", maxf(dawn,dusk))
 	return cycle.phase
 

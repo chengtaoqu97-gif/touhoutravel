@@ -35,7 +35,7 @@ func configure(camera: Camera3D, geography: Geography, low: bool) -> void:
 	_material.set_shader_parameter("height_atlas", load("res://atlas_height.png"))
 	_material.set_shader_parameter("slope_atlas", load("res://atlas_slopes.png"))
 	_material.set_shader_parameter("brush_atlas", preload("res://atlas_brush.png"))
-	_material.set_shader_parameter("grass_tile", preload("res://terrain_grass.webp"))
+	_material.set_shader_parameter("surface_marks", preload("res://surface_marks.png"))
 	_material.set_shader_parameter("earth_tile", preload("res://terrain_trail.webp"))
 	_material.set_shader_parameter("sand_tile", preload("res://terrain_sand.webp"))
 	_material.set_shader_parameter("gravel_tile", preload("res://terrain_gravel.webp"))

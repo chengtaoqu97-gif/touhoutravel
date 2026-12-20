@@ -805,6 +805,7 @@ func _forest() -> void:
 		elif i%3==0:_plant("add_fern",p,rng.randf_range(.65,1.15))
 		else:_plant("add_shrub",p,rng.randf_range(.59,1.50))
 	var count:=69
+	nature.setup_item_shadows(count)
 	for i in count:
 		var at:=drops_rng.randf_range(13,130)
 		if i<8:at=22+(i%4)*1.9
@@ -877,6 +878,7 @@ func _grow(i: int) -> void:
 	node.position=pos
 	node.rotation.y=drops_rng.randf()*TAU
 	node.scale*=1.28 if k<4 else 1.13
+	if k<4: nature.shade_item(i,node,geo)
 	d.kind=k
 	d.node=node
 	d.wait=0.0

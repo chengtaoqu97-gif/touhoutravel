@@ -6,11 +6,13 @@ render_mode cull_back;
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/hakurei_lamps.gdshaderinc"
 global uniform float genso_daylight;
+global uniform vec3 genso_sun_direction;
 global uniform float genso_visual_quality;
 uniform sampler2D height_atlas : filter_nearest, repeat_disable;
 uniform sampler2D slope_atlas : filter_linear, repeat_disable;
 uniform sampler2D brush_atlas : repeat_enable, filter_linear_mipmap;
-uniform sampler2D grass_tile : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+// Linear masks share the old grass sampler slot on GLES3.
+uniform sampler2D surface_marks : repeat_enable, filter_linear_mipmap;
 uniform sampler2D earth_tile : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D gravel_tile : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D sand_tile : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -197,6 +199,18 @@ vec3 micro_relief(vec2 uv, vec2 tile, vec2 footprint_x, vec2 footprint_y) {
 	return textureGrad(surface_relief, location, footprint_x*.375, footprint_y*.375).rgb;
 }
 
+// The signed path spans 80 m per byte. Interpolate the four texels in
+// shader precision near the camera so road shoulders do not show 31 cm steps.
+float road_offset(vec2 p, float dist) {
+	vec2 grid=atlas_uv(p)*1024.;
+	if (dist>=68.) { return (textureLod(slope_atlas,(grid+.5)/1025.,0.).b-.5)*80.; }
+	ivec2 a=min(ivec2(grid),ivec2(1023));
+	vec2 t=grid-vec2(a);
+	float left=mix(texelFetch(slope_atlas,a,0).b,texelFetch(slope_atlas,a+ivec2(0,1),0).b,t.y);
+	float right=mix(texelFetch(slope_atlas,a+ivec2(1,0),0).b,texelFetch(slope_atlas,a+ivec2(1,1),0).b,t.y);
+	return (mix(left,right,t.x)-.5)*80.;
+}
+
 void fragment() {
 	vec3 wp = world_point;
 	// The reflected, below-water viewpoint only sees the exposed mountains.
@@ -254,7 +268,7 @@ void fragment() {
 	float shore_bank = (1.-smoothstep(3.,58.,wp.y))*eastern_meadow;
 	float wet = (1.-smoothstep(.05, .64, wp.y + (brush.g-.5)*.43))*beach;
 	vec3 sand = mix(vec3(.505,.498,.445),vec3(.695,.674,.592),brush.b);
-	vec3 soil = mix(vec3(.412,.392,.341),vec3(.355,.349,.310),woodland)*(.89+.23*brush.b);
+	vec3 soil = mix(vec3(.491,.392,.279),vec3(.381,.291,.215),woodland)*(.82+.37*brush.b);
 	vec2 uv = p * .33 + (brush.rg-.5)*.48;
 	vec2 footprint_x = dFdx(uv);
 	vec2 footprint_y = dFdy(uv);
@@ -266,51 +280,65 @@ void fragment() {
 	}
 	float patch = smoothstep(.28,.71,wash.g*.66 + wash.b*.34);
 	float nearby = 1.-smoothstep(compact ? 50. : 103., compact ? 120. : 235., eye_dist);
+	// Material coordinates belong to the land. Slightly warp each repeat and
+	// filter before the path/shore decisions to avoid distance-band seams.
+	vec2 mark_uv = p*.213 + wash.rb*.105;
+	vec2 mark_dx = dFdx(mark_uv), mark_dy = dFdy(mark_uv);
+	vec4 marks = vec4(.46,.5,.5,.84);
+	float underleaf = 0.;
+	float sunlit = smoothstep(.04,.46,genso_sun_direction.y)*genso_daylight;
+	float surface_fade = (1.-smoothstep(.014,.082,max(length(mark_dx),length(mark_dy))))*nearby;
 	if (nearby > .001) {
-		vec3 grass = textureGrad(grass_tile,uv,footprint_x,footprint_y).rgb;
+		marks = textureGrad(surface_marks,mark_uv,mark_dx,mark_dy);
+		float dry = meadow*.18 + shore_bank*.09;
+		float grass_value = marks.r;
 		if (polished) {
-			// A non-orthogonal second scale, masked by metres-wide pigment
-			// islands instead of blending the same amount into every tile.
-			vec2 rotated_field = mat2(vec2(.77,-.64),vec2(.64,.77))*uv*.734+.38;
-			float blend = .68*smoothstep(.23,.73,wash.g*.65+brush.b*.35);
-			grass = mix(grass,textureGrad(grass_tile,rotated_field,
-				mat2(vec2(.77,-.64),vec2(.64,.77))*footprint_x*.734,
-				mat2(vec2(.77,-.64),vec2(.64,.77))*footprint_y*.734).rgb,blend);
+			mat2 tilt = mat2(vec2(.77,-.64),vec2(.64,.77));
+			float broken = textureGrad(surface_marks,tilt*mark_uv*.61+.38,tilt*mark_dx*.61,tilt*mark_dy*.61).r;
+			grass_value=mix(grass_value,broken,.38*patch);
 		}
-		// The source tile contributes brush values; hue comes from the
-		// world pigment field also sampled when building the grass patches.
-		float dry = meadow * .18 + shore_bank * .11;
-		float grass_value = dot(grass,vec3(.25,.59,.16));
+		// A broad soft penumbra under woodland crowns, tied to the solar
+		// track. One near-field tap, no screen-space projection or new light.
+		if (woodland>.03 && sunlit>.01 && eye_dist<93.) {
+			vec2 light_uv=p*.046 + genso_sun_direction.xz*.43 + brush.rg*.22;
+			float gaps=textureGrad(surface_marks,light_uv,footprint_x*.20,footprint_y*.20).a;
+			underleaf=(1.-smoothstep(.23,.84,gaps))*woodland*sunlit
+				*(1.-smoothstep(49.,93.,eye_dist))*(1.-biome.z);
+		}
 		float earth_value = brush.r;
 		if (!compact || biome.x < 10.1 || woodland > .28) {
 			vec3 earth = textureGrad(earth_tile,uv*.93+.21,footprint_x*.93,footprint_y*.93).rgb;
 			earth_value = dot(earth,vec3(.29,.55,.16));
 		}
-		grass = grass_base * (.72 + grass_value*.64);
-		grass *= mix(vec3(.86,.94,.99),vec3(1.13,1.06,.92),patch);
+		vec3 grass = grass_base * (.57 + grass_value*.88);
+		grass *= mix(vec3(.68,.82,.98),vec3(1.18,1.09,.88),patch);
 		grass += vec3(.036,.032,.008) * smoothstep(.57,.76,grass_value) * patch;
 		grass += vec3(.053,.044,.016)*dry;
-		grass = mix(grass, vec3(.34,.345,.285)*(.80+earth_value*.42),woodland*.20);
+		grass = mix(grass, vec3(.34,.345,.285)*(.80+earth_value*.42),woodland*.12);
 		if (beach > .002) {
 			float sand_value = dot(texture(sand_tile,uv*1.29).rgb,vec3(.29,.55,.16));
 			sand *= .75+.46*sand_value;
 		}
-		soil *= .72+.68*earth_value;
+		soil *= .52+1.06*earth_value;
+		soil *= mix(vec3(.82,.84,.91),vec3(1.16,1.09,.94),smoothstep(.21,.76,wash.b));
 		cover = mix(cover, grass, nearby);
 	}
 	sand = mix(sand, sand*vec3(.69,.79,.84)+vec3(.014,.027,.026), wet*.9);
 	cover = mix(cover, sand, beach);
 	if (biome.x < 10.1) {
-		float signed_offset = (texture(slope_atlas, (atlas_uv(p)*1024.+.5)/1025.).b-.5)*80.;
+		float signed_offset = road_offset(p,eye_dist);
 		float range_mask = 1.-smoothstep(8.0,10.1,biome.x);
-		float softness = max(.63, min(6.,eye_dist*.00095));
+		float softness = max(.81, min(6.,eye_dist*.00095));
 		// Brush-shaped margins reveal earthen streaks between moss and grass.
-		float edge_wear = ((crowns-.5)*.74 + (wash.g-.5)*1.32 + (wash.b-.5)*.46)*nearby;
+		float edge_wear = ((crowns-.5)*.74 + (wash.g-.5)*1.54 + (wash.b-.5)*.66)*nearby;
+		edge_wear += ((marks.r-.46)*.76+(marks.a-.55)*.37)*surface_fade;
 		path = (1.-smoothstep(1.8-softness,1.8+softness,abs(signed_offset)+(brush.g-.5)*.83+edge_wear))*range_mask;
 	}
 	cover *= mix(vec3(.92,.96,.97),vec3(1.064,1.037,.963),smoothstep(.24,.74,regions.b));
 	path*=1.-shrine_track.g;
-	cover = mix(cover, soil*mix(.87,1.13,patch)*mix(.94,1.07,regions.r), path);
+	float verge = 4.*path*(1.-path);
+	cover = mix(cover, soil*mix(.91,1.12,patch)*mix(.94,1.07,regions.r), path);
+	cover *= 1.-.17*verge*nearby;
 	if (biome.z > .001) {
 		vec3 gravel = textureGrad(gravel_tile,p*.35,shrine_route_dx*hakurei_approach_region.zw*.35,
 			shrine_route_dy*hakurei_approach_region.zw*.35).rgb;
@@ -486,6 +514,21 @@ void fragment() {
 		}
 	}
 
+	// The green and blue channels are signed stamps. A raised centre and
+	// darker outline read as gravel or a folded leaf even in diffuse shade.
+	if (surface_fade>.001) {
+		float tread = max(path,max(trail_weight,shrine_track.r));
+		float mineral = max(max(tread,biome.z),max(beach,bare));
+		float pebble = (marks.g-.5)*surface_fade*mix(.24,1.,mineral);
+		cover *= 1.+pebble*1.15;
+		cover += vec3(.091,.097,.110)*max(pebble,0.);
+		float litter=(marks.b-.5)*surface_fade*(1.-beach)*(1.-bare)
+			*max(woodland,biome.z*.57)*(.38+.62*smoothstep(.22,.70,wash.g+.24*verge));
+		vec3 leaf = mix(vec3(.37,.196,.086),vec3(.78,.53,.182),smoothstep(.29,.71,wash.b));
+		cover = mix(cover,leaf,clamp(litter*3.5,0.,.91));
+		cover *= 1.+min(litter,0.)*1.19;
+	}
+	cover *= mix(vec3(1.),vec3(.65,.75,.85),underleaf);
 	// Keep distant slopes clean, and fade high-frequency normals by pixel
 	// coverage, not just world distance (prevents sparkle in a fast pan).
 	float grain_distance = (1.-smoothstep(near_mobile ? 19. : (compact ? 11. : 24.),
@@ -532,7 +575,7 @@ void fragment() {
 			grain=micro_relief(uv,vec2(0.),footprint_x,footprint_y);
 		}
 		float fade=polished ? 1. : mix(.54,1.,abs(transition-.5)*2.);
-		float power=relief_strength*grain_distance*fade*mix(1.,.48,wet)*(1.+.20*genso_visual_quality);
+		float power=relief_strength*grain_distance*fade*mix(1.18,.48,wet)*(1.+.20*genso_visual_quality);
 		vec2 gradient=(grain.rg-.5)*power;
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(gradient.x,0.,gradient.y));
 		float concave=max(0.,.50-grain.b)*grain_distance;
@@ -550,9 +593,9 @@ void fragment() {
 	cover = mix(cover,valley_haze,off_atlas);
 	ALBEDO = max(vec3(.001),cover*(.946+.102*regions.r));
 	ALBEDO *= 1.-rider_contact(wp);
-	EMISSION=bounce_tint*ALBEDO*.7;
+	EMISSION=bounce_tint*ALBEDO*(.68+.22*underleaf);
 	EMISSION+=vec3(1.16,.53,.14)*(ALBEDO+.12)*lamp_floor*(1.-smoothstep(.12,.87,genso_daylight));
-	ROUGHNESS = mix(.98,.31+.17*wash.b,wet*(1.-off_atlas));
+	ROUGHNESS = mix(.98,.26+.18*wash.b,wet*(1.-off_atlas));
 }
 
 void light() {
@@ -564,6 +607,6 @@ void light() {
 	if (ROUGHNESS < .91) {
 		vec3 half_angle = normalize(VIEW + LIGHT);
 		float sheen = smoothstep(.86,.994,max(0.,dot(NORMAL, half_angle)));
-		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sheen*cosine*(.98-ROUGHNESS)*.095;
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sheen*cosine*(.98-ROUGHNESS)*.16;
 	}
 }

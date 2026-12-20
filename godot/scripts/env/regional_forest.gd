@@ -437,15 +437,6 @@ func _vertex(st: SurfaceTool, p: Vector3, n: Vector3, col: Color, kind: float, u
 	st.set_uv2(Vector2(kind, 0.))
 	st.add_vertex(p)
 
-func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3, col: Color, kind: float) -> void:
-	if (b - a).cross(c - a).dot(n) > 0.:
-		_vertex(st, c, n, col, kind, Vector2.ZERO)
-		_vertex(st, b, n, col, kind, Vector2.ZERO)
-	else:
-		_vertex(st, b, n, col, kind, Vector2.ZERO)
-		_vertex(st, c, n, col, kind, Vector2.ZERO)
-	_vertex(st, a, n, col, kind, Vector2.ZERO)
-
 func _branch(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, sides: int) -> void:
 	if recording and ra>=.025: recording.add_branch(a,b,maxf(ra,rb))
 	var axis := a.direction_to(b)
@@ -456,10 +447,19 @@ func _branch(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, side
 		var end := TAU * (i + 1) / sides
 		var u := tangent * cos(angle) + bitangent * sin(angle)
 		var v := tangent * cos(end) + bitangent * sin(end)
-		var n := (u + v).normalized()
-		var col := Color("#5b4d3a").lerp(Color("#89785a"), .53 + .3 * n.x)
-		_face(st, a + u * ra, a + v * ra, b + v * rb, n, col, 0.)
-		_face(st, a + u * ra, b + v * rb, b + u * rb, n, col, 0.)
+		# One continuous wrap around the branch. Never project bark across
+		# a fork or let the pattern move with the camera.
+		var len_uv := a.distance_to(b) * 3.8
+		var ua := float(i) / sides
+		var ub := float(i + 1) / sides
+		var ca := Color("#5b4d3a").lerp(Color("#89785a"), .53 + .3 * u.x)
+		var cb := Color("#5b4d3a").lerp(Color("#89785a"), .53 + .3 * v.x)
+		_vertex(st, a + u * ra, u, ca, 0., Vector2(ua, 0))
+		_vertex(st, b + v * rb, v, cb, 0., Vector2(ub, len_uv))
+		_vertex(st, a + v * ra, v, cb, 0., Vector2(ub, 0))
+		_vertex(st, a + u * ra, u, ca, 0., Vector2(ua, 0))
+		_vertex(st, b + u * rb, u, ca, 0., Vector2(ua, len_uv))
+		_vertex(st, b + v * rb, v, cb, 0., Vector2(ub, len_uv))
 
 func _crown(st: SurfaceTool, center: Vector3, radius: Vector3, variant: int, dark: Color, lit: Color, cedar: bool = false) -> void:
 	var count := 4 if crown_lod==2 else (5 if crown_lod==1 else (12 if compact else 17))

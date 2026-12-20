@@ -4,11 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.36.0 · 林间光影**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=360) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.36.0/TouhouTravel-v0.36.0-Parallel.apk) · [更新内容](docs/release-v0.36.0.md)
+
+沿林道看树影扫过碎石和落叶，黄昏去博丽神社看木廊亮灯，入夜后去红魔馆看彩窗。此次更新细化地面、树木与建筑材质，并调整全天光照。
+
+## 往期版本
+
 **v0.35.0 · 山路与野遇**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=350) · [站点和小怪清单](docs/release-v0.35.0.md)
 
 六个室外区域各新增 3 个传送点和 4 种当地小怪。共 23 个传送点，菜单按区域分组，保留原存档。前往妖怪之山时，可从北谷登山路一路点亮山脚、半山、峰顶和北岭。
-
-## 往期版本
 
 **v0.34.0 · 绘卷同调：UI 风格统一、四技能上限与 Android 高画质稳定修复**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=340) · [GitHub 发布页](https://github.com/chengtaoqu97-gif/touhoutravel/releases/tag/v0.34.0) · [更新说明](docs/release-v0.34.0.md)
 

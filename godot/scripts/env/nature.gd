@@ -123,17 +123,19 @@ void fragment() {
 	float seam=1.0-smoothstep(.19,.39,grain);
 	float ridge=smoothstep(.36,.55,grain);
 	pigment=bark*mix(vec3(.59,.67,.69),vec3(1.11,1.07,1.02),pigment*1.38);
-	pigment*=1.0-seam*.27;
+	pigment*=1.0-seam*.39;
 	pigment+=ridge*vec3(.095,.072,.050);
 	pigment=mix(pigment,vec3(.19,.17,.148),.13);
 	float pockets=texture(strokes,wp.xz*.092+wp.y*.036).g+.34*texture(strokes,wp.xz*.45+wp.y*.12).b;
-	float foot=(1.0-smoothstep(.036,.23,local_pos.y))*.39;
+	float foot=(1.0-smoothstep(.012,.21,local_pos.y))*.46;
 	float moss=smoothstep(.94-foot,1.14-foot,pockets+max(n.y,0.0)*.20);
 	vec3 growth=mix(vec3(.17,.245,.165),vec3(.44,.48,.26),ridge*.65+grain*.35);
 	pigment=mix(pigment,growth,moss*.85);
 	float lichen=smoothstep(1.03,1.22,pockets)*(1.0-moss*.70)*ridge;
 	pigment+=lichen*vec3(.085,.11,.07);
-	NORMAL=brushed_normal(NORMAL,VERTEX,grain*.017*(1.-moss*.58));"""
+	pigment*=mix(vec3(.54,.62,.69),vec3(1.),smoothstep(.006,.10,local_pos.y));
+	pigment+=vec3(.045,.029,.012)*ridge*(1.-moss);
+	NORMAL=brushed_normal(NORMAL,VERTEX,grain*.025*(1.-moss*.58)*(1.-smoothstep(13.,42.,-VERTEX.z)));"""
 		"stone":
 			brush = """
 	vec3 n=normalize(face_world);
@@ -191,13 +193,18 @@ void fragment() {
 		code=code.replace("varying vec3 wp;","uniform sampler2D atlas : source_color,filter_linear_mipmap,repeat_disable;\nvarying vec3 wp;")
 		brush="""vec4 spray=texture(atlas,UV);
 		if(spray.a<.33){discard;}
-		vec3 foliage_ink=mix(vec3(.45,.61,.68),vec3(1.38,1.35,1.23),spray.rgb);
+		vec3 foliage_ink=mix(vec3(.41,.55,.63),vec3(1.23,1.25,1.12),spray.rgb);
 		float warm=smoothstep(.025,.235,pigment.r-pigment.g);
-		pigment*=mix(foliage_ink,vec3(dot(foliage_ink,vec3(.24,.63,.13))),warm);"""
+		pigment*=mix(foliage_ink,vec3(dot(foliage_ink,vec3(.24,.63,.13))),warm);
+		float paper=dot(spray.rgb,vec3(.24,.63,.13));
+		pigment=woodland_leaf(pigment,paper,local_pos.y,genso_daylight);
+		float gap=smoothstep(.28,.81,local_pos.y*.82+paper*.26);
+		pigment*=mix(vec3(.72,.83,.91),vec3(.94,.99,.95),gap);"""
 	if key in ["sprig","willow","plant","wood","stone"]:
 		var foliage := key in ["sprig","willow","plant"]
 		if foliage:
-			code+="""#include "res://shaders/foliage_lighting.gdshaderinc"
+			code=code.replace("varying vec3 wp;", '#include "res://shaders/foliage_lighting.gdshaderinc"\nvarying vec3 wp;')
+			code+="""
 void light(){
 	float side=dot(NORMAL,LIGHT);
 	float rim=1.0-abs(dot(NORMAL,VIEW));
@@ -963,6 +970,45 @@ func _model(mesh:Mesh) -> Node3D:
 	geometry.mesh=mesh
 	root.add_child(geometry)
 	return root
+
+# Collected and regrown items share one contact batch. No per-frame scene
+# query, nodes per shadow, or extra lights. Hanging fruit never gets a stamp.
+var _item_shadows: MultiMesh
+
+func setup_item_shadows(count: int) -> void:
+	var shape := PlaneMesh.new()
+	shape.size = Vector2(.55,.45)
+	var shade := ShaderMaterial.new()
+	shade.shader = preload("res://shaders/contact_shade.gdshader")
+	shape.material = shade
+	_item_shadows = MultiMesh.new()
+	_item_shadows.transform_format = MultiMesh.TRANSFORM_3D
+	_item_shadows.use_custom_data = true
+	_item_shadows.mesh = shape
+	_item_shadows.instance_count = count
+	for i in count: _hide_item_shade(i)
+	var batch := MultiMeshInstance3D.new()
+	batch.name = "HarvestShade"
+	batch.multimesh = _item_shadows
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(batch)
+
+func shade_item(index: int, item: Node3D, geo: RefCounted) -> void:
+	var p := item.position
+	var q := Vector2(p.x,p.z)
+	var dx: float = geo.height(q+Vector2(.2,0.))-p.y
+	var dz: float = geo.height(q+Vector2(0.,.2))-p.y
+	var up := Vector3(-dx,.2,-dz).normalized()
+	var xf := Transform3D(Basis(Quaternion(Vector3.UP,up)),p+Vector3.UP*.029)
+	_item_shadows.set_instance_transform(index,xf)
+	_item_shadows.set_instance_custom_data(index,Color(12./1024.,25./1024.,0.,1.))
+	var bounds := AABB(p-Vector3.ONE,Vector3.ONE*2.)
+	_item_shadows.custom_aabb = bounds if not _item_shadows.custom_aabb.has_volume() else _item_shadows.custom_aabb.merge(bounds)
+	item.tree_exiting.connect(_hide_item_shade.bind(index),CONNECT_ONE_SHOT)
+
+func _hide_item_shade(index: int) -> void:
+	_item_shadows.set_instance_transform(index,Transform3D(Basis.IDENTITY,Vector3.DOWN*4096.))
+	_item_shadows.set_instance_custom_data(index,Color(0.,.001,0.,0.))
 
 func make_item(kind:int) -> Node3D:
 	kind=clampi(kind,0,5)

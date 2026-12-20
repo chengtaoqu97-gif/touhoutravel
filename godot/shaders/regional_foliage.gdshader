@@ -71,18 +71,25 @@ void fragment() {
 		vec3 leaf_ink=mix(vec3(.58,.70,.78),vec3(1.36,1.35,1.09),paper);
 		leaf_ink+=vec3(.069,.054,.007)*smoothstep(.62,.86,paper);
 		pigment*=mix(leaf_ink,vec3(dot(leaf_ink,vec3(.25,.59,.16))),smoothstep(.36,.74,canopy_pigment)*.8);
+		pigment=woodland_leaf(pigment,paper,local_p.y,genso_daylight);
 	} else if (detail_level == 0) {
-		float bend = sin(local_p.y * 19. + local_p.z * 23.) * .10;
-		vec2 wood_uv = vec2(world_p.x * .8 + world_p.z * .56 + bend, local_p.y * 2.7);
+		float bend = sin(local_p.y * 19. + local_p.z * 23.) * .049;
+		vec2 wood_uv = UV + vec2(bend,local_p.y*.24);
 		vec3 grain = texture(bark, wood_uv).rgb;
 		if (genso_visual_quality>.57 && -VERTEX.z<(compact_profile ? 17. : 42.)) {
 			vec2 cross_grain = vec2(world_p.z * .87 - world_p.x * .26 - bend, local_p.y * 2.5);
 			grain = mix(grain, texture(bark, cross_grain).rgb, .35);
 		}
-		pigment = mix(pigment, grain, .65);
+		float fissure=dot(grain,vec3(.32,.56,.12));
+		pigment = mix(pigment, grain, .72)*(.64+.71*smoothstep(.19,.61,fissure));
+		if (genso_visual_quality>.40) {
+			float lift=(1.-smoothstep(9.,29.,-VERTEX.z))*.024;
+			NORMAL=bark_normal(NORMAL,VERTEX,fissure*lift);
+		}
 		float lichen = smoothstep(.19, .47, grain.g + grain.b * .57);
 		float moss = (.70 + .25 * sin(dot(local_p, vec3(65., 37., 51.)))) * (1. - smoothstep(-.02, .17, local_p.y));
-		pigment = mix(pigment, vec3(.232,.324,.196), moss * lichen * .54);
+		pigment = mix(pigment, vec3(.23,.33,.15), moss * lichen * .77);
+		pigment*=mix(vec3(.48,.57,.65),vec3(1.),smoothstep(-.01,.082,local_p.y));
 	}
 	float ridge = smoothstep(1800.,3200.,-world_p.z)*smoothstep(1100.,3200.,-world_p.x);
 	if (surface_type>.15) {
@@ -94,7 +101,7 @@ void fragment() {
 		vec3 alpine = pigment*mix(vec3(.82,.93,1.03),vec3(1.12,1.08,.88),tips);
 		pigment = mix(pigment,alpine,ridge);
 		// Cooler, denser lower canopy, with warm sun-facing tips.
-		pigment*=mix(vec3(.66,.76,.78),vec3(.94,.98,.88),crown_depth);
+		pigment*=mix(vec3(.76,.88,.90),vec3(.97,1.,.96),crown_depth);
 	}
 	ALBEDO = pigment;
 	EMISSION=bounce_tint*pigment;

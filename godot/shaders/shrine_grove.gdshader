@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 
+#include "res://shaders/foliage_lighting.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_visual_quality;
 uniform sampler2D sprigs : source_color, filter_linear_mipmap, repeat_disable;
@@ -36,19 +37,27 @@ void fragment() {
 	vec3 paint=COLOR.rgb;
 	float facing=clamp(normal.y,0.,1.);
 	if(kind<.5) {
-		vec3 wood=texture(bark,vec2(wp.x*.53+wp.z*.75,wp.y*.24)).rgb;
-		paint*=.47+wood*1.43;
+		vec2 uv=vec2(wp.x*.53+wp.z*.75,wp.y*.24);
+		vec3 wood=texture(bark,uv+vec2(.026*sin(wp.y*3.6+local.z),0.)).rgb;
+		float height=dot(wood,vec3(.31,.60,.09));
+		if (genso_visual_quality>.40) {
+			NORMAL=bark_normal(NORMAL,VERTEX,height*.021*(1.-smoothstep(9.,29.,-VERTEX.z)));
+		}
+		paint*=.27+wood*1.91;
 		paint*=mix(vec3(.52,.69,.51),vec3(1.),smoothstep(.11,1.77,local.y));
 	} else if(kind<1.5) {
 		vec4 leaf=texture(sprigs,UV);
 		if (leaf.a<.34) { discard; }
-		paint*=mix(vec3(.44,.62,.57),vec3(1.12,1.06,.99),leaf.g);
+		paint*=mix(vec3(.55,.69,.64),vec3(1.17,1.10,1.),leaf.g);
+		paint=woodland_leaf(paint,leaf.g,smoothstep(1.,6.,local.y),genso_daylight);
 	} else if(kind<2.5) {
 		float coverage=texture(needles,UV).r;
 		if(coverage<.287) { discard; }
 		float high=smoothstep(3.,15.,local.y);
 		paint*=mix(vec3(.84,.89,.85),vec3(1.07,1.04,.98),high);
-		paint*=.55+.85*coverage;
+		paint*=.52+.89*coverage;
+		paint*=mix(vec3(.81,.96,1.12),vec3(1.11,1.09,.88),high);
+		paint+=vec3(.052,.061,.025)*smoothstep(.54,.86,coverage)*facing;
 	} else if(kind>3.5 && kind<4.5) {
 		vec2 uv=wp.xz*.62+wp.y*vec2(-.52,.79);
 		vec3 stone=texture(grain,uv).rgb;
@@ -69,5 +78,9 @@ void light() {
 	float facing=dot(NORMAL,LIGHT);
 	float wrap=kind>.5 && (kind<3.5 || kind>4.5) ? .35 : .14;
 	float amount=max(0.,(facing+wrap)/(1.+wrap));
-	DIFFUSE_LIGHT+=LIGHT_COLOR*mix(.27,1.,ATTENUATION)*(amount/PI);
+	vec3 diffuse=vec3(amount);
+	if(kind>.5 && kind<2.5) {
+		diffuse+=woodland_transmission(facing,dot(-LIGHT,VIEW),1.-abs(dot(NORMAL,VIEW)))*.39;
+	}
+	DIFFUSE_LIGHT+=LIGHT_COLOR*mix(.23,1.,ATTENUATION)*(diffuse/PI);
 }

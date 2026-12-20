@@ -86,13 +86,13 @@ func _finish_surfaces(node: MeshInstance3D) -> void:
 		coat.shader = SURFACE
 		coat.set_shader_parameter("finish",kind)
 		coat.set_shader_parameter("ground_y",Site.DECK)
+		coat.set_shader_parameter("estate_origin",Site.ORIGIN)
 		if kind == 8:
 			coat.set_shader_parameter("pigment",preload("res://shrine_granite.webp"))
 		else:
 			coat.set_shader_parameter("pigment",source.albedo_texture)
 		coat.set_shader_parameter("patina",WASH)
-		if kind == 3: coat.set_shader_parameter("grit",preload("res://terrain_grass.webp"))
-		if kind == 4: coat.set_shader_parameter("grit",preload("res://terrain_gravel.webp"))
+		if kind == 3 or kind == 4: coat.set_shader_parameter("grit",preload("res://surface_marks.png"))
 		if kind <= 2: coat.set_shader_parameter("relief",source.normal_texture)
 		node.set_surface_override_material(i,coat)
 
