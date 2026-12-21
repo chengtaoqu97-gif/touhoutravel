@@ -21,8 +21,11 @@ varying vec3 paint_world;
 varying vec3 strand_axis;
 varying float strand_height;
 
+#include "res://shaders/weather_light.gdshaderinc"
+
 void vertex() {
 	paint_world = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+	cloud_penumbra=sky_occlusion(paint_world);
 	strand_axis = vec3(0., -1., 0.);
 	strand_height = 0.;
 	if (finish == HAIR) {
@@ -52,10 +55,12 @@ void fragment() {
 	vec3 pigment = texture(paint, UV).rgb;
 	float value = dot(pigment, vec3(.25, .60, .15));
 	vec3 color = pigment;
+	// Compress pale cloth before the directional light reaches the film curve.
+	color*=1.-.12*smoothstep(.56,.99,value);
 	float rim_strength = .12;
 	float rough = .96;
 	if (finish == HAIR) {
-		color = mix(vec3(value), pigment, .74);
+		color = mix(vec3(value), pigment, .72)*vec3(.94,.905,.876);
 		color *= mix(vec3(1., .99, .91), vec3(.91, .84, .74), strand_height);
 		color += vec3(.014, .017, .029) * (1. - value);
 		rim_strength = .53;
@@ -63,8 +68,8 @@ void fragment() {
 	} else if (finish == CLOTH) {
 		// Preserve white lace, tint black felt inky instead of crushing it.
 		float felt = 1. - smoothstep(.16, .47, value);
-		color += vec3(.008, .012, .028) * felt;
-		if (genso_visual_quality > .85) {
+		color += vec3(.019,.026,.047)*felt;
+		if (genso_visual_quality > .79) {
 			color *= 1. + twill(UV) * .037;
 		}
 		rim_strength = mix(.24, .41, felt);
@@ -79,6 +84,7 @@ void fragment() {
 		rim_strength = .17;
 	}
 	ALBEDO = color;
+	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
 	ROUGHNESS = rough;
 
 	vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
@@ -96,18 +102,24 @@ void fragment() {
 		// Subtle warm return under the hat brim, strongest after dark.
 		bounce += color * vec3(.076, .054, .049) * (1. - .58 * genso_daylight);
 	}
-	EMISSION = bounce + rim * (edge * edge * edge * rim_strength);
+	EMISSION = bounce + rim * (edge * edge * smoothstep(.48,.96,edge) * rim_strength);
 }
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float bend = finish == SKIN ? .10 : 0.;
-	float lit = smoothstep(-.17, .14, ndl + bend);
+	float lit = smoothstep(-.18,.21,ndl + bend);
 	float broad = smoothstep(.39, .72, ndl);
 	float terminator = 1. - smoothstep(.025, .16, abs(ndl + bend + .045));
 	vec3 shade = mix(vec3(.14, .16, .225), vec3(.67, .66, .65), lit);
 	shade += vec3(.27, .27, .255) * broad + vec3(.115, .044, .029) * terminator;
+	float lambert=clamp(.78*ndl+.21,0.,1.);
+	shade=mix(shade,mix(vec3(.12,.17,.24),vec3(.98,.96,.93),lambert),finish==SKIN?.20:.37);
 	vec3 incident = LIGHT_COLOR * ATTENUATION / PI;
+	if (finish==CLOTH && genso_visual_quality>.4) {
+		float sheen=smoothstep(.53,.97,1.-abs(dot(NORMAL,VIEW)))*smoothstep(.01,.57,ndl);
+		SPECULAR_LIGHT += incident*vec3(.082,.105,.143)*sheen;
+	}
 	// Roll off strong keys on pale material before GLES clips the
 	// lace, apron folds and cheek. Keep shadow attenuation linear.
 	float pale = smoothstep(.40, .78, dot(ALBEDO, vec3(.25, .60, .15)));

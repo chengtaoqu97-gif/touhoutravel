@@ -13,8 +13,11 @@ varying flat float seed;
 varying flat float wind_bank;
 varying flat float spell_glow;
 
+#include "res://shaders/weather_light.gdshaderinc"
+
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
+	cloud_penumbra=sky_occlusion(root);
 	seed = INSTANCE_CUSTOM.r;
 	root_pigment = meadow_pigment(INSTANCE_CUSTOM.b, INSTANCE_CUSTOM.a);
 	float distance_to_view = distance(root, CAMERA_POSITION_WORLD);
@@ -94,6 +97,7 @@ void fragment() {
 	pigment = mix(pigment,petal,step(.45,UV2.x));
 	pigment = mix(pigment,vec3(.616,.543,.350),step(.9,UV2.x));
 	ALBEDO = pigment*(1.+(wind_bank-.5)*.16*blade);
+	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
 	EMISSION = vec3(.91, .68, .39) * (.45 + .55 * blade) * spell_glow;
 	ROUGHNESS = 1.0;
 }

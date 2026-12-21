@@ -20,6 +20,8 @@ varying vec3 local_p;
 varying float surface_type;
 varying flat float canopy_pigment;
 
+#include "res://shaders/weather_light.gdshaderinc"
+
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float d = distance(base, CAMERA_POSITION_WORLD);
@@ -35,6 +37,7 @@ void vertex() {
 	canopy_pigment = COLOR.a;
 	local_p = VERTEX;
 	world_p=(MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
+	cloud_penumbra=sky_occlusion(world_p);
 	if (surface_type > .15 && keep>0.) {
 		vec3 dome=normalize(vec3(VERTEX.x,(VERTEX.y-.58)*1.22+.04,VERTEX.z)+vec3(.0001));
 		vec3 sway=bough_motion(world_p,base,VERTEX.y,UV2.y,TIME,float(detail_level));
@@ -104,6 +107,7 @@ void fragment() {
 		pigment*=mix(vec3(.76,.88,.90),vec3(.97,1.,.96),crown_depth);
 	}
 	ALBEDO = pigment;
+	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
 	EMISSION=bounce_tint*pigment;
 	ROUGHNESS = .96;
 }

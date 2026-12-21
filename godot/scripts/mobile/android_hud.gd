@@ -1400,7 +1400,23 @@ func seatMode(side: bool) -> void:
 	_highlight(seat_button,side)
 	run_button.disabled = side
 
+func swimMode(active: bool) -> void:
+	rise = 0.
+	if not active:
+		flightMode(world.pilot.mounted)
+		return
+	run_button.button_pressed = false
+	run_button.hide()
+	jump_button.hide()
+	up_button.show()
+	down_button.show()
+	up_button.accessibility_name = "上浮"
+	down_button.accessibility_name = "下潜"
+
 func flightMode(mounted: bool) -> void:
+	run_button.show()
+	up_button.accessibility_name = "升"
+	down_button.accessibility_name = "降"
 	seat_button.visible = mounted
 	seatMode(mounted and (world.mansion_visit.side_saddle if indoor_mode != "outside" and is_instance_valid(world.mansion_visit) else world.pilot.side_saddle))
 	mounted_now = mounted
@@ -1415,6 +1431,8 @@ func flightMode(mounted: bool) -> void:
 	else:
 		_place(run_button, 8, 96)
 	(run_button.get_node("Art") as TextureRect).texture = _tex("boost" if mounted else "run")
+	if world.pilot.swim.active and indoor_mode == "outside": swimMode(true)
+
 func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String = "") -> void:
 	height_m = roundi(height)
 	current_speed = roundi(speed*3.6)

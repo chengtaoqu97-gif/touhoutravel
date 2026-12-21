@@ -17,8 +17,11 @@ global uniform vec3 genso_sun_direction;
 uniform vec2 estate_origin;
 varying vec3 point;
 
+#include "res://shaders/weather_light.gdshaderinc"
+
 void vertex() {
 	point=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	cloud_penumbra=sky_occlusion(point);
 }
 
 void fragment() {
@@ -171,5 +174,6 @@ void fragment() {
 		EMISSION+=vec3(1.,.50,.155)*(.22+paint)*pool*pool*.71*dusk;
 	}
 	ALBEDO=max(paint,vec3(.002));
+	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
 	ROUGHNESS=rough;
 }

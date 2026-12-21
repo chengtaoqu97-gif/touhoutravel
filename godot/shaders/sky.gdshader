@@ -60,9 +60,11 @@ void sky() {
 	vec3 color = painted_summer_sky(ray, TIME, cloud);
 	float moon_facing = max(0.0, dot(ray, genso_moon_direction));
 	if (!AT_CUBEMAP_PASS && genso_visual_quality > .25 && genso_cloud_cover > .06 && ray.y > .025) {
-		cloud=cirrus(ray,TIME)*(genso_visual_quality*.45+.22)*smoothstep(.03,.55,genso_cloud_cover);
+		cloud=cirrus(ray,TIME)*(genso_visual_quality*.56+.29)*smoothstep(.03,.55,genso_cloud_cover);
 		float solar=clamp(dot(ray,genso_sun_direction),0.0,1.0);
 		float rim=pow(solar,7.0)*genso_sun_visibility;
+		float lining=smoothstep(.02,.23,cloud)*(1.-smoothstep(.26,.52,cloud));
+		color+=vec3(.38,.29,.19)*lining*rim;
 		vec3 cool=mix(vec3(.142,.179,.270),vec3(.60,.708,.785),genso_daylight);
 		vec3 glow=mix(vec3(.99,.98,.921),vec3(1.05,.60,.39),max(genso_dawn*.67,genso_dusk*.87));
 		vec3 scattering=mix(cool,glow,.26*genso_daylight+rim*.70)+.17*moon_facing*genso_moon_visibility;

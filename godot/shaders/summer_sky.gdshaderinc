@@ -26,11 +26,11 @@ float mie_phase(float mu) {
 
 vec3 painted_summer_sky(vec3 ray, float seconds, out float clouds) {
 	float height = max(0.0,ray.y);
-	float horizon = exp(-4.15*height);
+	float horizon = exp(-4.82*height);
 	float sun_dot = clamp(dot(ray,genso_sun_direction),0.0,1.0);
 	float moon_dot = clamp(dot(ray,genso_moon_direction),0.0,1.0);
 	float sunward = smoothstep(-.32,.91,dot(ray.xz,genso_sun_direction.xz));
-	vec3 day = mix(vec3(.220,.407,.578), vec3(.734,.783,.808), horizon);
+	vec3 day = mix(vec3(.136,.321,.498), vec3(.69,.778,.81), horizon);
 	vec3 night = mix(vec3(.101,.132,.213),vec3(.308,.339,.423),horizon);
 	vec3 predawn = mix(vec3(.324,.414,.523),mix(vec3(.652,.674,.705),vec3(.866,.761,.646),sunward),horizon);
 	vec3 evening = mix(vec3(.235,.248,.364),mix(vec3(.545,.517,.604),vec3(.886,.625,.455),sunward),horizon);
@@ -47,6 +47,10 @@ vec3 painted_summer_sky(vec3 ray, float seconds, out float clouds) {
 	float moon_halo = .075*pow(moon_dot,19.0)+.164*pow(moon_dot,154.0)+.17*pow(moon_dot,1000.0);
 	air += sun_color*sun_halo*genso_sun_visibility + vec3(.69,.77,.96)*moon_halo*genso_moon_visibility;
 
+	// A broad aerosol band catches the light across both the sky and its
+	// reflection. Thin at noon, amber on the sun-facing horizon at dusk.
+	float limb=exp(-height*10.)*(.16+.84*sunward);
+	air+=limb*(genso_dusk+.68*genso_dawn)*vec3(.17,.071,.018);
 	clouds = 0.0;
 	vec3 disc_sky = mix(air, sun_color*2.65, sky_disc(sun_dot,GENSO_SUN_RADIUS)*genso_sun_visibility);
 	disc_sky = mix(disc_sky,vec3(1.48,1.57,1.69),sky_disc(moon_dot,GENSO_MOON_RADIUS)*genso_moon_visibility);

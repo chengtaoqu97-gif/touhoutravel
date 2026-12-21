@@ -20,8 +20,11 @@ varying vec3 root_normal;
 varying vec3 center;
 varying vec4 tint;
 
+#include "res://shaders/weather_light.gdshaderinc"
+
 void vertex() {
 	paint_world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	cloud_penumbra=sky_occlusion(paint_world);
 	mat4 part = world_to_shrine * MODEL_MATRIX;
 	shrine_p = (part * vec4(VERTEX,1.)).xyz;
 	local_p = VERTEX;
@@ -206,6 +209,7 @@ void fragment() {
 		}
 	}
 	ALBEDO=max(base*.965*occlusion,vec3(.003));
+	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
 	// Height derivatives come from the same mip-filtered material lookup as the colour.
 	if (genso_visual_quality>.43 && -VERTEX.z<65. && (surface<4 || surface==6)) {
 		vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);

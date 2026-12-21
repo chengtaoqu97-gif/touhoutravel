@@ -29,6 +29,7 @@ uniform vec4 scarlet_deck_dimensions = vec4(58.9,27.125,50.375,4.34);
 uniform vec3 scarlet_grade_profile = vec3(4.,32.,.075);
 uniform vec4 scarlet_trail_region = vec4(-149.,72.,155.,125.);
 uniform sampler2D scarlet_trail_mask : filter_linear_mipmap, repeat_disable;
+uniform bool diving = false;
 uniform bool low_cost = false;
 uniform float relief_strength : hint_range(0.0, 2.0) = 1.15;
 uniform float geology_strength : hint_range(0.0, 1.0) = 0.76;
@@ -123,6 +124,8 @@ vec3 slate_projections(vec3 p, vec3 n, vec2 offset, float mip) {
 		+textureLod(geology_atlas,p.xy*scale+offset-.17,mip).rgb*weights.z;
 }
 
+#include "res://shaders/weather_light.gdshaderinc"
+
 void vertex() {
 	vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.)).xz;
 	vec2 uv = atlas_uv(p);
@@ -176,6 +179,7 @@ void vertex() {
 	VERTEX.y += y;
 	NORMAL = normal;
 	world_point = vec3(p.x, VERTEX.y, p.y);
+	cloud_penumbra=sky_occlusion(world_point);
 	bounce_tint=hemisphere_fill(normal,world_point,genso_daylight,vec3(1.));
 	far_strata=vec3(.5);
 	if ((low_cost || genso_visual_quality < .36) && distance(world_point,CAMERA_POSITION_WORLD)>105.) {
@@ -214,7 +218,7 @@ float road_offset(vec2 p, float dist) {
 void fragment() {
 	vec3 wp = world_point;
 	// The reflected, below-water viewpoint only sees the exposed mountains.
-	if (CAMERA_POSITION_WORLD.y < 0. && wp.y < .02) { discard; }
+	if (!diving && CAMERA_POSITION_WORLD.y < 0. && wp.y < .02) { discard; }
 	vec2 p = wp.xz;
 	float eye_dist = distance(wp, CAMERA_POSITION_WORLD);
 	bool compact = low_cost || genso_visual_quality < .36;
@@ -591,17 +595,39 @@ void fragment() {
 	cover*=mix(vec3(1.),mix(vec3(.58,.72,.71),vec3(.86,.92,.82),shield),canopy);
 	vec3 valley_haze = mix(vec3(.192,.288,.354),vec3(.341,.392,.434),regions.r);
 	cover = mix(cover,valley_haze,off_atlas);
+	// Crossed sun caustics and depth-stratified silt. Only the swimming view
+	// needs this branch. Reuse the terrain tile without another GLES sampler.
+	float pool_light=0.;
+	if (diving && wp.y < 0.) {
+		float shade=smoothstep(0.,15.,-wp.y);
+		vec2 ca=p*.143+genso_sun_direction.xz*wp.y*.092;
+		vec3 sand_bed=texture(sand_tile,ca*2.9).rgb;
+		float weed=smoothstep(.51,.75,wash.g*.67+brush.b*.33);
+		cover=mix(sand_bed*vec3(.92,.98,.91),vec3(.13,.235,.20),weed*.81);
+		cover*=mix(vec3(.84,1.,.99),vec3(.28,.59,.74),shade);
+		vec2 a=ca+.09*sin(ca.yx*5.7+TIME*.79);
+		float web=sin(a.x*9.+a.y*3.+TIME)+sin(a.y*11.-a.x*4.-TIME*.9);
+		pool_light=(1.-smoothstep(.02,.24+fwidth(web),abs(web)))*(1.-shade)
+			*(1.-smoothstep(9.,24.,eye_dist))*genso_daylight;
+	}
+	// Cool slate strata at altitude. Keep individual sunlit mountain
+	// faces distinguishable through long-distance haze.
+	float peak=smoothstep(102.,640.,wp.y)*(1.-biome.z);
+	float range_ink=smoothstep(74.,690.,eye_dist)*peak;
+	cover*=mix(vec3(1.),vec3(.58,.67,.72),range_ink);
+	cover=mix(cover,vec3(dot(cover,vec3(.24,.66,.1))),.085+.15*peak);
 	ALBEDO = max(vec3(.001),cover*(.946+.102*regions.r));
 	ALBEDO *= 1.-rider_contact(wp);
-	EMISSION=bounce_tint*ALBEDO*(.68+.22*underleaf);
+	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
+	EMISSION=bounce_tint*ALBEDO*(.68+.22*underleaf)+vec3(.12,.28,.24)*pool_light;
 	EMISSION+=vec3(1.16,.53,.14)*(ALBEDO+.12)*lamp_floor*(1.-smoothstep(.12,.87,genso_daylight));
 	ROUGHNESS = mix(.98,.26+.18*wash.b,wet*(1.-off_atlas));
 }
 
 void light() {
 	float cosine = max(dot(NORMAL,LIGHT),0.);
-	float tones = .61*smoothstep(.06,.27,cosine)+.37*smoothstep(.56,.76,cosine);
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (mix(cosine,tones,.28)/PI);
+	float tones = .44*smoothstep(.04,.31,cosine)+.52*smoothstep(.31,.83,cosine);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (mix(cosine,tones,.20)/PI);
 	// A wide, softly clipped highlight makes damp sand satin instead of
 	// mirror-like. No secondary lighting or per-light texture reads.
 	if (ROUGHNESS < .91) {

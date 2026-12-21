@@ -370,6 +370,54 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 		_present_pose(dt)
 
 
+# Continuous sculling at rest. A pull, recovery and alternating flutter kick
+# replace the walking gait, with the eyes kept near the swimming camera pivot.
+func pose_swim(dt: float, phase: float, effort: float, vertical: float, underwater: bool) -> void:
+	if not _ready_to_pose: return
+	if _mounted: set_mounted(false)
+	_elapsed += dt
+	_casting.advance(dt,_skeleton.global_basis)
+	_pose.clear()
+	var tilt := .19 + effort*.70 + (.13 if underwater else 0.) - clampf(vertical*.20,-.24,.24)
+	var pivot := _body_bones[5]
+	var root := _rest_world[pivot]
+	var roll := .11*sin(phase)*effort
+	var stroke_basis := Basis.from_euler(Vector3(tilt,0.,roll))
+	root.basis = stroke_basis * root.basis
+	root.origin += Vector3(.02*sin(phase), .51*(1.-cos(tilt))+.022*sin(2.*phase), -.31*sin(tilt))
+	_set_global(pivot,root)
+	_twist(_body_bones[1],Vector3.UP,.16*cos(phase)*effort)
+	_twist(_body_bones[3],Vector3.RIGHT,-.39*tilt)
+	_twist(_body_bones[4],Vector3.RIGHT,-.37*tilt)
+	for id in _face_bones: _match(id,_body_bones[4])
+	for id in _chest_bones: _match(id,_body_bones[2])
+	for i in 2:
+		var side := 1. if i==0 else -1.
+		var kick := sin(phase*2.)*side
+		var leg := _legs[i]
+		_match(leg[0],pivot)
+		var hip := _bone_world(leg[0]).origin
+		var ankle := hip+stroke_basis*Vector3(side*.054,-.60+.055*kick, kick*.15-.09)
+		_solve(leg[0],leg[1],leg[2],ankle,stroke_basis*Vector3(side*.11,0.,1.))
+		_twist(leg[2],Vector3.RIGHT,.55+.18*kick)
+		_pose_ground_skirt(i,_bone_world(leg[1]).origin)
+		var arm := _arms[i]
+		_match(arm[7],_body_bones[2])
+		_match(arm[0],arm[7])
+		var shoulder := _bone_world(arm[0]).origin
+		var beat := phase + i*PI
+		var reach := Vector3(side*(.25-.14*cos(beat)), -.14-.14*sin(beat), .09+.34*cos(beat))
+		var scull := Vector3(side*(.25+.10*sin(phase)), -.23, .15+.075*cos(phase))
+		_solve(arm[0],arm[1],arm[2],shoulder+scull.lerp(reach,effort),Vector3(side,-.28,-.35))
+		_match(arm[2],arm[1])
+		_match(arm[3],arm[2])
+	_casting.aim_hand(self)
+	_pose_fingers(.25)
+	_spring(dt,Vector3(.42+.31*effort,roll,.22*sin(phase)))
+	_pose_wind()
+	_present_pose(dt)
+
+
 func _ground_step(i: int, phase: float, cycle: float, stance: float) -> Vector4:
 	var rest := _rest_world[_legs[i][2]].origin
 	var side := 1.0 if i == 0 else -1.0

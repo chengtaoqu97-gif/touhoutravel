@@ -5,12 +5,12 @@ import json
 from pathlib import Path
 
 
-BUILD = "v36.0"
+BUILD = "v37.0"
 ENGINE_BUILD = "v26.0"  # Reuse the unchanged Godot 4.6.3 Web runtime.
 ENGINE = f"game-{ENGINE_BUILD}"
 BOOT = f"boot-{BUILD}.json"
 PACK = f"summer-{BUILD}.pck"
-BASE_BUILD = "v35.0"
+BASE_BUILD = "v36.0"
 
 
 def _matching_parts(world: Path, raw: bytes):
@@ -22,7 +22,7 @@ def _matching_parts(world: Path, raw: bytes):
     cursor = 0
     for part in json.loads(manifest.read_text())["world/" + base]:
         name = Path(part["url"]).name
-        if part["url"] != "world/" + name or not name.startswith(base + "."):
+        if part["url"] != "world/" + name or not name.startswith((base + ".", "summer-v35.0.pck.")):
             raise ValueError("Unexpected pack chunk path")
         if not (world / name).is_file():
             continue

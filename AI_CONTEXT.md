@@ -1,5 +1,15 @@
 # AI_CONTEXT
 
+## v0.37.0 · 风行碧波（Godot 4.6.3 Compatibility）
+
+- [本版更新与操作](docs/release-v0.37.0.md)基于 v0.36.0。swimming.gd 管理入水、划水、浮力与换气。浅滩可走，深水游速 1.42 米/秒，按住 Shift 下潜、空格上浮，触屏用升降键。头部入水才消耗氧气，30 秒耗尽后自动上浮，恢复至 25% 后可继续下潜。水中读档回到原横向坐标的水面。水面按 R 骑乘。
+- broom_flight.gd 和 marisa_rider.gd 负责转弯倾斜、俯冲增速、爬升减速、滑行和游泳姿态。战斗时收敛镜头变化。breath_meter.gd 同时显示氧气和水深，Web 和 Android 触屏同步切换提示。
+- atlas_water.gd 在近处使用 96 米波浪网格，远处衔接平面。water_optics 按风向计算法线、反光、泡沫和尾迹。移动端水面单次绘制并写入深度，避免起伏处的白色裂纹。lake_bed 与 motion_traces 用 MultiMesh 绘制水草、石块、气泡和飞行气流。神社浅池不生成湖底场景。
+- day_lighting 更新 genso_cloud_flow，weather_light 统一场景和人物的云影。电脑精致档手动选择 2160p 时允许更高的三维分辨率，保留性能降档和移动端上限。未新增动态光源。
+- tests/v37_dive_flight.gd 覆盖岸边切换、潜水、暂停、换气、读档、复活、骑乘及飞行速度。已检查桌面、原生触屏模拟、WebGL 和 visual_budget、flight_smoke、v36_surfaces、mountain_trees、v34_fixes、v35_routes。尚未验证安卓真机和实机 4K 帧率。
+- 网页使用 v37.0 清单和 v26.0 运行时。执行 web_chunks.py 前将 gh-pages 的 world/boot-v36.0.json 和它引用的 v35.0、v36.0 分块放到 dist/world。本版复用 18 个游戏分块，新增 5 个。Pages 目录约 994 MiB，接近容量上限，清理前要核对各清单的引用。
+- Android Parallel 版本 370 / 0.37.0。网页与 APK 保留上版红美铃运行时资源。安卓执行 compact_gles.py、16 KB 对齐、原并行版证书比对和签名验证。签名材料放在仓库之外。
+
 ## v0.36.0 · 林间光影（Godot 4.6.3 Compatibility）
 
 - [本版更新](docs/release-v0.36.0.md)以 v0.35.0 为基础。地图、采集规则、角色、操作和存档格式保持原样。

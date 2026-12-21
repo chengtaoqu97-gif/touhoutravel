@@ -88,7 +88,7 @@ func advance(delta: float, shots: int) -> int:
 		set_tier(tier-1, 1.05)
 	return tier
 
-static func scale_for(current_tier: int, pixels: Vector2i, portable: bool, emergency: bool) -> float:
+static func scale_for(current_tier: int, pixels: Vector2i, portable: bool, emergency: bool, full_detail := false) -> float:
 	if portable and not emergency:
 		var short_edge := maxi(1,mini(pixels.x,pixels.y))
 		var long_edge := maxi(1,maxi(pixels.x,pixels.y))
@@ -96,6 +96,9 @@ static func scale_for(current_tier: int, pixels: Vector2i, portable: bool, emerg
 		var scale_x: float = PHONE_WIDTHS[current_tier]/float(long_edge)
 		return clampf(minf(scale_x,scale_y),.25,1.)
 	var cap: float = DESKTOP_PIXELS[current_tier]
+	# Only an explicit high profile can opt into a full-size desktop canvas.
+	# Falling back one tier reinstates the normal frame budget.
+	if full_detail and current_tier==0 and not portable: cap = 3840.*2160.
 	var scale: float = SCALE[current_tier]
 	if emergency:
 		scale = .58

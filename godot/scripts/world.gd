@@ -101,6 +101,9 @@ var touch_move := Vector2.ZERO
 var touch_rise := 0.0
 var drag := false
 var pilot := Pilot.new()
+var motion_traces := preload("res://scripts/env/motion_traces.gd").new()
+var breath_meter := preload("res://scripts/ui/breath_meter.gd").new()
+var _swim_controls := false
 var face := Face.new()
 var gold_trail := GoldTrail.new()
 var flight_spray := FlightSpray.new()
@@ -145,9 +148,11 @@ func _ready() -> void:
 	if voyage and voyage.launched and not OS.has_feature("web"): _native_ui = true
 	add_child(cam)
 	add_child(pilot)
+	breath_meter.setup(self)
 	add_child(combat)
 	add_child(gold_trail)
 	add_child(flight_spray)
+	add_child(motion_traces)
 	add_child(shrines)
 	add_child(aya_story)
 	add_child(meiling_story)
@@ -557,7 +562,7 @@ func _restore_position() -> void:
 	var bounds := Rect2(Geography.MIN_BOUND, Geography.MAX_BOUND-Geography.MIN_BOUND)
 	if not bounds.has_point(Vector2(p.x,p.z)): return
 	var flying: bool = data.get("mounted",false)==true
-	var base := _camera_floor(p)
+	var base := _camera_floor(p) if flying else _land_floor(p)
 	if not flying and _walk_blocked(Vector3(p.x,base,p.z)): return
 	p.y = clampf(p.y,base+MODEL_CLEARANCE,6200.) if flying else base
 	pilot.set_mounted(flying)
@@ -565,6 +570,8 @@ func _restore_position() -> void:
 	var pitch := clampf(float(data.get("alt",0.)),-1.45,1.45)
 	var look := Vector3.FORWARD.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
 	pilot.snap(p,p+Vector3.UP*pilot._eye_height()+look*12.)
+	# Never reload underwater with a ticking breath timer.
+	if not flying and base < -1.03: pilot.swim.enter(pilot,0.,base)
 	world_time = fposmod(float(data.get("world_time",world_time)),Lighting.Clock.SECONDS)
 
 func _assemble_world() -> void:
@@ -634,6 +641,7 @@ func _finish_land(old_slots: Array[Dictionary]) -> void:
 
 func _clear_flight_effects() -> void:
 	gold_trail.clear()
+	motion_traces.hide()
 	flight_spray.clear_spray()
 	FlightAtmosphere.clear()
 
@@ -1232,7 +1240,19 @@ func _update_pilot_camera(dt: float = 0.0) -> void:
 		return
 	pilot.view_pivot.visible=true
 	pilot.combat_aim_weight = 1.0 if (combat.mode != "idle" or combat.held or combat.current_boss().active) else 0.0
-	pilot.camera_transform(cam,_camera_floor,_solid_scenery,dt)
+	pilot.camera_transform(cam,_land_floor if pilot.swim.active else _camera_floor,_solid_scenery,dt)
+	if pilot.swim.active and not pilot.first_person:
+		var waterline := _lake_surface.surface_height(cam.position)
+		if pilot.swim.submerged:
+			# Keep the third-person camera on the swimmer's side of the interface.
+			var cap := waterline-.16
+			var target := pilot.eye_anchor()
+			if cam.position.y>cap:
+				var reach := clampf((cap-target.y)/maxf(cam.position.y-target.y,.001),.45,1.)
+				cam.position = target.lerp(cam.position,reach)
+				cam.position.y = maxf(_land_floor(cam.position)+.22,minf(cap,cam.position.y))
+		else:
+			cam.position.y = maxf(waterline+.25,cam.position.y)
 	if pilot.first_person:cam.near=.065
 	elif is_instance_valid(regional):
 		var pivot := pilot.eye_anchor()
@@ -1709,11 +1729,27 @@ func _look(delta:Vector2) -> void:
 	pilot.look(delta*radians_per_pixel)
 	overview=false
 
+func _water_view() -> void:
+	if not is_instance_valid(_lake_surface): return
+	_lake_surface.advance(elapsed, clouds.density if clouds else 0., pilot.swim.active, _perf_tier)
+	var line := _lake_surface.surface_height(cam.position)
+	lighting.submersion = maxf(0.,line - cam.position.y) if pilot.swim.active else 0.
+	terrain_tiles._material.set_shader_parameter("diving",lighting.submersion>0.)
+	if _swim_controls != pilot.swim.active:
+		_swim_controls = pilot.swim.active
+		touch_rise = 0.
+		running_touch = false
+		if api: api.swimMode(_swim_controls)
+	breath_meter.update_meter(pilot.swim,mobile)
+
 func _lighting(dt:float=0.0) -> void:
+	_water_view()
 	var xz:=Vector2(cam.position.x,cam.position.z)
 	var clearance:=cam.position.y-geo.height(xz)
 	lighting.dusk_arena=combat.rumia.level
 	var stage:=lighting.advance(world_time,lighting_preview,dt,geo.forest_weight(xz),clearance)
+	if clouds:
+		RenderingServer.global_shader_parameter_set("genso_cloud_flow",Vector4(clouds.drift.x,clouds.drift.y,clouds.density,lighting.cycle.tones.x))
 	var lantern_glow:=1.-smoothstep(.13,.81,lighting.cycle.tones.x)
 	for lantern in shrine_lights:
 		lantern.visible=lantern_glow>.003
@@ -1779,11 +1815,17 @@ func _process(dt:float) -> void:
 		pilot.mounted, pilot.boost_weight, pilot.summon_smile)
 	var powered_flight := pilot.mounted and not pilot.is_summoning() and not overview and cinematic <= 0.0
 	var sprint_fov := 4.5 if (not pilot.mounted and not overview and cinematic <= 0.0 and planar_speed > 2.0 and (running_touch if mobile else Input.is_key_pressed(KEY_SHIFT))) else 0.0
-	var base_fov := (69.5 + 6.5 * pilot.boost_weight if (powered_flight and not tour_running) else 64.0 + sprint_fov)
+	var base_fov := 64.0+sprint_fov
+	if powered_flight and not tour_running:
+		var rush := 6.2*pilot.airspeed_mix + 4.4*pilot.boost_weight + 1.8*pilot.thrust
+		base_fov = 68.5 + rush*(1.-pilot.combat_aim_weight*.78)
+	elif pilot.swim.active:
+		base_fov = 68. if pilot.swim.submerged else 65.
 	cam.fov = lerpf(cam.fov, base_fov + combat.fov_kick, 1.0 - exp(-dt * 4.6))
 	var contact := FlightAtmosphere.update(geo, pilot.global_position, pilot.velocity,
 		powered_flight, pilot.launch_origin, pilot.launch_impact, pilot.launch_age, dt)
 	flight_spray.update_spray(dt, pilot.global_position, pilot.velocity, contact)
+	motion_traces.advance(cam,pilot.velocity,lighting.submersion>0.,powered_flight,_perf_tier)
 	var tip:=pilot.broom_visual.to_global(Vector3(0,0,1.25))
 	gold_trail.update_trail(dt, tip, powered_flight,
 		pilot.velocity.length(),cam.global_position)
@@ -1812,8 +1854,9 @@ func _process(dt:float) -> void:
 
 func _configure_visuals(profile: String) -> void:
 	var was_portable: bool = lighting.portable
+	var changed := visual_budget.profile != profile
 	lighting.portable = _native_ui or mobile
-	_apply_tier(visual_budget.configure(profile,lighting.portable,android_recovery,_visual_fixed),was_portable != lighting.portable)
+	_apply_tier(visual_budget.configure(profile,lighting.portable,android_recovery,_visual_fixed),changed or was_portable != lighting.portable)
 
 func _apply_tier(tier: int, force := false) -> void:
 	if _perf_tier == tier and not force: return
@@ -1861,7 +1904,7 @@ func _update_render_scale() -> void:
 	var viewport := get_viewport()
 	var pixels := get_window().size
 	if pixels.x <= 0 or pixels.y <= 0: return
-	var scale := VisualBudget.scale_for(_perf_tier,pixels,_native_ui or mobile,android_recovery)
+	var scale := VisualBudget.scale_for(_perf_tier,pixels,_native_ui or mobile,android_recovery,visual_budget.profile=="high")
 	if OS.has_feature("android"):
 		scale = android_safe_scale(_perf_tier, pixels, scale)
 		_pending_render_scale = scale
@@ -1892,7 +1935,7 @@ func _move_player(dt:float) -> void:
 	if chests.is_locking_player():
 		_update_pilot_camera(dt)
 		return
-	if combat.is_frozen():
+	if combat.is_frozen() and not pilot.swim.active:
 		pilot.velocity = pilot.velocity.lerp(Vector3.ZERO, 1.0 - exp(-dt * 14.0))
 		jump_requested = false
 		_update_pilot_camera(dt)
@@ -1910,8 +1953,20 @@ func _move_player(dt:float) -> void:
 	if pilot.mounted:
 		_fly(dt, axes, up)
 	else:
-		var sprint:=running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
-		pilot.step_ground(minf(dt,.09),axes,sprint,jump_requested,_camera_floor,_walk_blocked)
+		var bed := _land_floor(before)
+		var surface := _lake_surface.surface_height(before) if bed < -.6 else 0.
+		if not pilot.swim.active and bed < -1.03 and before.y < surface-.91:
+			pilot.swim.enter(pilot,surface,bed)
+		if pilot.swim.active:
+			# Q remains a spell key. Shift only dives while swimming.
+			if not mobile: up = float(Input.is_key_pressed(KEY_SPACE))-float(Input.is_key_pressed(KEY_SHIFT))
+			if combat.is_frozen():
+				axes = Vector2.ZERO
+				up = 0.
+			pilot.swim.step(pilot,dt,axes,up,surface,_land_floor,_walk_blocked)
+		else:
+			var sprint:=running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
+			pilot.step_ground(minf(dt,.09),axes,sprint,jump_requested,_land_floor,_walk_blocked)
 	aya_story.fight.constrain(dt)
 	meiling_story.fight.constrain(dt)
 	limit_rider_motion(before)
@@ -1950,7 +2005,7 @@ func limit_rider_motion(start: Vector3) -> void:
 		if pilot.velocity.dot(n)<0.: pilot.velocity=pilot.velocity.slide(n)
 		if delta.length_squared()<1e-7: break
 	pilot.position=pos
-	var floor_y:=_camera_floor(pos)
+	var floor_y:=_camera_floor(pos) if pilot.mounted else _land_floor(pos)
 	if pilot.mounted: floor_y+=MODEL_CLEARANCE
 	pilot.position.y=maxf(floor_y,pos.y)
 	if not pilot.mounted and pilot.grounded: pilot.position.y=floor_y
@@ -1980,8 +2035,13 @@ func _fly(dt:float, axes:Vector2, up:float) -> void:
 	pilot.position.z=clampf(pilot.position.z,Geography.MIN_BOUND.y,Geography.MAX_BOUND.y)
 	var ground:=_camera_floor(pilot.position)
 	if absf(up)<.01 and clearance<1.8 and pilot.launch_age > .075:
-		pilot.position.y+=ground-old_floor
+		# Skim uphill safely. Over a cliff the broom keeps its vertical
+		# momentum instead of snapping down onto the falling terrain.
+		var rise := ground-old_floor
+		pilot.position.y+=maxf(rise,-dt*1.4) if pilot.velocity.y<=.4 else maxf(0.,rise)
 	pilot.position.y=clampf(pilot.position.y,ground+MODEL_CLEARANCE,6200.)
+	if pilot.position.y <= ground+MODEL_CLEARANCE and pilot.velocity.y<0.: pilot.velocity.y = 0.
+	if pilot.position.y >= 6200. and pilot.velocity.y>0.: pilot.velocity.y = 0.
 
 func _ask_jump() -> void:
 	if not pilot.mounted and not paused and not suspended and cinematic<=0:
@@ -2002,10 +2062,19 @@ func _toggle_mount() -> void:
 	if pilot.mounted:
 		var estate_obstacle := is_instance_valid(scarlet) and scarlet.blocks(Vector3(pilot.position.x,floor_y,pilot.position.z))
 		if pilot.position.y - floor_y > 2.6 or _walk_blocked(pilot.position) or estate_obstacle:
-			if api:api.message("请先降到陆地上方，再收起扫帚")
+			if api:api.message("请先贴近地面或水面，再收起扫帚")
 			return
 		_set_mount(false)
-		pilot.position.y=floor_y
+		var bed := _land_floor(pilot.position)
+		pilot.position.y=bed
+		if bed < -1.03:
+			pilot.swim.enter(pilot,_lake_surface.surface_height(pilot.position),bed)
+	elif pilot.swim.active:
+		if pilot.swim.submerged or pilot.swim.recovering:
+			if api: api.message("请先回到水面换气")
+			return
+		pilot.position.y = floor_y
+		_set_mount(true,true)
 	elif pilot.grounded:
 		pilot.position.y = floor_y
 		_set_mount(true, true)
@@ -2023,7 +2092,7 @@ func _walk_blocked(pos:Vector3) -> bool:
 	var xz:=Vector2(pos.x,pos.z)
 	if not Rect2(Geography.MIN_BOUND,Geography.MAX_BOUND-Geography.MIN_BOUND).has_point(xz):
 		return true
-	return geo.height(xz)<-.13 or _solid_scenery(pos)
+	return _solid_scenery(pos)
 
 func _solid_scenery(pos:Vector3) -> bool:
 	if is_instance_valid(scarlet) and scarlet.blocks(pos): return true
@@ -2041,6 +2110,9 @@ func _solid_scenery(pos:Vector3) -> bool:
 	return false
 
 func _camera_floor(pos:Vector3)->float:
+	return maxf(0.,_land_floor(pos))
+
+func _land_floor(pos:Vector3)->float:
 	var floor_y:=_height(pos.x,pos.z)
 	if is_instance_valid(scarlet):
 		if Geography.Scarlet.on_deck(Vector2(pos.x,pos.z)):
@@ -2052,7 +2124,7 @@ func _camera_floor(pos:Vector3)->float:
 	var local:=pos-shrine.position
 	if shrine.contains_floor(local.x,local.z):
 		floor_y=maxf(floor_y,shrine.position.y+shrine.ground_height(local.x,local.z))
-	return maxf(0,floor_y)
+	return floor_y
 
 func _lake_life(dt:float) -> void:
 	frog_tick-=dt
@@ -2103,6 +2175,7 @@ func _update_position() -> void:
 
 func _set_tour(enable:bool) -> void:
 	if enable==tour_running:return
+	if enable and (pilot.swim.submerged or pilot.swim.recovering): return
 	tour_running=enable
 	if enable:
 		if not pilot.mounted or pilot.is_summoning():

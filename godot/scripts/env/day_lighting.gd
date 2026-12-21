@@ -5,18 +5,18 @@ const QUALITY := preload("res://scripts/env/visual_budget.gd")
 const Clock = preload("res://scripts/env/day_cycle.gd")
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
 const CLOUD_NOISE := preload("res://summer_cloud_noise.png")
-const SOLAR_DAY := Color("#fff1d9")
+const SOLAR_DAY := Color("#ffefd6")
 const SOLAR_LOW := Color("#ffd2a0")
 const SOLAR_EVENING := Color("#ffad77")
 const MOONLIGHT := Color("#b6ccf5")
 const RIM_DAY := Color("#8cb6ed")
 const RIM_DUSK := Color("#c488b8")
 const RIM_NIGHT := Color("#4f68a8")
-const CLEAR_AMBIENT := Color("#abc9e9")
+const CLEAR_AMBIENT := Color("#a1c0df")
 const NIGHT_AMBIENT := Color("#91a4d2")
 const DAWN_AMBIENT := Color("#cdc7de")
 const DUSK_AMBIENT := Color("#c8b2de")
-const CLEAR_HAZE := Color("#9ab5ce")
+const CLEAR_HAZE := Color("#839fb8")
 const NIGHT_HAZE := Color("#56698b")
 const DAWN_HAZE := Color("#dfcfc7")
 const DUSK_HAZE := Color("#c6a4b3")
@@ -30,6 +30,9 @@ var rim := DirectionalLight3D.new()
 var atmosphere := Environment.new()
 var sky_material := ShaderMaterial.new()
 
+var submersion := 0.
+var water_rays := ColorRect.new()
+var shafts := ShaderMaterial.new()
 var dusk_arena := 0.
 var _perf_tier := 0
 var limited_shadows := false
@@ -56,13 +59,13 @@ func _ready() -> void:
 	atmosphere.tonemap_exposure = 1.05
 	atmosphere.tonemap_white = 4.2
 	atmosphere.adjustment_enabled = true
-	atmosphere.adjustment_saturation = 1.04
-	atmosphere.adjustment_contrast = 1.045
+	atmosphere.adjustment_saturation = .94
+	atmosphere.adjustment_contrast = 1.035
 	atmosphere.adjustment_color_correction = preload("res://shaders/paint_curve.tres")
 	atmosphere.glow_enabled = true
 	atmosphere.glow_bloom = 0.022
-	atmosphere.glow_intensity = 0.49
-	atmosphere.glow_hdr_threshold = 1.22
+	atmosphere.glow_intensity = 0.40
+	atmosphere.glow_hdr_threshold = 1.32
 	atmosphere.glow_hdr_scale = 0.85
 	atmosphere.glow_hdr_luminance_cap = 4.2
 	atmosphere.fog_mode = Environment.FOG_MODE_EXPONENTIAL
@@ -85,6 +88,12 @@ func _ready() -> void:
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	film.shader = preload("res://shaders/film_finish.gdshader")
 	frame.material = film
+	canvas.add_child(water_rays)
+	water_rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	water_rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shafts.shader = preload("res://shaders/submerged_light.gdshader")
+	water_rays.material = shafts
+	water_rays.hide()
 	set_perf_tier(2 if OS.has_feature("android") else 1)
 
 func _attach_light(light:DirectionalLight3D, label:String) -> void:
@@ -210,7 +219,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	RenderingServer.global_shader_parameter_set("genso_moon_visibility",moon_vis)
 	# Keep the same clock and color progression. A cooler skylight balances the
 	# directional warmth without making the authored skin and foliage fluorescent.
-	var sun_energy:=1.17*smoothstep(-.086,.172,solar.y)*lerpf(.55,1.,daylight)
+	var sun_energy:=1.10*smoothstep(-.086,.172,solar.y)*lerpf(.55,1.,daylight)
 	var moon_energy:=.73*night*smoothstep(-.085,.29,lunar.y)
 	var sun_color:=SOLAR_LOW.lerp(SOLAR_DAY,smoothstep(.055,.51,solar.y)).lerp(SOLAR_EVENING,dusk*.83)
 	var sun_shadows:=.97*smoothstep(.016,.32,sun_energy)
@@ -233,15 +242,39 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	# Lift shaded eaves when the sun disappears before moonrise. Strong
 	# daylight preserves the contrast of the existing cast shadows.
 	var twilight := (1.-smoothstep(.015,.28,solar.y))*maxf(dawn,dusk)
-	atmosphere.ambient_light_energy=lerpf(.40,.36,daylight)+.05*dawn+.043*dusk+.094*twilight-.025*canopy
+	atmosphere.ambient_light_energy=lerpf(.40,.385,daylight)+.05*dawn+.043*dusk+.094*twilight-.025*canopy
 	atmosphere.fog_light_color=NIGHT_HAZE.lerp(CLEAR_HAZE,daylight).lerp(DAWN_HAZE,dawn*.83).lerp(DUSK_HAZE,dusk*.86)
 	atmosphere.fog_light_energy=lerpf(.68,.90,daylight)
 	var altitude_thinning := lerpf(1., .34, smoothstep(100., 1500., clearance))
-	var valley_haze := lerpf(.00035, .00038, daylight) * altitude_thinning
+	var valley_haze := lerpf(.00031, .000255, daylight) * altitude_thinning
 	atmosphere.fog_density = lerpf(valley_haze, .00132, canopy) * (1. + .34*dawn + .19*dusk)
 	atmosphere.fog_height_density = .00176 + .0028*dawn + .0014*dusk
 	atmosphere.fog_sun_scatter = .12 + .22*daylight + .32*(dawn+dusk)
-	atmosphere.tonemap_exposure=lerpf(1.03,.91,daylight)+.026*dawn+.032*twilight-.11*dusk_arena
+	atmosphere.tonemap_exposure=lerpf(1.03,.885,daylight)+.026*dawn+.032*twilight-.11*dusk_arena
+	# Water absorbs red first. Reuse the existing depth fog instead of a
+	# screen copy or a second viewport on mobile. Reset explicitly on exit.
+	atmosphere.fog_sky_affect = .23
+	atmosphere.fog_aerial_perspective = .56
+	water_rays.visible = submersion>0.
+	if submersion>0.:
+		var deep := smoothstep(0.,13.,submersion)
+		var eye := get_viewport().get_camera_3d()
+		if eye:
+			var facing := eye.global_basis.inverse()*solar
+			var aspect := get_viewport().get_visible_rect().size.aspect()
+			shafts.set_shader_parameter("shaft",Vector4(facing.x*.68, daylight*(1.-deep*.73),aspect,deep))
+			shafts.set_shader_parameter("scroll",Vector2(-eye.rotation.y*.32,world_time))
+		atmosphere.fog_light_color = Color("#226e82").lerp(Color("#0c2c42"),deep)
+		atmosphere.fog_density = lerpf(.066,.103,deep)
+		atmosphere.fog_height_density = 0.
+		atmosphere.fog_sky_affect = 1.
+		atmosphere.fog_aerial_perspective = 0.
+		atmosphere.fog_light_energy = lerpf(.27,.85,daylight)
+		atmosphere.fog_sun_scatter = .04
+		atmosphere.ambient_light_color = Color("#7bd4df").lerp(Color("#5a97c7"),deep)
+		atmosphere.ambient_light_energy = .45 + daylight*.12
+		sun.light_color = sun_color.lerp(Color("#60e4ee"),.51+.39*deep)
+		sun.light_energy *= .83-.52*deep
 	film.set_shader_parameter("warmth", maxf(dawn,dusk))
 	return cycle.phase
 

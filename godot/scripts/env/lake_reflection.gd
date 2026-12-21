@@ -68,7 +68,7 @@ func _process(_dt: float) -> void:
 	var weight := (1.0 - smoothstep(1.17, 1.80, normalized_range)) \
 		* (1.0 - smoothstep(405.0, 760.0, observer.y - plane_y))
 	var visible_size := source_camera.get_viewport().get_visible_rect().size
-	if weight <= .001 or visible_size.y < 2.0 or not _sees_lake(source, visible_size):
+	if observer.y <= plane_y+.14 or weight <= .001 or visible_size.y < 2.0 or not _sees_lake(source, visible_size):
 		_disable()
 		return
 

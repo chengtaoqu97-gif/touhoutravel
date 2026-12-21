@@ -34,9 +34,16 @@ void fragment() {
 	// Subtle split-tone in the existing post pass, washed out toward white.
 	// Avoid adding a second copy of the screen or affecting the canvas HUD.
 	float y=luma(color);
+	// Shape the shoulder in display space. Keep the bright core of the sun
+	// and separate adjacent values in white clouds, hair and painted fabric.
+	float key=smoothstep(.08,.93,y);
+	vec3 stock=mix(vec3(y),color,.90+.08*key);
+	stock=stock*(.964+.089*key)+vec3(.003,.008,.016)*(1.-key);
+	stock-=max(stock-.74,vec3(0.))*.14;
+	color=mix(color,stock,genso_visual_quality);
 	float shadow_grade=(1.0-smoothstep(.10,.56,y))*smoothstep(.015,.12,y);
 	float highlight_grade=smoothstep(.44,.84,y)*(1.0-smoothstep(.91,1.0,y));
 	color+=genso_visual_quality*(shadow_grade*vec3(-.011,.006,.020)
 		+highlight_grade*warmth*vec3(.026,.010,-.012));
-	COLOR=vec4(clamp(color*(1.-.045*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
+	COLOR=vec4(clamp(color*(1.-.066*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
 }

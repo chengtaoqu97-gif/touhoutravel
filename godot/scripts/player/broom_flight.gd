@@ -25,6 +25,7 @@ var velocity := Vector3.ZERO
 var first_person := false
 var mounted := false
 var grounded := true
+var swim := preload("res://scripts/player/swimming.gd").new()
 var chase_distance := 4.35
 var _smooth_distance := 4.35
 var _cam_reach := 1.0
@@ -35,6 +36,22 @@ var _lateral_blend := 0.0
 var combat_aim_weight := 0.0
 var aiming := Basis.IDENTITY
 var bank := 0.0
+var airspeed_mix := 0.
+var thrust := 0.
+var _turn_load := 0.
+var _flight_time := 0.
+var _slip := 0.
+var _energy := 1.
+
+func _steady() -> void:
+	airspeed_mix = 0.
+	thrust = 0.
+	_turn_load = 0.
+	_slip = 0.
+	_energy = 1.
+	_flight_time = 0.
+	view_pivot.position = Vector3.ZERO
+
 var lift_pitch := 0.0
 var ground_heading := 0.0
 var broom_visual: Node3D
@@ -94,6 +111,8 @@ func _mark_rider_layers(node: Node, part_is_head: bool = false) -> void:
 		_mark_rider_layers(child, part_is_head)
 
 func set_mounted(next: bool, animate: bool = false) -> void:
+	swim.reset()
+	_steady()
 	mounted = next
 	side_saddle = false
 	seat_phase = 0.
@@ -225,6 +244,8 @@ func zoom_by(delta: float) -> void:
 func snap(at: Vector3, looking_toward: Vector3) -> void:
 	if is_summoning():
 		set_mounted(true)
+	swim.reset()
+	_steady()
 	position = at
 	var direction := (looking_toward - (at + Vector3.UP * _eye_height())).normalized()
 	yaw = atan2(-direction.x, -direction.z)
@@ -273,16 +294,50 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	var heading := Basis(Vector3.UP, yaw)
 	var look_pitch := clampf(pitch,-.77,.88) * smoothstep(.035,.28,absf(pitch))
 	var pitch_drive := look_pitch * (1.0 - smoothstep(.02,.7,absf(lift)))
-	var movement := heading * Vector3(axes.x * .84, -sin(pitch_drive) * axes.y * .56, cos(pitch_drive) * axes.y)
-	var target := movement * speed + Vector3.UP * lift * rise
+	# Ease the angle, not the vertical component. A unit of forward input
+	# produces the same path speed before trading altitude for kinetic energy.
+	var course_pitch := atan2(sin(pitch_drive)*.64,cos(pitch_drive))
+	var movement := heading * Vector3(axes.x * .84,-sin(course_pitch)*axes.y,cos(course_pitch)*axes.y)
+	# Trade airspeed for climb, recovering it gradually after levelling out.
+	# The broom still hovers hands-off. No idle drift or permanent speed gain.
+	var free := (1.-ease)*(1.-.85*combat_aim_weight)
+	var run := smoothstep(4.,38.,velocity.length()) * free
+	var incline := clampf(velocity.y/maxf(velocity.length(),4.),-.8,.8)
+	var potential := 1. - incline*.33*run
+	_energy = lerpf(_energy,potential,1.-exp(-delta*(1.45 if potential>1. else 2.95)))
+	var target := movement * speed * _energy + Vector3.UP * lift * rise
 	var cap := minf(float(SPEEDS[speed_mode]),float(SPEEDS[1]))*.4*haste
 	target = target.lerp(target.limit_length(cap),ease)
 	var horizontal := Vector2(velocity.x, velocity.z)
 	var target_horizontal := Vector2(target.x, target.z)
 	var response := lerpf(6.7,3.65,maxf(float(speed_mode)*.5,.64 if boost else 0.0)) if axes.length_squared() > .001 else 8.4
 	response = lerpf(response,2.75,ease)
-	horizontal = horizontal.lerp(target_horizontal, 1.0 - exp(-response * delta))
-	var up_speed := lerpf(velocity.y, target.y, 1.0 - exp(-delta * lerpf(5.6,2.8,ease)))
+	var speed_before := horizontal.length()
+	var desired := target_horizontal.length()
+	var steering := 0.
+	if desired>.05 and speed_before>.1:
+		steering = horizontal.angle_to(target_horizontal)
+	var glide := run * (1.-smoothstep(.2,.75,absf(lift)))
+	if desired<.05:
+		# Air drag gives the rider a short coasting arc before hover engages.
+		response = lerpf(response,3.75,glide)
+	var next := horizontal.lerp(target_horizontal, 1. - exp(-response*delta))
+	if speed_before>3. and desired>.05:
+		# Turn the velocity vector along an arc instead of interpolating its
+		# two components through zero. Braking into a reverse stays responsive.
+		var turn := clampf(steering*(1.-exp(-4.8*delta)), -3.25*delta,3.25*delta)
+		var carve := run*(1.-smoothstep(1.30,2.61,absf(steering)))
+		var drag := .12*smoothstep(.30,1.55,absf(steering))
+		var along := lerpf(speed_before,desired*(1.-drag),1.-exp(-delta*response))
+		next = next.lerp(horizontal.rotated(turn)*(along/speed_before),carve)
+	var signed_g := clampf(-steering*1.5,-1.,1.)*run
+	_turn_load = lerpf(_turn_load,signed_g,1.-exp(-delta*8.2))
+	var accel := clampf((next.length()-speed_before)/maxf(.001,delta*maxf(22.,speed*2.5)),-1.,1.)
+	thrust = lerpf(thrust,accel*free,1.-exp(-delta*6.5))
+	horizontal = next
+	var vertical_response := lerpf(5.6,2.8,ease)
+	if absf(lift)<.01: vertical_response = lerpf(vertical_response,3.75,run)
+	var up_speed := lerpf(velocity.y, target.y, 1.0 - exp(-delta*vertical_response))
 	velocity = Vector3(horizontal.x, up_speed, horizontal.y)
 	if side_saddle:
 		velocity = velocity.limit_length(lerpf(velocity.length(),minf(velocity.length(),cap),ease))
@@ -300,11 +355,23 @@ func _flight_pose(delta: float, axes: Vector2, lift: float) -> void:
 	_last_yaw = yaw
 	var flown_speed := velocity.length()
 	var flight_weight := smoothstep(.8,22.0,flown_speed)
-	var target_bank := clampf(.39 * tanh(_turn_speed * .56) * flight_weight - .23 * axes.x,-.60,.60)
+	_flight_time += delta
+	airspeed_mix = smoothstep(6.,95.,flown_speed)
+	var freedom := (1.-seat_phase)*(1.-.80*combat_aim_weight)
+	var turn := tanh(_turn_speed*.56)
+	var target_bank := clampf((.34*turn*flight_weight-.21*axes.x)*(1.-.5*seat_phase)+.41*_turn_load,-.78,.78)
+	var slip := 0.
+	if axes.y<-.10 and flown_speed>1.:
+		var course := atan2(-velocity.x,-velocity.z)
+		slip = clampf(angle_difference(yaw,course),-.64,.64)*freedom*flight_weight*.76
+	_slip = lerpf(_slip,slip,1.-exp(-delta*8.6))
 	bank = lerpf(bank,target_bank,response)
 	var slope := atan2(velocity.y,maxf(velocity.slide(Vector3.UP).length(),4.2))
-	lift_pitch = lerpf(lift_pitch,clampf(slope*.46,-.42,.46)-boost_weight*.048,response)
-	view_pivot.rotation = Vector3(lift_pitch, yaw, bank)
+	var heave := sin(_flight_time*1.84)+.42*sin(_flight_time*3.73)
+	var lift_load := slope*(.48+.29*freedom)-boost_weight*.066-.142*thrust
+	lift_pitch = lerpf(lift_pitch,clampf(lift_load,-.64,.63),response)
+	view_pivot.position.y = .034*heave*(1.-.68*airspeed_mix)*freedom*smoothstep(.0,.7,launch_age)
+	view_pivot.rotation = Vector3(lift_pitch, yaw+_slip, bank)
 	if pose_rider.is_valid():
 		pose_rider.call(delta,bank,lift,flown_speed,boost_weight)
 
@@ -372,7 +439,7 @@ func _eye_height() -> float:
 	return FLIGHT_EYES if mounted else GROUND_EYES
 
 func _look_down() -> float:
-	return smoothstep(.52,1.35,-pitch) if first_person and not mounted else 0.0
+	return smoothstep(.52,1.35,-pitch) if first_person and not mounted and not swim.active else 0.0
 
 func eye_anchor() -> Vector3:
 	var lean:=_look_down()
@@ -398,13 +465,17 @@ func camera_transform(eye: Camera3D, floor_height: Callable, blocked := Callable
 	if dt > 0.0:
 		var sd := 1.0 - exp(-dt * 12.0)
 		_smooth_distance = lerpf(_smooth_distance, chase_distance, sd)
-		var ang_d := 1.0 - exp(-dt * 24.0)
+		var rush := airspeed_mix * (1.-combat_aim_weight) if mounted else 0.
+		var ang_d := 1.0 - exp(-dt * lerpf(24.,12.5,rush))
 		_cam_yaw = lerp_angle(_cam_yaw, yaw, ang_d)
 		_cam_pitch = lerpf(_cam_pitch, pitch, ang_d)
 		_lateral_blend = lerpf(_lateral_blend, 0.24 * combat_aim_weight, 1.0 - exp(-dt * 8.0))
 		var hvel := Vector3(velocity.x, 0.0, velocity.z)
-		var lag_target := (-hvel * 0.025).limit_length(0.34)
-		lag_target.y = clampf(-velocity.y * 0.015, -0.16, 0.16)
+		var lag_target := (-hvel * .025).limit_length(.34+.46*rush)
+		lag_target.y = clampf(-velocity.y*.015,-.16-.21*rush,.16+.21*rush)
+		if mounted:
+			lag_target += aiming.x*bank*rush*.56
+			lag_target += aiming.z*thrust*.39*(1.-combat_aim_weight)
 		_follow_lag = _follow_lag.lerp(lag_target, 1.0 - exp(-dt * (6.5 if velocity.length_squared() > 0.04 else 10.0)))
 	else:
 		_smooth_distance = chase_distance
@@ -434,6 +505,6 @@ func camera_transform(eye: Camera3D, floor_height: Callable, blocked := Callable
 		_cam_reach = safe
 	extra *= _cam_reach
 	actual_dist = extra.length()
-	var camera_bank := bank * .34
+	var camera_bank := bank * lerpf(.32,.115,combat_aim_weight)
 	eye.global_transform = Transform3D(cam_basis * Basis(Vector3.BACK, camera_bank), pivot + extra)
 	eye.set_cull_mask_value(4, actual_dist > 0.78)

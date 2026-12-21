@@ -11,7 +11,12 @@ uniform vec2 center = vec2(0.0);
 uniform vec2 radius = vec2(700.0, 820.0);
 uniform bool main_water = true;
 uniform float wave_strength : hint_range(0.0, 2.0) = 1.0;
-uniform float clarity : hint_range(0.3, 2.0) = 1.0;
+uniform float clarity : hint_range(0.3, 2.0) = 1.12;
+// elapsed seconds, wind gain, body in water, camera submerged
+uniform vec4 sea_state = vec4(0.,.7,0.,0.);
+uniform vec3 wave_patch = vec3(0.);
+varying vec3 gravity_wave;
+varying flat float near_mesh;
 
 #include "res://shaders/rider_contact.gdshaderinc"
 global uniform float genso_water_contact;
@@ -28,20 +33,64 @@ float water_baked_depth(vec2 p) {
 	return texture(depth_field, uv).r * 12.0;
 }
 
+// Three gravity-wave trains with omega^2=g*k. Their analytical derivatives
+// drive specular light and refraction, even on a low-resolution near grid.
+vec3 wind_wave(vec2 p, float depth, float fade) {
+	vec2 k0=vec2(.54,.31), k1=vec2(.41,.99), k2=vec2(1.48,-.38);
+	vec3 phase=vec3(dot(p,k0),dot(p,k1),dot(p,k2))-sea_state.x*vec3(2.47,3.25,3.87)+vec3(0.,.8,1.5);
+	vec3 amp=vec3(.099,.047,.023)*sea_state.y*smoothstep(.04,1.65,depth)*fade;
+	vec3 deriv=cos(phase)*amp;
+	return vec3(deriv.x*k0+deriv.y*k1+deriv.z*k2,dot(sin(phase),amp));
+}
+
+vec3 swim_ripples(vec2 p, float footprint) {
+	vec2 offset=p-genso_rider_position.xz;
+	float dist=length(offset);
+	if (sea_state.z<.5 || dist>5. || footprint>.19) { return vec3(0.); }
+	float edge=1.-smoothstep(.3,4.8,dist);
+	float motion=length(genso_flight_velocity);
+	vec2 skew=offset*vec2(.74,1.21)+vec2(-.18,.12)*sea_state.x;
+	vec3 noise=texture(ripple_data,skew).rgb;
+	float pulse=dist*10.8-sea_state.x*7.6+(noise.r-.5)*2.6+dot(offset,genso_flight_velocity.xz)*1.15;
+	float weight=edge*(1.-smoothstep(1.25,2.6,-genso_rider_position.y));
+	float crest=smoothstep(.63,.996,sin(pulse))*weight;
+	return vec3(offset/max(.09,dist)*cos(pulse)*weight*.037,
+		crest*(.095+.17*motion)*smoothstep(.12,.52,noise.b)*(1.-smoothstep(.34,2.1,dist)));
+}
+
+// Snell's window opens onto the sky. Angles beyond the critical angle show
+// diffuse reflection from inside the lake, not the top-side landscape.
+vec3 water_ceiling(vec3 eye,vec3 n,float dist) {
+	float facing=clamp(dot(-eye,n),0.,1.);
+	float window=smoothstep(.635,.694,facing);
+	vec3 refraction=refract(-eye,-n,1./WATER_ETA);
+	float sun=pow(max(0.,dot(refraction,genso_sun_direction)),18.);
+	vec3 zenith=mix(vec3(.055,.21,.33),vec3(.55,.91,1.),genso_daylight);
+	zenith+=vec3(.81,.74,.53)*sun*genso_sun_visibility;
+	vec3 dark=mix(vec3(.02,.07,.12),vec3(.105,.40,.49),genso_daylight);
+	float glimmer=smoothstep(.56,.74,facing)*(1.-smoothstep(.71,.79,facing));
+	float folds=dot(n.xz,vec2(.56,.43));
+	vec3 inside=dark*(.77+.86*folds+smoothstep(.18,.73,facing)*.51);
+	vec3 haze=mix(vec3(.036,.116,.138),vec3(.115,.382,.451),genso_daylight);
+	return mix(mix(inside,zenith,window)+glimmer*vec3(.11,.23,.23),haze,1.-exp(-dist*.072));
+}
+
 // Two travelling normals sampled at different rotations and wavelengths.
 // The tiny far-field slope keeps painted silhouettes intact across the lake.
 vec2 water_slope(vec2 p, float metres_per_pixel) {
 	const mat2 turn = mat2(vec2(.80, .60), vec2(-.60, .80));
-	vec2 broad = texture(ripple_data, p*.048 + vec2(-.010, .004)*TIME).rg*2.0-1.0;
-	vec2 slope=broad*.027;
+	float wind_t = main_water ? sea_state.x : TIME;
+	vec2 broad = texture(ripple_data, p*vec2(.098,.154) - vec2(.038, .019)*wind_t).rg*2.0-1.0;
+	vec2 slope=broad*.044;
 	float fine_visibility=1.-smoothstep(.12,.86,metres_per_pixel);
 	// Preserve travelling wave shape with one tap on the low tier. The
 	// crossed capillary ripples do not exist below their pixel footprint.
 	if (genso_visual_quality>.32 && fine_visibility>.004) {
-		vec2 fine=texture(ripple_data,turn*p*.139+vec2(.009,-.012)*TIME).rg*2.-1.;
-		slope+=transpose(turn)*fine*(.013*fine_visibility);
+		vec2 short_axis = mat2(vec2(.52,.85),vec2(-.85,.52)) * p;
+		vec2 fine=texture(ripple_data,short_axis*vec2(.35,.68)+broad*.13-vec2(.061,.083)*wind_t).rg*2.-1.;
+		slope+=transpose(turn)*fine*(.049*fine_visibility);
 	}
-	return slope*wave_strength*(main_water ? 1. : .45)
+	return slope*wave_strength*(main_water ? sea_state.y : .39)
 		*mix(1.,.16,smoothstep(.18,5.5,metres_per_pixel));
 }
 
@@ -113,6 +162,30 @@ vec3 water_flight_wake(vec2 p, float footprint, float depth) {
 	return vec3(slope,foam);
 }
 
+// Short ripples turn towards the skylight at the wave shoulder. A silver
+// crest also reads when there is no planar reflection (mobile/Web).
+vec3 wave_faces(vec3 color,vec2 p,vec2 slope,vec3 eye,float depth,float footprint) {
+	float rim=1.-smoothstep(.012,.38,footprint);
+	if (rim<.003 || !main_water) { return color; }
+	float grazing=1.-smoothstep(.14,.82,eye.y);
+	float side=dot(slope,normalize(eye.xz+vec2(.00001)));
+	float sparkle=dot(slope,normalize(genso_sun_direction.xz+vec2(.001)));
+	float diffuse=clamp(side*2.6+sparkle*.6+gravity_wave.z*.43,-.42,.42);
+	float scale=rim*smoothstep(.2,3.8,depth);
+	vec3 sky=mix(vec3(.15,.29,.51),vec3(.64,.88,.95),genso_daylight);
+	vec3 scatter=sky*smoothstep(.018,.16,side)*(.125+.135*grazing);
+	if (genso_visual_quality>.32 && footprint<.117) {
+		vec2 detail_uv=vec2(p.x*.87+p.y*1.13,p.x*1.27-p.y*.93)-sea_state.x*vec2(.10,.21);
+		detail_uv+=.15*sin(p.yx*3.41+sea_state.x*.31);
+		vec2 fine=texture(ripple_data,detail_uv+slope*.48).rg-.5;
+		float raking=dot(fine,vec2(.61,.79));
+		float scale_detail=1.-smoothstep(.013,.117,footprint);
+		scatter+=sky*(.062*raking+.059*smoothstep(.155,.38,raking))*scale_detail;
+	}
+	scatter+=sky*smoothstep(.096,.158,sparkle)*.16*genso_sun_visibility;
+	return color*(1.+.57*scale*diffuse)+scatter*scale;
+}
+
 vec3 water_wake_color(vec3 color, float foam) {
 	if (foam < .002) {
 		return color;
@@ -160,7 +233,7 @@ vec3 water_reflection(vec3 surface, vec3 eye, vec3 ray, out float open_sky) {
 		vec2 ndc = clip.xy / max(clip.w,.001);
 		vec2 uv = ndc*vec2(.5,-.5)+.5;
 		vec2 edge = min(uv,1.0-uv);
-		float visibility = mirror_strength*smoothstep(0.0,.025,min(edge.x,edge.y))*step(.001,clip.w);
+		float visibility = (1.-.68*smoothstep(.35,.85,eye.y))*mirror_strength*smoothstep(0.0,.025,min(edge.x,edge.y))*step(.001,clip.w);
 		if (visibility > .001) {
 			vec3 scene = texture(mirror_color,clamp(uv,vec2(.001),vec2(.999))).rgb;
 			// The captured camera already draws the celestial disks and their halos.
@@ -184,8 +257,8 @@ vec3 water_transmission(float depth, vec3 refracted_ray) {
 
 vec3 water_volume(vec2 p, float depth) {
 	float variation = .5 + .5 * sin(p.x * .032 + p.y * .022 + sin(p.y * .010) * 1.71);
-	vec3 pale = vec3(.274,.465,.45);
-	vec3 deep = vec3(.060,.158,.232);
+	vec3 pale = vec3(.20,.55,.528);
+	vec3 deep = vec3(.049,.245,.318);
 	vec3 volume = mix(pale, deep, smoothstep(.23,8.7,depth));
 	volume *= mix(.93,1.08,variation);
 	volume *= mix(vec3(.43,.52,.72), vec3(1.03,1.,.94), genso_daylight);
@@ -213,6 +286,7 @@ float water_fresnel(vec3 eye, vec3 normal, float depth) {
 	const float f0=.02037; // ((1.333 - 1) / (1.333 + 1))^2
 	float q=oblique*oblique;
 	float sheen=f0+(1.-f0)*q*q*oblique;
+	sheen += (1.-sheen)*smoothstep(.12,.79,oblique)*.097;
 	return sheen*mix(.63,1.0,smoothstep(.01,.34,depth));
 }
 
@@ -236,7 +310,7 @@ vec3 water_glints(vec3 ray, vec2 p, float metres_per_pixel, float open_sky) {
 	glitter*=.85+.28*grazing;
 	vec3 lights = warm * (lens*.19 + glitter*1.8) * genso_sun_visibility
 		+ vec3(.59,.80,1.0) * silver * .57 * genso_moon_visibility * (1.0 - .74*genso_daylight);
-	return lights * mix(.34,1.0,open_sky);
+	return lights * mix(.52,1.0,open_sky);
 }
 
 float water_wash(vec2 p, float depth, float footprint) {

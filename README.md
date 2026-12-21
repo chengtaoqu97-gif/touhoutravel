@@ -4,11 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.37.0 · 风行碧波**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=370) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.37.0/TouhouTravel-v0.37.0-Parallel.apk) · [更新内容与操作](docs/release-v0.37.0.md)
+
+骑扫帚压低高度，沿水面掠过雾之湖。按 R 收起扫帚，按住 Shift 就能潜到水下，按空格上浮。触屏可用升降按钮。新增风浪、游泳、氧气和水下光照，高速飞行加入倾斜转弯与俯冲加速。
+
+## 往期版本
+
 **v0.36.0 · 林间光影**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=360) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.36.0/TouhouTravel-v0.36.0-Parallel.apk) · [更新内容](docs/release-v0.36.0.md)
 
 沿林道看树影扫过碎石和落叶，黄昏去博丽神社看木廊亮灯，入夜后去红魔馆看彩窗。此次更新细化地面、树木与建筑材质，并调整全天光照。
-
-## 往期版本
 
 **v0.35.0 · 山路与野遇**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=350) · [站点和小怪清单](docs/release-v0.35.0.md)
 
