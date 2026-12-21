@@ -1,9 +1,12 @@
 extends AudioStreamPlayer
-## Shares one music voice across exploration and both encounters.
+## Shares one music voice across exploration, interiors, and boss encounters.
 
 const LOOP: AudioStreamOggVorbis = preload("res://audio/summer_wind_letters.ogg")
 const CIRNO: AudioStreamOggVorbis = preload("res://audio/cirno_battle.ogg")
 const RUMIA: AudioStreamOggVorbis = preload("res://audio/rumia_battle.ogg")
+const MEILING: AudioStreamOggVorbis = preload("res://audio/meiling_battle.ogg")
+const AYA: AudioStreamOggVorbis = preload("res://audio/aya_battle.ogg")
+const SCARLET: AudioStreamOggVorbis = preload("res://audio/scarlet_mansion.ogg")
 const FADE_IN_SECONDS := 0.42
 const FADE_OUT_SECONDS := 0.28
 
@@ -30,6 +33,9 @@ func select_battle(encounter: String) -> void:
 	match encounter:
 		"cirno": next = CIRNO
 		"rumia": next = RUMIA
+		"meiling": next = MEILING
+		"aya": next = AYA
+		"scarlet": next = SCARLET
 	if stream == next:
 		return
 	if is_instance_valid(_fade):
@@ -39,6 +45,7 @@ func select_battle(encounter: String) -> void:
 	if _enabled:
 		play()
 		_transition(_level, .18)
+
 
 func set_enabled(enabled: bool) -> void:
 	if _enabled == enabled:

@@ -142,6 +142,7 @@ func _enter() -> void:
 	prep = 1.32 if phase%2==0 else .76
 	if phase%2==0:
 		actor.trigger_spell_cast()
+		combat._sound("spell_declare")
 		if stage.api: stage.api.spellCutin("aya",TITLES[phase])
 	twisters.clear()
 	brushed.clear()

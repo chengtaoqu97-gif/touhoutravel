@@ -470,6 +470,12 @@ func _show_line(index: int) -> void:
 
 func _init_shutter_audio() -> void:
 	_shutter_sfx = AudioStreamPlayer.new()
+	var clip_path := "res://audio/sfx/shutter.ogg"
+	if ResourceLoader.exists(clip_path):
+		_shutter_sfx.stream = load(clip_path)
+		_shutter_sfx.volume_linear = 0.58
+		add_child(_shutter_sfx)
+		return
 	var rate := 22050
 	var count := int(rate * 0.095)
 	var data := PackedByteArray()

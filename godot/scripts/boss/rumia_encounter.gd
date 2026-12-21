@@ -298,8 +298,9 @@ func damage(amount: int) -> void:
 		phase+=1
 		prep=.5 if phase%2==0 else .25
 		notice=2.6
-		if phase % 2 == 0 and world.api:
-			world.api.spellCutin("rumia", SPELLS[phase])
+		if phase % 2 == 0:
+			combat._sound("spell_declare")
+			if world.api: world.api.spellCutin("rumia", SPELLS[phase])
 		if phase==6:
 			survival_left=SURVIVAL_DURATION
 			actor.hide()

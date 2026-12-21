@@ -1126,10 +1126,12 @@ func _highlight(button: Button, on: bool) -> void:
 func _toggle_menu() -> void:
 	if menu_panel.visible:
 		menu_panel.hide()
+		if world != null and world.get("sfx") != null: world.sfx.play("ui_cancel")
 		return
 	bag.hide()
 	_reset_input()
 	_animate_show(menu_panel, 48.0)
+	if world != null and world.get("sfx") != null: world.sfx.play("ui_ok")
 
 # ------------------------------------------------------------------ input
 func _send_axes() -> void:
@@ -1585,11 +1587,12 @@ func _retreat_chime() -> AudioStreamWAV:
 	return wav
 
 func combatEvent(event: String,_strength: int) -> void:
+	var has_sfx: bool = world != null and world.get("sfx") != null and is_instance_valid(world.sfx)
 	var now := Time.get_ticks_msec()
-	if (event == "retreat" or event == "defeat") and world.audio_enabled and now - last_retreat >= 130:
+	if not has_sfx and (event == "retreat" or event == "defeat") and world.audio_enabled and now - last_retreat >= 130:
 		last_retreat = now
 		retreat_voice.play()
-	if ice_tones.has(event) and world.audio_enabled and now-last_chime>=65:
+	if not has_sfx and ice_tones.has(event) and world.audio_enabled and now-last_chime>=65:
 		last_chime = now
 		ice_voice.stream = ice_tones[event]
 		ice_voice.play()

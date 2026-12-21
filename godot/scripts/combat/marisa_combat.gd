@@ -271,6 +271,10 @@ func radar_points(center: Vector3, max_range := 340.0) -> Array:
 	return out
 
 func _sound(event: String) -> void:
+	if stage:
+		var sx: Variant = stage.get("sfx")
+		if sx != null and is_instance_valid(sx):
+			sx.play(event)
 	if stage.api:
 		stage.api.combatEvent(event,1)
 
@@ -331,7 +335,7 @@ func command(action: String) -> void:
 			peaceful=0.
 			pulse=1.
 			presence=1.
-			_sound("ice")
+			_sound("wind")
 			_notify()
 		"moon":
 			if stage.pack.moon_unlocked and stage.pack.is_skill_equipped("moon") and rumia.moon_cd<=EPS and mode=="idle" and not is_frozen() and can_pay_skill(action):
@@ -342,7 +346,7 @@ func command(action: String) -> void:
 				peaceful=0.
 				pulse=1.
 				presence=1.
-				_sound("ice")
+				_sound("moon")
 				encounter.publish()
 		"ice":
 			if stage.pack.ice_unlocked and stage.pack.is_skill_equipped("ice") and encounter.ice_cd <= EPS and mode=="idle" and not is_frozen() and can_pay_skill(action):
@@ -373,6 +377,7 @@ func command(action: String) -> void:
 				if mode == "laser":
 					_end_spell()
 				spark_cd = 4.0
+				_sound("spell_declare")
 				_start("charge")
 				if stage.api:
 					stage.api.spellCutin("marisa", "恋符「极限火花」")
@@ -396,7 +401,7 @@ func command(action: String) -> void:
 				heal_player(1)
 				pool.burst(stage.pilot.rider_visual.waist_position(), false, true)
 				pool.flare(stage.pilot.rider_visual.waist_position(), Pool.Flare.CANCEL, 3.6, 0.45)
-				_sound("pickup")
+				_sound("heal")
 				if stage.api:
 					stage.api.message("星光治愈 · 消耗 %d P，生命恢复至 %d/%d" % [HEAL_COST, hp, MAX_HP])
 			elif stage.api:
@@ -679,7 +684,10 @@ func _hit(impact: Dictionary, damage: int) -> void:
 			boss.damage(damage)
 			add_power(0.70 * minf(damage, 8.0) / 7.0)
 			peaceful = 0.
-			if boss.active: _sound("hit")
+			if boss.active:
+				var max_v: float = float(boss.hud_max_hp()) if boss.has_method("hud_max_hp") else (float(boss.max_hp()) if boss.has_method("max_hp") else 0.0)
+				var cur_v: float = float(boss.hud_hp()) if boss.has_method("hud_hp") else float(boss.get("hp"))
+				_sound("hit_low" if (max_v > 0.0 and cur_v / max_v <= 0.28) else "hit")
 		return
 	var foe: Node3D = impact.get("wild")
 	if foe != null:
@@ -941,7 +949,7 @@ func throw_attack_potion(item: int) -> void:
 		"age": 0.0,
 		"color": c,
 	})
-	_sound("ice")
+	_sound("potion")
 	if stage.api:
 		stage.api.message("✦ 投出魔药 · %s！" % Inventory.ITEMS[item])
 

@@ -213,7 +213,7 @@ func begin_activation(id: String) -> void:
 		return
 	_activating_id = id
 	_activate_age = 0.0
-	stage.combat._sound("charge")
+	stage.combat._sound("shrine_activate")
 	stage.combat.shake(0.08, 2.2)
 	stage.combat.pool.burst(c.pos + Vector3.UP * 1.4, false, true)
 	if stage.api:

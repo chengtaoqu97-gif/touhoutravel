@@ -58,7 +58,9 @@ func _ready() -> void:
 	renderer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	renderer.material_override = material
 	add_child(renderer)
-	_audio.stream = _synthesize()
+	var clip_path := "res://audio/sfx/rainbow.ogg"
+	_audio.stream = load(clip_path) if ResourceLoader.exists(clip_path) else _synthesize()
+	_audio.volume_linear = 0.60
 	add_child(_audio)
 
 static func _rainbow_mesh() -> ArrayMesh:

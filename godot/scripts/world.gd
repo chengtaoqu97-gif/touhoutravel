@@ -28,6 +28,7 @@ const AyaStory = preload("res://scripts/boss/aya_story.gd")
 const MeilingStory = preload("res://scripts/boss/meiling_story.gd")
 const WorldChests = preload("res://scripts/env/world_chests.gd")
 const SummerMusic = preload("res://audio/summer_music.gd")
+const TouhouSfx = preload("res://audio/touhou_sfx.gd")
 const RhythmMode = preload("res://scripts/rhythm/mode.gd")
 const BossVisit = preload("res://scripts/ui/boss_visit.gd")
 const VisualBudget = preload("res://scripts/env/visual_budget.gd")
@@ -113,6 +114,7 @@ var meiling_story := MeilingStory.new()
 var chests := WorldChests.new()
 var quests := preload("res://scripts/player/quest_system.gd").new()
 var music := SummerMusic.new()
+var sfx := TouhouSfx.new()
 var web_boss_music := false
 var audio_enabled := true
 var running_touch := false
@@ -160,6 +162,7 @@ func _ready() -> void:
 	add_child(quests)
 	quests.configure(self)
 	add_child(music)
+	add_child(sfx)
 	var avatar := RiderScene.instantiate() as Node3D
 	var mount := _instantiate_rider("res://rider/local_assets/marisa_broom.glb")
 	if mount:
@@ -267,8 +270,17 @@ func _configure(options: Dictionary) -> void:
 
 
 func _sync_music() -> void:
-	var quiet := is_instance_valid(mansion_visit) and mansion_visit.room_id=="library"
-	music.set_enabled(audio_enabled and not suspended and not paused and not web_boss_music and not quiet)
+	var in_mansion := is_instance_valid(mansion_visit)
+	var quiet := in_mansion and mansion_visit.room_id=="library"
+	if in_mansion and not quiet:
+		music.select_battle("scarlet")
+	elif not in_mansion and music.stream == SummerMusic.SCARLET:
+		music.select_battle("")
+	var active_audio := audio_enabled and not suspended and not paused and not web_boss_music
+	music.set_enabled(active_audio and not quiet)
+	sfx.set_enabled(audio_enabled and not suspended and not paused)
+	if is_instance_valid(mansion_visit) and is_instance_valid(mansion_visit.encounter) and mansion_visit.encounter.has_method("_sync_bgm"):
+		mansion_visit.encounter._sync_bgm()
 
 func _at_drum() -> bool:
 	return is_instance_valid(shrine) and pilot.eye_anchor().distance_squared_to(shrine.to_global(Shrine.DRUM)) <= 16.0
@@ -1104,7 +1116,7 @@ func _teleport_to_circle(id: String) -> void:
 	pack.last_circle = id
 	combat.pool.burst(dest + Vector3.UP * 1.1, false, true)
 	combat.pool.flare(dest + Vector3.UP * 1.1, combat.pool.Flare.BREAK, 5.2, 0.7)
-	combat._sound("break")
+	combat._sound("shrine_warp")
 	_update_region()
 	_update_position()
 	_sync_journal()
@@ -1202,6 +1214,7 @@ func _turn_boost() -> float:
 	return 1.2 if buff==Inventory.GALE_TONIC and elapsed<buff_until and pilot.mounted else 1.0
 
 func _bell_echo() -> void:
+	sfx.play("bell")
 	if api:api.sfx("bell")
 
 ## Hakurei offering. With a shiny mon in the bag, the bell rings and Reimu grants a great fortune.
@@ -1213,6 +1226,7 @@ func _offer_coin() -> bool:
 	combat.wild.buffs.start_luck()
 	var bless_heal: int = combat.heal_player(1)
 	_sync_journal()
+	sfx.play("coin")
 	if api:
 		api.sfx("coin")
 		get_tree().create_timer(.45).timeout.connect(_bell_echo)
@@ -1432,7 +1446,7 @@ func _park_outside() -> void:
 	# Artwork and AI descendants stop as a group, including the lake mirror.
 	# Keep the HUD, audio fader and the active visit outside this sleep set.
 	for node in get_children():
-		if node==mansion_visit or node==api or node==music or node==journey_overlay: continue
+		if node==mansion_visit or node==api or node==music or node==sfx or node==journey_overlay: continue
 		_parked_children[node] = node.process_mode
 		node.process_mode = Node.PROCESS_MODE_DISABLED
 		for view: SubViewport in node.find_children("*","SubViewport",true,false):
@@ -1660,12 +1674,14 @@ func _interact() -> void:
 			else:print("已在缘侧拜访灵梦")
 		"bell":
 			shrine.ring()
+			sfx.play("bell")
 			if api:
 				api.sfx("bell")
 				api.message("铃声回荡在夏日的神社。")
 		"offer":
 			if _offer_coin():return
 			shrine.offer()
+			sfx.play("coin")
 			if api:
 				api.sfx("coin")
 				api.message("已投入一枚赛钱")
@@ -1739,7 +1755,10 @@ func _water_view() -> void:
 		_swim_controls = pilot.swim.active
 		touch_rise = 0.
 		running_touch = false
+		if _swim_controls: sfx.play("water")
 		if api: api.swimMode(_swim_controls)
+	var wind_amb := pilot.airspeed_mix if pilot.mounted else 0.0
+	sfx.set_ambient(wind_amb, pilot.swim.active and pilot.swim.submerged)
 	breath_meter.update_meter(pilot.swim,mobile)
 
 func _lighting(dt:float=0.0) -> void:
@@ -2083,6 +2102,7 @@ func _toggle_mount() -> void:
 func _set_mount(mounted: bool, animate: bool = false) -> void:
 	if pilot.side_saddle: _side_seat(false)
 	pilot.set_mounted(mounted, animate)
+	if mounted and animate: sfx.play("broom_mount")
 	running_touch=false
 	jump_requested=false
 	touch_rise=0.0

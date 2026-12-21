@@ -117,7 +117,7 @@ func _input(event: InputEvent) -> void:
 	combat.peaceful = 0.0
 	combat.presence = 1.0
 	caster.start(study.selected,combat.muzzle.origin,combat._aim_point(),false)
-	combat._sound("ice")
+	combat._sound("book")
 	combat._notify()
 	card.queue_redraw()
 

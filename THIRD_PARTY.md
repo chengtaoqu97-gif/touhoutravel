@@ -18,3 +18,4 @@
 - 帕秋莉·诺蕾姬的读书与站姿动画模型为本项目自制，未复制第三方模型、纹理或动作；角色归 ZUN／上海爱丽丝幻乐团。红魔馆室内原创资产与设定参照见[资料说明](docs/scarlet-interior-sources.md)。
 - 帕秋莉开场四格漫画与红魔馆礼厅蕾米莉亚肖像由项目作者提供；仅按长宽比缩放导入。未将《东方三月精》原作漫画图像打包。
 - 角色呼吸节律、自然待机表演、视线微动、手指放松级联与 54 骨骼跨角色迁移模块集成自 [godot-aster-motion](https://github.com/29551noname-code/godot-aster-motion)（`godot/addons/aster_motion/`），依据 MIT 许可证使用并保留其原始许可文件。
+- v0.38.0 的 36 项东方风格音效与 7 首循环配乐由项目原创编曲/脚本（`tools/bake_touhou_sfx.py`、`tools/bake_touhou_bgm.py`）结合系统 SoundFont `FluidR3_GM.sf2`（MIT/BSD 许可）渲染制作，并保留 `tools/import_higgsfield_audio.py` 与 [Higgsfield Audio Prompt 清单](docs/higgsfield-audio-prompts.md) 以便按需替换。

@@ -115,7 +115,26 @@ func setup(world: Node, player: CharacterBody3D, camera: Camera3D, seat: Vector3
 		state = "reading"
 	hud.queue_redraw()
 
+var _bgm: AudioStreamPlayer
+
+func _sync_bgm() -> void:
+	if state == "fight" and is_instance_valid(stage) and stage.audio_enabled and not stage.paused and not stage.suspended and not stage.web_boss_music:
+		if not is_instance_valid(_bgm):
+			var p := "res://audio/patchouli_battle.ogg"
+			if ResourceLoader.exists(p):
+				_bgm = AudioStreamPlayer.new()
+				_bgm.name = "PatchouliBgm"
+				_bgm.stream = load(p)
+				_bgm.volume_linear = 0.42
+				add_child(_bgm)
+		if is_instance_valid(_bgm) and not _bgm.playing:
+			_bgm.play()
+	elif is_instance_valid(_bgm) and _bgm.playing:
+		_bgm.stop()
+
 func _exit_tree() -> void:
+	if is_instance_valid(_bgm):
+		_bgm.stop()
 	if bound_ui and is_instance_valid(ui_layer):
 		ui_layer.hide()
 		ui_layer.queue_free()
@@ -130,7 +149,12 @@ func _sync() -> void:
 	if stage.has_method("_sync_journal"): stage._sync_journal()
 
 func _sound(id: String) -> void:
-	if stage.api and stage.audio_enabled: stage.api.combatEvent(id, 1)
+	if is_instance_valid(stage) and stage.audio_enabled:
+		var sx: Variant = stage.get("sfx")
+		if sx != null and is_instance_valid(sx):
+			sx.play(id)
+		if stage.api:
+			stage.api.combatEvent(id, 1)
 
 func _pose(sit: bool, clip: String) -> void:
 	seated = sit
@@ -152,6 +176,7 @@ func _state(next: String) -> void:
 	held_run = 0.0
 	left_press = -1
 	showing = blocks_move()
+	_sync_bgm()
 	if old != showing:
 		# A close-up can be between or behind the player and the reading chair.
 		visit.rider.visible = not showing
@@ -354,7 +379,9 @@ func attack(key: String) -> bool:
 		if state == "fight": user.auto_fire = not user.auto_fire
 		return true
 	if key == "cycle":
-		if state == "fight" and pack.study.learned > 0: pack.study.cycle()
+		if state == "fight" and pack.study.learned > 0:
+			pack.study.cycle()
+			_sound("book_cycle")
 		return true
 	if state == "reading":
 		if key == "book" and not pack.study.has_book(pack.study.selected): return false
@@ -368,7 +395,9 @@ func attack(key: String) -> bool:
 		battle.firing = true
 	else:
 		if battle.special(key):
-			_sound("pickup" if key=="heal" else "ice")
+			if key == "spark":
+				_sound("spell_declare")
+			_sound(key if key in ["book","heal","wind","moon","ice","rainbow","potion","laser","spark"] else "ice")
 			if key == "potion": _sync()
 		elif battle.prep <= 0:
 			_message("请检查灵力、装备与冷却")

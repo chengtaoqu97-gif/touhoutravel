@@ -142,8 +142,9 @@ func _enter() -> void:
 	_entry = actor.global_position
 	var height := clampf(previous.y-center.y+1.2,2.,HEIGHT-2.)
 	_entry_target = _safe(center+Vector3(0.,height,-5.))
-	if phase%2==0 and stage.api:
-		stage.api.spellCutin("meiling",TITLES[phase])
+	if phase%2==0:
+		combat._sound("spell_declare")
+		if stage.api: stage.api.spellCutin("meiling",TITLES[phase])
 	combat.encounter.publish()
 
 func damage(amount: int) -> void:

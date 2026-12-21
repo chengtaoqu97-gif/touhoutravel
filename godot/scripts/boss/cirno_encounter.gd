@@ -251,8 +251,9 @@ func damage(amount: int) -> void:
 		flight_time = 0.
 		notice = 2.3
 		prep = .5 if phase%2==0 else .25
-		if phase % 2 == 0 and stage.api:
-			stage.api.spellCutin("cirno", SPELLS[phase])
+		if phase % 2 == 0:
+			combat._sound("spell_declare")
+			if stage.api: stage.api.spellCutin("cirno", SPELLS[phase])
 	publish()
 
 func strike() -> void:
@@ -375,7 +376,19 @@ func step(dt: float) -> void:
 func publish() -> void:
 	if not stage:return
 	var dark: Node=combat.rumia
-	stage.music.select_battle("rumia" if dark.active else ("cirno" if active else ""))
+	var bgm_key := ""
+	var gate_bgm: Node = stage.get("meiling_story")
+	if gate_bgm and gate_bgm.fight.active:
+		bgm_key = "meiling"
+	elif stage.aya_story.fight.active:
+		bgm_key = "aya"
+	elif dark.active:
+		bgm_key = "rumia"
+	elif active:
+		bgm_key = "cirno"
+	elif is_instance_valid(stage.get("mansion_visit")) and stage.mansion_visit.room_id != "library":
+		bgm_key = "scarlet"
+	stage.music.select_battle(bgm_key)
 	if not stage.api:return
 	var label: String = SPELLS[phase] if phase%2==0 else "非符 · %d" % ((phase+1)/2)
 	var cur_life: int = combat.hp if combat else 3
