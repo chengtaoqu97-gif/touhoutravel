@@ -516,7 +516,7 @@ func _willow_strand(st: SurfaceTool, root: Vector3, axis: Vector3, bend: float,
 func dress_lakeshore(geography: LakeHeadlands.Geography) -> void:
 	var saved_state := rng.state
 	rng.seed=638731
-	LakeHeadlands.populate(self,geography,Callable(self,"add_tree"),TREE_WILLOW)
+	LakeHeadlands.populate(geography,self,TREE_WILLOW)
 	rng.state=saved_state
 
 func _rock_mesh(variant:int) -> ArrayMesh:

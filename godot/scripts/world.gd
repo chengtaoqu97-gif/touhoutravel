@@ -6,6 +6,7 @@ signal android_ready
 var android_recovery := false
 
 const Geography = preload("res://scripts/env/landscape.gd")
+const Habitat = preload("res://scripts/env/habitat.gd")
 const Nature = preload("res://scripts/env/nature.gd")
 const Shrine = preload("res://scripts/env/shrine.gd")
 const Inventory = preload("res://scripts/player/flight_inventory.gd")
@@ -105,6 +106,8 @@ var pilot := Pilot.new()
 var motion_traces := preload("res://scripts/env/motion_traces.gd").new()
 var breath_meter := preload("res://scripts/ui/breath_meter.gd").new()
 var _swim_controls := false
+var _water_contact := false
+var _descent_since := -1
 var face := Face.new()
 var gold_trail := GoldTrail.new()
 var flight_spray := FlightSpray.new()
@@ -138,6 +141,7 @@ var _lake_surface: Water
 const CloudBanks = preload("res://scripts/env/cloud_banks.gd")
 var clouds: CloudBanks
 var meadow: FlightGrass
+var habitat: Habitat
 var meadow_state := preload("res://scripts/env/meadow_state.gd").new()
 var _perf_tier := -1
 var _pending_render_scale := -1.0
@@ -641,6 +645,9 @@ func _finish_land(old_slots: Array[Dictionary]) -> void:
 		preload("res://scripts/env/field_warmup.gd").draw(land,_lake_surface.water_material,meadow.mesh,meadow_state.fx)
 	preload("res://scripts/env/distant_birds.gd").attach(land, geo, low)
 	chests.setup(self)
+	habitat = Habitat.new()
+	land.add_child(habitat)
+	habitat.setup(self)
 	_airlight()
 	_dust()
 	for i in mini(old_slots.size(),items.size()):
@@ -1748,18 +1755,22 @@ func _look(delta:Vector2) -> void:
 func _water_view() -> void:
 	if not is_instance_valid(_lake_surface): return
 	_lake_surface.advance(elapsed, clouds.density if clouds else 0., pilot.swim.active, _perf_tier)
+	if is_instance_valid(habitat): habitat.stream(cam.position,_perf_tier,elapsed,_lake_surface._wind)
 	var line := _lake_surface.surface_height(cam.position)
 	lighting.submersion = maxf(0.,line - cam.position.y) if pilot.swim.active else 0.
 	terrain_tiles._material.set_shader_parameter("diving",lighting.submersion>0.)
-	if _swim_controls != pilot.swim.active:
-		_swim_controls = pilot.swim.active
+	var swimming := pilot.swim.active and not pilot.mounted
+	if _swim_controls != swimming:
+		_swim_controls = swimming
 		touch_rise = 0.
 		running_touch = false
-		if _swim_controls: sfx.play("water")
 		if api: api.swimMode(_swim_controls)
-	var wind_amb := pilot.airspeed_mix if pilot.mounted else 0.0
+	var wet := pilot.swim.active and (swimming or pilot.position.y < _lake_surface.surface_height(pilot.position))
+	if wet and not _water_contact: sfx.play("water")
+	_water_contact = wet
+	var wind_amb := pilot.airspeed_mix if pilot.mounted and not wet else 0.0
 	sfx.set_ambient(wind_amb, pilot.swim.active and pilot.swim.submerged)
-	breath_meter.update_meter(pilot.swim,mobile)
+	breath_meter.update_meter(pilot.swim,mobile,pilot.mounted)
 
 func _lighting(dt:float=0.0) -> void:
 	_water_view()
@@ -1841,12 +1852,13 @@ func _process(dt:float) -> void:
 	elif pilot.swim.active:
 		base_fov = 68. if pilot.swim.submerged else 65.
 	cam.fov = lerpf(cam.fov, base_fov + combat.fov_kick, 1.0 - exp(-dt * 4.6))
+	var airborne := powered_flight and not _water_contact
 	var contact := FlightAtmosphere.update(geo, pilot.global_position, pilot.velocity,
-		powered_flight, pilot.launch_origin, pilot.launch_impact, pilot.launch_age, dt)
+		airborne, pilot.launch_origin, pilot.launch_impact, pilot.launch_age, dt)
 	flight_spray.update_spray(dt, pilot.global_position, pilot.velocity, contact)
 	motion_traces.advance(cam,pilot.velocity,lighting.submersion>0.,powered_flight,_perf_tier)
 	var tip:=pilot.broom_visual.to_global(Vector3(0,0,1.25))
-	gold_trail.update_trail(dt, tip, powered_flight,
+	gold_trail.update_trail(dt, tip, airborne,
 		pilot.velocity.length(),cam.global_position)
 	for i in items.size():
 		if items[i].node==null:
@@ -1864,7 +1876,7 @@ func _process(dt:float) -> void:
 		var altitude:=cam.position.y-_camera_floor(cam.position)
 		if overview or not pilot.first_person:
 			cam.near=lerpf(.12,2.8,smoothstep(25,390,altitude))
-		dust.emitting=altitude<24 and region!="ridge"
+		dust.emitting=altitude<24 and region!="ridge" and not pilot.swim.submerged
 		dust.position=cam.position-cam.global_basis.z*7.0+Vector3.UP*2
 	hint_tick-=dt
 	if hint_tick<=0:
@@ -1964,12 +1976,21 @@ func _move_player(dt:float) -> void:
 	if not mobile:
 		axes.x+=float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
 		axes.y+=float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
-		up+=float(Input.is_key_pressed(KEY_SPACE))-float(Input.is_key_pressed(KEY_Q))
+		var descending := Input.is_key_pressed(KEY_Q)
+		if not descending or not pilot.mounted:
+			_descent_since = -1
+		elif _descent_since<0:
+			_descent_since = Time.get_ticks_msec()
+		up+=float(Input.is_key_pressed(KEY_SPACE))-float(descending)
 	if overview:
 		if axes.length_squared()<.003 and absf(up)<.03 and not jump_requested:return
 		overview=false
 	var before := pilot.position
+	pilot.touch_steering = mobile
 	if pilot.mounted:
+		if combat.is_frozen():
+			axes = Vector2.ZERO
+			up = 0.
 		_fly(dt, axes, up)
 	else:
 		var bed := _land_floor(before)
@@ -2024,7 +2045,7 @@ func limit_rider_motion(start: Vector3) -> void:
 		if pilot.velocity.dot(n)<0.: pilot.velocity=pilot.velocity.slide(n)
 		if delta.length_squared()<1e-7: break
 	pilot.position=pos
-	var floor_y:=_camera_floor(pos) if pilot.mounted else _land_floor(pos)
+	var floor_y := _land_floor(pos) if not pilot.mounted or pilot.swim.active else _camera_floor(pos)
 	if pilot.mounted: floor_y+=MODEL_CLEARANCE
 	pilot.position.y=maxf(floor_y,pos.y)
 	if not pilot.mounted and pilot.grounded: pilot.position.y=floor_y
@@ -2037,7 +2058,13 @@ func _side_seat(value: bool) -> void:
 
 func _fly(dt:float, axes:Vector2, up:float) -> void:
 	var old:=pilot.position
-	var old_floor:=_camera_floor(old)
+	var water := pilot.swim
+	var old_floor := _camera_floor(old)
+	var immersed := water.active and old.y < MODEL_CLEARANCE
+	var water_drag := smoothstep(0.,1.05,MODEL_CLEARANCE-old.y) if immersed else 0.
+	if water.recovering:
+		up = 1. if old.y < MODEL_CLEARANCE else maxf(up,0.)
+		axes *= .50
 	var clearance:=old.y-old_floor
 	var haste:=1.
 	var buoyancy:=1.
@@ -2047,13 +2074,29 @@ func _fly(dt:float, axes:Vector2, up:float) -> void:
 		elif buff in [4,5,6,Inventory.NECTAR]:buoyancy=1.10
 	var boost := running_touch if mobile else Input.is_key_pressed(KEY_SHIFT)
 	if pilot.side_saddle and combat.mode in ["charge","spark","laser"]: _side_seat(false)
-	pilot.step(dt, axes, up, speed_mode, boost, haste, buoyancy)
+	pilot.step(dt, axes, up, speed_mode, boost and not water.recovering, haste, buoyancy, water_drag)
 	if pilot.is_summoning():
+		if water.active:
+			water.breathe(dt,1.,0.,pilot.FLIGHT_EYES)
+			if water.oxygen >= water.CAPACITY: water.reset()
 		return
 	pilot.position.x=clampf(pilot.position.x,Geography.MIN_BOUND.x,Geography.MAX_BOUND.x)
 	pilot.position.z=clampf(pilot.position.z,Geography.MIN_BOUND.y,Geography.MAX_BOUND.y)
-	var ground:=_camera_floor(pilot.position)
-	if absf(up)<.01 and clearance<1.8 and pilot.launch_age > .075:
+	var bed := _land_floor(pilot.position)
+	# Keep automatic skimming until the player deliberately presses descend.
+	# Permit moving up a sloping bank without snapping to sea level mid-dive.
+	# Short Q taps are reserved for the spell. Match its 220 ms threshold.
+	var deliberate := up < -.1 and (mobile or (_descent_since>=0 and Time.get_ticks_msec()-_descent_since>=220))
+	var diving := bed < 0. and (immersed or (deliberate and bed < -1.03))
+	var ground := bed if diving else maxf(0.,bed)
+	if diving and pilot.position.y < MODEL_CLEARANCE:
+		# Catch fast descents even if a single frame would cross the waterline
+		# and hit the bottom. The following steps converge to water speed.
+		var start := minf(old.y,MODEL_CLEARANCE)
+		pilot.position.y = maxf(pilot.position.y,start-7.2*dt)
+		pilot.velocity.y = clampf(pilot.velocity.y,-7.2,7.2)
+		water.active = true
+	if not diving and absf(up)<.01 and clearance<1.8 and pilot.launch_age > .075:
 		# Skim uphill safely. Over a cliff the broom keeps its vertical
 		# momentum instead of snapping down onto the falling terrain.
 		var rise := ground-old_floor
@@ -2061,6 +2104,13 @@ func _fly(dt:float, axes:Vector2, up:float) -> void:
 	pilot.position.y=clampf(pilot.position.y,ground+MODEL_CLEARANCE,6200.)
 	if pilot.position.y <= ground+MODEL_CLEARANCE and pilot.velocity.y<0.: pilot.velocity.y = 0.
 	if pilot.position.y >= 6200. and pilot.velocity.y>0.: pilot.velocity.y = 0.
+	if water.active:
+		var level := _lake_surface.surface_height(pilot.position) if bed < 0. else 0.
+		water.breathe(dt,pilot.position.y,level,pilot.FLIGHT_EYES)
+		if water.recovering and pilot.position.y >= MODEL_CLEARANCE and pilot.velocity.y>0.:
+			pilot.velocity.y = 0.
+		if pilot.position.y >= MODEL_CLEARANCE and water.oxygen >= water.CAPACITY:
+			water.reset()
 
 func _ask_jump() -> void:
 	if not pilot.mounted and not paused and not suspended and cinematic<=0:
@@ -2083,17 +2133,29 @@ func _toggle_mount() -> void:
 		if pilot.position.y - floor_y > 2.6 or _walk_blocked(pilot.position) or estate_obstacle:
 			if api:api.message("请先贴近地面或水面，再收起扫帚")
 			return
+		var oxygen := pilot.swim.oxygen
+		var recovering := pilot.swim.recovering
+		var eyes := pilot.eye_anchor().y
 		_set_mount(false)
 		var bed := _land_floor(pilot.position)
 		pilot.position.y=bed
 		if bed < -1.03:
-			pilot.swim.enter(pilot,_lake_surface.surface_height(pilot.position),bed)
+			var level := _lake_surface.surface_height(pilot.position)
+			pilot.swim.enter(pilot,level,bed)
+			pilot.position.y = maxf(bed,minf(pilot.position.y,eyes-pilot.GROUND_EYES))
+			pilot.swim.oxygen = oxygen
+			pilot.swim.recovering = recovering
+			pilot.swim.breathe(0.,pilot.position.y,level,pilot.GROUND_EYES)
 	elif pilot.swim.active:
 		if pilot.swim.submerged or pilot.swim.recovering:
 			if api: api.message("请先回到水面换气")
 			return
 		pilot.position.y = floor_y
+		var oxygen := pilot.swim.oxygen
 		_set_mount(true,true)
+		if oxygen < pilot.swim.CAPACITY:
+			pilot.swim.active = true
+			pilot.swim.oxygen = oxygen
 	elif pilot.grounded:
 		pilot.position.y = floor_y
 		_set_mount(true, true)

@@ -94,5 +94,7 @@ func run() -> void:
 		check(ResourceLoader.exists("res://scripts/patchouli/encounter.gd"), "patchouli/encounter.gd exists in exported PCK")
 
 	await process_frame
+	# Allow the audio thread to drain its last mix buffers before teardown.
+	await create_timer(.75).timeout
 	print("V38 TOUHOU AUDIO ERRORS=%d" % failed)
 	quit(failed)

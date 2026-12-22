@@ -7,7 +7,6 @@ const COUNT := 3
 var active := 1
 var launched := false
 var settings := ConfigFile.new()
-var clicks := AudioStreamPlayer.new()
 var web: Object
 
 func _ready() -> void:
@@ -28,36 +27,6 @@ func _ready() -> void:
 		ui_fonts.append(font)
 		if not fallback in font.fallbacks:
 			font.fallbacks = [fallback]
-	var clip_path := "res://audio/sfx/ui_ok.ogg"
-	if ResourceLoader.exists(clip_path):
-		clicks.stream = load(clip_path)
-		clicks.volume_linear = 0.42
-	else:
-		var sound := AudioStreamWAV.new()
-		sound.mix_rate = 22050
-		sound.format = AudioStreamWAV.FORMAT_16_BITS
-		var pcm := PackedByteArray()
-		pcm.resize(4200)
-		for i in 2100:
-			var t := float(i)/22050.
-			var tone := sin(TAU*932.*t)+.45*sin(TAU*1397.*t)
-			pcm.encode_s16(i*2, int(7100.*tone*exp(-52.*t)*minf(1.,t/.002)))
-		sound.data = pcm
-		clicks.stream = sound
-	clicks.max_polyphony = 3
-	add_child(clicks)
-	get_tree().node_added.connect(_connect_click)
-
-func _connect_click(node: Node) -> void:
-	if node is BaseButton and not node.button_down.is_connected(_click):
-		node.button_down.connect(_click)
-
-func _click() -> void:
-	if web:
-		var options: Variant = JSON.parse_string(web.options())
-		if options is Dictionary and not options.get("audio", true): return
-	elif not enabled("clicks"): return
-	clicks.play()
 
 func preference(key: String, default: Variant) -> Variant:
 	return settings.get_value("ui",key,default)

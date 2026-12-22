@@ -61,11 +61,7 @@ func step(pilot: Node3D, dt: float, axes: Vector2, vertical: float, surface: flo
 		pilot.grounded = true
 		reset()
 		return
-	depth = maxf(0.,surface - pilot.position.y - EYE_LEVEL)
-	submerged = depth > (.006 if submerged else .045)
-	oxygen = clampf(oxygen + elapsed * (-1. if submerged else 5.), 0., CAPACITY)
-	if oxygen <= 0.: recovering = true
-	if recovering and not submerged and oxygen >= CAPACITY*.25: recovering = false
+	breathe(elapsed,pilot.position.y,surface,EYE_LEVEL)
 	var direction := Vector2(pilot.velocity.x,pilot.velocity.z)
 	if direction.length_squared() > .02 and not pilot.first_person:
 		pilot.ground_heading = lerp_angle(pilot.ground_heading,atan2(-direction.x,-direction.y),1.-exp(-dt*7.))
@@ -77,3 +73,13 @@ func step(pilot: Node3D, dt: float, axes: Vector2, vertical: float, surface: flo
 	stroke = fposmod(stroke+dt*(2.7+effort*2.3+absf(vertical)*.55),TAU)
 	if pilot.rider_visual and pilot.rider_visual.has_method("pose_swim"):
 		pilot.rider_visual.pose_swim(dt,stroke,effort,pilot.velocity.y,submerged)
+
+
+# A broom is anchored at the saddle, a swimmer at the feet. Both measure
+# air from the eye line, independently of the third-person camera.
+func breathe(elapsed: float, height: float, surface: float, eyes: float) -> void:
+	depth = maxf(0.,surface - height - eyes)
+	submerged = depth > (.006 if submerged else .045)
+	oxygen = clampf(oxygen + elapsed * (-1. if submerged else 5.), 0., CAPACITY)
+	if oxygen <= 0.: recovering = true
+	if recovering and not submerged and oxygen >= CAPACITY*.25: recovering = false

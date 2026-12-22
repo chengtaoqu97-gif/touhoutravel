@@ -25,6 +25,7 @@ var velocity := Vector3.ZERO
 var first_person := false
 var mounted := false
 var grounded := true
+var touch_steering := false
 var swim := preload("res://scripts/player/swimming.gd").new()
 var chase_distance := 4.35
 var _smooth_distance := 4.35
@@ -274,7 +275,7 @@ func look(turn: Vector2) -> void:
 	pitch = clampf(pitch - turn.y, -1.53, 1.44)
 	_refresh_aim()
 
-func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool, haste: float, buoyancy: float) -> void:
+func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool, haste: float, buoyancy: float, immersion := 0.) -> void:
 	if is_summoning():
 		_step_summon(delta)
 		return
@@ -297,17 +298,26 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	# Ease the angle, not the vertical component. A unit of forward input
 	# produces the same path speed before trading altitude for kinetic energy.
 	var course_pitch := atan2(sin(pitch_drive)*.64,cos(pitch_drive))
-	var movement := heading * Vector3(axes.x * .84,-sin(course_pitch)*axes.y,cos(course_pitch)*axes.y)
+	var strafe := cos(course_pitch) if touch_steering else .84
+	var movement := heading * Vector3(axes.x * strafe,-sin(course_pitch)*axes.y,cos(course_pitch)*axes.y)
+	# Resistance increases as the saddle goes under. Keep the three speed
+	# ratios, analogue stick magnitude and the existing side-saddle limit.
+	var drag_scale := lerpf(1.,.68,immersion)
+	speed *= drag_scale
+	rise = lerpf(rise,minf(7.2,rise*.68),immersion)
 	# Trade airspeed for climb, recovering it gradually after levelling out.
 	# The broom still hovers hands-off. No idle drift or permanent speed gain.
-	var free := (1.-ease)*(1.-.85*combat_aim_weight)
+	var free := (1.-ease)*(1.-.85*combat_aim_weight)*(1.-.78*immersion)
 	var run := smoothstep(4.,38.,velocity.length()) * free
 	var incline := clampf(velocity.y/maxf(velocity.length(),4.),-.8,.8)
 	var potential := 1. - incline*.33*run
 	_energy = lerpf(_energy,potential,1.-exp(-delta*(1.45 if potential>1. else 2.95)))
 	var target := movement * speed * _energy + Vector3.UP * lift * rise
-	var cap := minf(float(SPEEDS[speed_mode]),float(SPEEDS[1]))*.4*haste
+	var cap := minf(float(SPEEDS[speed_mode]),float(SPEEDS[1]))*.4*haste*drag_scale
 	target = target.lerp(target.limit_length(cap),ease)
+	if immersion > 0.:
+		var dive_limit := lerpf(70.,6.,immersion)
+		target.y = clampf(target.y,-dive_limit,dive_limit)
 	var horizontal := Vector2(velocity.x, velocity.z)
 	var target_horizontal := Vector2(target.x, target.z)
 	var response := lerpf(6.7,3.65,maxf(float(speed_mode)*.5,.64 if boost else 0.0)) if axes.length_squared() > .001 else 8.4
@@ -330,6 +340,12 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 		var drag := .12*smoothstep(.30,1.55,absf(steering))
 		var along := lerpf(speed_before,desired*(1.-drag),1.-exp(-delta*response))
 		next = next.lerp(horizontal.rotated(turn)*(along/speed_before),carve)
+	# A thumb steering while turning the camera should not have to
+	# counter-steer the high-speed glide. Keep the visual lean.
+	if touch_steering and desired > .05:
+		var directed := horizontal.lerp(target_horizontal,1.-exp(-delta*18.))
+		if directed.length_squared()>.0001:
+			next = directed.normalized()*minf(next.length(),directed.length())
 	var signed_g := clampf(-steering*1.5,-1.,1.)*run
 	_turn_load = lerpf(_turn_load,signed_g,1.-exp(-delta*8.2))
 	var accel := clampf((next.length()-speed_before)/maxf(.001,delta*maxf(22.,speed*2.5)),-1.,1.)
@@ -337,6 +353,7 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	horizontal = next
 	var vertical_response := lerpf(5.6,2.8,ease)
 	if absf(lift)<.01: vertical_response = lerpf(vertical_response,3.75,run)
+	vertical_response = lerpf(vertical_response,12.,immersion)
 	var up_speed := lerpf(velocity.y, target.y, 1.0 - exp(-delta*vertical_response))
 	velocity = Vector3(horizontal.x, up_speed, horizontal.y)
 	if side_saddle:
@@ -388,7 +405,7 @@ func step_ground(delta: float, axes: Vector2, run: bool, jump: bool, floor_heigh
 	var target := Vector2(direction.x, direction.y) * speed
 	var intended := heading * Vector3(target.x, 0.0, target.y)
 	var horizontal := Vector2(velocity.x, velocity.z)
-	var response := 13.0 if grounded else 5.3
+	var response := (19. if touch_steering else 13.) if grounded else 5.3
 	horizontal = horizontal.lerp(Vector2(intended.x, intended.z), 1.0 - exp(-delta * response))
 	var old := position
 	var ground_now := float(floor_height.call(old))
@@ -486,6 +503,8 @@ func camera_transform(eye: Camera3D, floor_height: Callable, blocked := Callable
 	var cam_basis := Basis.from_euler(Vector3(_cam_pitch, _cam_yaw, 0.0))
 	var zoom_t := smoothstep(MIN_CHASE_DISTANCE, MAX_CHASE_DISTANCE, _smooth_distance)
 	var lift := CHASE_HEIGHT if mounted else lerpf(0.10, 0.56, zoom_t)
+	if mounted and swim.active:
+		lift = lerpf(lift,.17,smoothstep(0.,1.4,swim.depth))
 	if is_summoning():
 		lift = lerpf(lerpf(0.10, 0.56, zoom_t), CHASE_HEIGHT, smoothstep(.38, .94, _summon_time / SUMMON_DURATION))
 	# Gentle Genshin low-angle pitch compression when looking upward near the ground.

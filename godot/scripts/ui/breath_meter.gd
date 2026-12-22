@@ -4,6 +4,7 @@ const FONT := preload("res://scripts/ui/JourneyUI.otf")
 var fill := 1.
 var depth := 0.
 var hint := ""
+var riding := false
 
 func setup(world: Node) -> void:
 	var canvas := CanvasLayer.new()
@@ -14,14 +15,16 @@ func setup(world: Node) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
 
-func update_meter(state: RefCounted, touch: bool) -> void:
+func update_meter(state: RefCounted, touch: bool, mounted := false) -> void:
 	visible = state.active
 	if not visible: return
 	var percent := roundf(100.*state.oxygen/state.CAPACITY)*.01
 	var metres := snappedf(state.depth,.1)
 	var label := "+  上浮     -  下降" if touch else "空格  上浮     Shift  下降"
+	if mounted and not touch: label = "空格  上浮     Q  下降"
 	if state.recovering: label = "自动上浮" if state.submerged else "恢复中"
-	if label != hint or percent != fill or metres != depth:
+	if label != hint or percent != fill or metres != depth or riding != mounted:
+		riding = mounted
 		fill = percent
 		depth = metres
 		hint = label
@@ -30,7 +33,9 @@ func update_meter(state: RefCounted, touch: bool) -> void:
 func _draw() -> void:
 	var k := clampf(size.y / 660., .76, 1.7)
 	k = minf(k, size.x / 440.)
-	draw_set_transform(Vector2(size.x*.5,size.y*.83),0.,Vector2.ONE*k)
+	# Keep clear of the mounted boost button and the broom tail.
+	var y := size.y*(.22 if riding else .83)
+	draw_set_transform(Vector2(size.x*.5,y),0.,Vector2.ONE*k)
 	var ice := Color("#97f6ff") if fill>.25 else Color("#ff9c62")
 	var panel := PackedVector2Array([Vector2(-139,-24),Vector2(139,-24),Vector2(131,12),Vector2(-131,12)])
 	draw_colored_polygon(panel,Color("#071924d9"))

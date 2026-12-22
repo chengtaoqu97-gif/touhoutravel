@@ -54,7 +54,7 @@ const GAINS := {
 	"pichuun": 0.78,
 	"spell_declare": 0.72,
 	"charge": 0.60,
-	"spark": 0.76,
+	"spark": 0.45,
 	"laser": 0.40,
 	"laser_stop": 0.42,
 	"danmaku": 0.28,

@@ -1,5 +1,14 @@
 # AI_CONTEXT
 
+## v0.39.0 · 潜游雾湖，漫步林间（Godot 4.6.3 Compatibility）
+
+- [本版更新和操作](docs/release-v0.39.0.md)基于 v0.38.0 的 ccb2336，保留其 TouhouSfx 和七首配乐。移除 Voyage、Android HUD 和 Web 按钮音触发以及对应选项。spark 主音量从 0.76 降至 0.45。已发布过的音频资源 ID 仍保留。
+- world.gd 的 _fly 在主动下降时允许穿过深水水面。电脑按住 Q 达 220 毫秒，触屏用下降。broom_flight.gd 依据浸入程度降低巡航速度至 68%，限制向下穿透与湖底间隙。swim.active 也适用于骑乘入水及换气阶段，判断徒手游泳要同时检查 not pilot.mounted。swimming.breathe 按头部高度统一扣氧，水下切换到游泳保留气量和眼睛高度。读档回到水面。
+- lake_headlands 移除 LakeRockShelves 长条石台，只沿等高线布置独立岸景。habitat.gd 在相机附近复用 8 米网格，按道路、水深、坡度和交互物筛选实例。habitat_meshes 生成 11 组近景模型，另有 1 批接触阴影。MultiMesh 保持 use_colors=true 和白色实例色以免 GLES 显黑。睡莲和水面共用 surface_waves.gdshaderinc。新场景装饰不参与碰撞或采集。
+- Android HUD 按触点起始区域固定摇杆与视角，优先处理已捕获的拖动。Web 加载 flight-controls-v39.0.js。摇杆操作期间禁用捏合。地面动作在 marisa_rider.gd 保留原脚底支撑和 IK，按速度变化和朝向叠加转身、起停、手腕与腿部动作。
+- 回归用 tests/v39_shore_flight.gd，另加 -- --native-ui 检查触屏按下顺序，网页手势用 node tests/v39_touch.js。已检查 ground_gaits、v37_dive_flight、flight_smoke、audio_smoke、v38_touhou_audio、mountain_trees、v36_surfaces 与 v35_routes。未做安卓真机测试。
+- 网页清单 v39.0 沿用 v26.0 运行时。当前导出布局与 v37.0 相近，执行 web_chunks.py 前需复制 boot-v37.0.json 和它引用的 v35.0 至 v37.0 分块。本版复用 18 块、新增 7 块。Pages 目录约 1093 MiB，清理时注意跨版依赖。Android Parallel 390 / 0.39.0。两端保留上版红美铃运行时模型，安卓执行 compact_gles.py、16 KB 对齐及同证书签名，签名材料不入库。
+
 ## v0.37.0 · 风行碧波（Godot 4.6.3 Compatibility）
 
 - [本版更新与操作](docs/release-v0.37.0.md)基于 v0.36.0。swimming.gd 管理入水、划水、浮力与换气。浅滩可走，深水游速 1.42 米/秒，按住 Shift 下潜、空格上浮，触屏用升降键。头部入水才消耗氧气，30 秒耗尽后自动上浮，恢复至 25% 后可继续下潜。水中读档回到原横向坐标的水面。水面按 R 骑乘。

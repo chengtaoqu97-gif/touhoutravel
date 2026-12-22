@@ -61,6 +61,9 @@ var _gait := PackedVector3Array()
 var _run_sample := PackedVector3Array()
 var _gait_weight := 0.0
 var _run_weight := 0.0
+var _last_heading := 0.
+var _lean_turn := 0.
+var _stride_load := 0.
 var _air_weight := 0.0
 var _jump_raise := 0.0
 var _has_landed := false
@@ -212,6 +215,8 @@ func set_mounted(mounted: bool) -> void:
 	_idle_weight = 0.0
 	if not mounted:
 		_phase = .08
+		_lean_turn = 0.
+		_stride_load = 0.
 		_gait_weight = 0.0
 		_run_weight = 0.0
 		_air_weight = 0.0
@@ -251,7 +256,16 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 	_casting.advance(dt, _skeleton.global_basis)
 	var motion := clampf(speed / .8, 0.0, 1.0)
 	_gait_weight = lerpf(_gait_weight, motion, 1.0 - exp(-dt * 13.5))
-	var running := smoothstep(1.22, 3.1, speed + minf(.23, speed_target * .057)) if run else 0.0
+	# The torso leads a start, settles back when braking and banks into a
+	# change of heading. Never bank on a stationary camera orbit or a snap.
+	var heading := get_parent_node_3d().rotation.y if get_parent_node_3d() else 0.
+	var yaw_rate := angle_difference(_last_heading,heading)/maxf(.001,dt)
+	_last_heading = heading
+	var curve := clampf(yaw_rate*.21,-1.,1.) if not airborne and dt>0. else 0.
+	_lean_turn = lerpf(_lean_turn,curve*motion,1.-exp(-dt*8.5))
+	var load := clampf((speed_target-speed)*.57,-1.,1.) if not airborne else 0.
+	_stride_load = lerpf(_stride_load,load,1.-exp(-dt*9.))
+	var running := smoothstep(1.72, 3.22, speed + minf(.18, speed_target * .05)) if run else 0.0
 	_run_weight = lerpf(_run_weight, running, 1.0 - exp(-dt * 9.0))
 	_air_weight = lerpf(_air_weight, 1.0 if airborne else 0.0, 1.0 - exp(-dt * (14.0 if airborne else 21.0)))
 	if airborne:
@@ -279,7 +293,10 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 	var action := _gait_weight * (1.0 - _air_weight)
 	var beat := TAU * _phase
 	var swing := sin(beat) * _gait_weight * (1.0 - _air_weight)
-	var support_shift := cos(beat) * _gait_weight * (1.0 - _air_weight)
+	var weight_transfer := sin(beat+.26)*action
+	var footfall := sin(2.*beat-.34)*action
+	var turn := _lean_turn*lerpf(.066,.16,_run_weight)*action
+	var shoulder_arc := cos(beat-.21)*action
 	var compression := 0.0
 	if _has_landed:
 		var settle := clampf(_landing_age / .29, 0.0, 1.0)
@@ -311,8 +328,14 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 	var hip_shift := _gait[Gait.Track.SHIFT] * action
 	var idle_shift := Vector3(_aster.hip_shift.x * 0.55, clampf(_aster.hip_shift.y * 0.45, -0.004, 0.004), _aster.hip_shift.z * 0.45) * _idle_weight
 	var support_bias := (_foot_support.support.x - _foot_support.support.y) * 0.006 * _idle_weight
-	hip_shift += Vector3(.011*support_shift + support_bias, -.013 - .008*action - compression - foot_cushion + breath, .014*_run_weight*action) + idle_shift
+	# Keep the centre of mass over the loaded foot, with a softer knee
+	# on impact and a distinct push off into the running suspension phase.
+	hip_shift += Vector3(.011*weight_transfer + support_bias + .11*turn,
+		-.013 - .008*action - compression - foot_cushion + breath - .009*footfall,
+		.014*_run_weight*action + .009*_stride_load) + idle_shift
 	var angles := _gait[Gait.Track.PELVIS] * action + _aster.hip_euler * 0.42
+	angles.y -= .04*shoulder_arc
+	angles.z += .024*weight_transfer - turn*.31
 	var hip_basis := Basis.from_euler(angles)
 	var root_bone := _body_bones[5]
 	for i in 2:
@@ -332,6 +355,10 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 	# Distribute the recorded upper-body turn along the deform spine. Keep
 	# the head steady enough that the first-person view reads naturally.
 	var spine := _gait[Gait.Track.SPINE] * action
+	# Oppose the pelvis, with a small delay between chest, elbow and cuff.
+	spine.x += .09*_stride_load + .018*footfall - .032*action
+	spine.y += .108*shoulder_arc + .038*swing + .42*turn
+	spine.z -= .047*weight_transfer + .69*turn
 	var breath_ext := _aster.breath.extension * 1.35
 	var lean := spine.x + compression*1.88 + foot_cushion*2.2 + .11*_air_weight + .15*_view_down + breath_ext + _aster.rest.chest.x * 0.55
 	_twist(_body_bones[0], Vector3.RIGHT, lean*.49)
@@ -344,8 +371,8 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 	var neck_counter := -breath_ext * 0.55
 	_twist(_body_bones[3], Vector3.RIGHT, .45*(head.x-lean*.79-angles.x*.5) + neck_counter)
 	_twist(_body_bones[4], Vector3.RIGHT, .55*(head.x-lean*.79-angles.x*.5)+.025*_air_weight + idle_head.x)
-	_twist(_body_bones[4], Vector3.UP, head.y + idle_head.y)
-	_twist(_body_bones[4], Vector3.BACK, head.z + idle_head.z)
+	_twist(_body_bones[4], Vector3.UP, head.y + idle_head.y - .066*shoulder_arc - .03*swing + .27*turn)
+	_twist(_body_bones[4], Vector3.BACK, head.z + idle_head.z + .58*turn - .018*weight_transfer)
 	_casting.brace_torso(self)
 	for id in _face_bones:
 		_match(id, _body_bones[4])
@@ -363,8 +390,8 @@ func pose_ground(delta: float, speed: float, speed_target: float, run: bool, air
 		_pose_ground_arm(i, compression)
 		_pose_ground_skirt(i, _bone_world(leg[1]).origin)
 	_casting.aim_hand(self)
-	_pose_fingers(.31 + .27 * _run_weight + .17 * _air_weight)
-	_spring(dt, Vector3(.34 * _gait_weight + .34 * _run_weight + .20 * _air_weight, -.28 * swing, sin(beat*2.0)*.16*_run_weight))
+	_pose_fingers(.24 + .32 * _run_weight + .17 * _air_weight + .06*footfall)
+	_spring(dt, Vector3(.34 * _gait_weight + .34 * _run_weight + .20 * _air_weight, -.38*swing - turn*2.2, footfall*(.16+.17*_run_weight)))
 	_pose_wind()
 	if present:
 		_present_pose(dt)
@@ -427,7 +454,7 @@ func _ground_step(i: int, phase: float, cycle: float, stance: float) -> Vector4:
 	var pitch := clampf(_gait[foot_track + 1].x, -.52, 1.08) * _gait_weight
 	var travel := front - phase * cycle
 	var lift := 0.0
-	var lateral := -side * lerpf(.024, .028, _run_weight)
+	var lateral := -side * lerpf(.032, .029, _run_weight)
 	if phase > stance:
 		var u := (phase - stance) / (1.0 - stance)
 		# Match the stance velocity at the joins, then follow the VMD's
@@ -436,8 +463,13 @@ func _ground_step(i: int, phase: float, cycle: float, stance: float) -> Vector4:
 		travel = lerpf(-front, front, smoothstep(0.,1.,u)) + tangent*u*(1.-u)*(1.-2.*u)
 		var inside := smoothstep(0.,.20,u) * (1.-smoothstep(.79,1.,u))
 		travel = lerpf(travel, offset.z, inside)
-		lateral = lerpf(lateral, offset.x, inside)
+		lateral = lerpf(lateral,offset.x + side*.018*sin(PI*u),inside)
 		lift = maxf(0.,offset.y) * smoothstep(0.,.10,u) * (1.-smoothstep(.95,1.,u))
+		# Heel folds back on recovery, toes level out before the next plant.
+		var fold := sin(PI*u)*sin(PI*u)*(1.-smoothstep(.42,.93,u))
+		lift += fold*lerpf(.025,.083,_run_weight)
+		travel -= fold*lerpf(.022,.075,_run_weight)
+		pitch = clampf(pitch + .19*fold*_run_weight*_gait_weight,-.52,1.14)
 	var ankle := rest + Vector3(lateral + side*.010, 0., travel) * _gait_weight
 	var pivot := Vector3(0, -rest.y, -.061 if pitch < 0.0 else .132)
 	var roll_offset := pivot - Basis(Vector3.RIGHT, pitch) * pivot
@@ -465,11 +497,24 @@ func _pose_ground_arm(i: int, landing: float) -> void:
 	var tuck := Basis(Vector3.BACK, -side*lerpf(.06,.05,_run_weight))
 	var upper := (tuck*_gait[track]).normalized()
 	var lower := (tuck*_gait[track + 1]).normalized()
+	var beat := _phase*TAU + PI*i
+	var reach := cos(beat-.18)
+	var follow := cos(beat-.49)
+	var load := lerpf(.07,.14,_run_weight)
+	upper = upper.rotated(Vector3.RIGHT,load*reach + .05*_stride_load)
+	lower = lower.rotated(Vector3.RIGHT,lerpf(.17,.33,_run_weight)*follow - .09*_run_weight)
+	# Open the elbow on the back swing, bring the wrist inward on recovery.
+	upper.x += side*(.047+.014*_run_weight)*reach
+	lower.x += side*(.067*follow-.036)*_run_weight
+	upper = upper.normalized()
+	lower = lower.normalized()
 	var upper_length := _rest_world[arm[0]].origin.distance_to(_rest_world[arm[1]].origin)
 	var lower_length := _rest_world[arm[1]].origin.distance_to(_rest_world[arm[2]].origin)
 	var relaxed := Vector3(side*.166, shoulder.y-.360, shoulder.z+.052)
 	var wrist := relaxed.lerp(shoulder + upper*upper_length + lower*lower_length, action)
-	wrist.x += side * .008 * action * (1.0 - _run_weight)
+	wrist.x += side*(.012+.012*sin(beat-.4))*action
+	wrist.y -= .016*follow*action
+	wrist.z -= .026*_stride_load*action
 	wrist += Vector3(side*.031,.041,.217)*_view_down
 	var reserve := Vector3(side * .267, shoulder.y - .22 + .085 * _jump_raise, shoulder.z + .123 + .064 * side)
 	wrist = wrist.lerp(reserve, _air_weight)
@@ -485,6 +530,7 @@ func _pose_ground_arm(i: int, landing: float) -> void:
 	var desired := (hand.origin - forearm).normalized().lerp(hand_poise, lerpf(.32, .22, _run_weight)).normalized()
 	var palm_axis := (_rest_world[arm[5]].origin - _rest_world[arm[2]].origin).normalized()
 	var across := (_rest_world[arm[4]].origin - _rest_world[arm[6]].origin).normalized()
+	desired = desired.rotated(Vector3.RIGHT,.125*sin(beat-.43)*action)
 	var hand_frame := _hand_frame(desired, Vector3.BACK)
 	hand.basis = (hand_frame * _hand_frame(palm_axis, across).inverse() * _rest_world[arm[2]].basis).orthonormalized()
 	_set_global(arm[2], hand)
@@ -501,6 +547,8 @@ func _pose_ground_skirt(i: int, knee: Vector3) -> void:
 			continue
 		var front := pow(1.0 - section / 9.0, .68)
 		var f := sin(_flutter_phase - section * .38 + i * 1.6)
+		var lag := sin(_phase*TAU-.4-section*.14)*side*_gait_weight
+		f += .78*lag + .62*side*_lean_turn
 		_twist(id, Vector3.BACK, side * (.042 + .075 * _run_weight + .078 * flare + .046 * _air_weight + .026 * f * _gait_weight))
 		_twist(id, Vector3.RIGHT, lerpf(.082 * _run_weight, -(.58 + .16 * _air_weight) * flare, front)
 			+ .038 * f * _gait_weight + .06 * _air_weight * (1.0 - front) + spark_gust*(.15*f-.17*(1.-front)))

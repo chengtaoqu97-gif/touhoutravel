@@ -4,11 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.39.0 · 潜游雾湖，漫步林间**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=390) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.39.0/TouhouTravel-v0.39.0-Parallel.apk) · [更新内容与操作](docs/release-v0.39.0.md)
+
+骑扫帚飞到深水区后，按住 Q 或触屏下降键就能潜水。湖岸和林下新增植被与枯木，同时改善双指移动、走跑姿势和音效。
+
+## 往期版本
+
 **v0.38.0 · 幻想音律**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=380) · [更新内容与音效清单](docs/release-v0.38.0.md) · [Higgsfield 替换 Prompt](docs/higgsfield-audio-prompts.md)
 
 基于 `FluidR3_GM.sf2` 实采样音源与多层东方街机 DSP 全面重做 36 项音效（射击、擦弹、ぴちゅーん！、符卡宣言、极限火花、神社、飞行风声、水下潜流等）并升级/新增 7 首 ZUN / Roland SD-90 风格循环配乐。Android 与 Web 统一由 `TouhouSfx` 播放。
-
-## 往期版本
 
 **v0.37.0 · 风行碧波**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=370) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.37.0/TouhouTravel-v0.37.0-Parallel.apk) · [更新内容与操作](docs/release-v0.37.0.md)
 

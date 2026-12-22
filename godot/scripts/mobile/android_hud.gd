@@ -905,9 +905,7 @@ func _rebuild() -> void:
 	for button: Button in touch_buttons.values():
 		if is_instance_valid(button): button.button_up.emit()
 	touch_buttons.clear()
-	move_finger = -1
-	look_finger = -1
-	move_axis = Vector2.ZERO
+	_reset_input()
 	buttons.clear()
 	revivals.clear()
 	root.queue_free()
@@ -1126,12 +1124,10 @@ func _highlight(button: Button, on: bool) -> void:
 func _toggle_menu() -> void:
 	if menu_panel.visible:
 		menu_panel.hide()
-		if world != null and world.get("sfx") != null: world.sfx.play("ui_cancel")
 		return
 	bag.hide()
 	_reset_input()
 	_animate_show(menu_panel, 48.0)
-	if world != null and world.get("sfx") != null: world.sfx.play("ui_ok")
 
 # ------------------------------------------------------------------ input
 func _send_axes() -> void:
@@ -1161,6 +1157,13 @@ func _input(event: InputEvent) -> void:
 				var dy: float = event.position.y - bag_drag_last_y
 				bag_scroll.scroll_vertical = maxi(0, bag_scroll.scroll_vertical - roundi(dy))
 			bag_drag_last_y = event.position.y
+			get_viewport().set_input_as_handled()
+			return
+	# A drag can cross a HUD control after it has been captured. Process it
+	# before GUI routing, including when the two thumbs move in one frame.
+	if event is InputEventScreenDrag and not bag.visible and not menu_panel.visible:
+		if event.index == move_finger or event.index == look_finger or event.index == pinch_finger:
+			_drag_control(event)
 			get_viewport().set_input_as_handled()
 			return
 	if not event is InputEventScreenTouch: return
@@ -1227,49 +1230,50 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _overlay_active(): return
 	if not root.visible or bag.visible or menu_panel.visible or not is_instance_valid(world): return
 	if event is InputEventScreenTouch and event.pressed:
-		if event.position.x < root.size.x * 0.47 and move_finger == -1 and pinch_finger == -1 and look_finger == -1:
+		# Assign a finger once by its starting half. Crossing the centre during
+		# a drag never turns the joystick into a zoom or camera gesture.
+		if event.position.x < root.size.x * 0.47:
+			if move_finger != -1: return
+			pinch_finger = -1
+			pinch_span = 0.
 			move_finger = event.index
 			move_origin = event.position
 			stick.global_position = move_origin-stick.size*.5
 		elif look_finger == -1:
 			look_finger = event.index
 			look_pos = event.position
-		elif pinch_finger == -1 and event.index != move_finger:
+		elif move_finger == -1 and pinch_finger == -1 and event.index != look_finger:
 			pinch_finger = event.index
 			pinch_pos = event.position
 			pinch_span = look_pos.distance_to(pinch_pos)
-	elif event is InputEventScreenDrag:
-		if event.index == move_finger:
-			move_axis = ((event.position-move_origin)/78.0).limit_length()
-			_send_axes()
-		elif event.index == look_finger or event.index == pinch_finger:
-			if event.index == look_finger:
-				look_pos = event.position
-			else:
-				pinch_pos = event.position
-			if look_finger != -1 and pinch_finger != -1:
-				var new_span := look_pos.distance_to(pinch_pos)
-				if pinch_span > 12.0:
-					var delta_dist := -(new_span - pinch_span) * (6.8 / maxf(1.0, minf(root.size.x, root.size.y)))
-					if absf(delta_dist) > 0.001:
-						world._command(["camera_zoom", delta_dist])
-				pinch_span = new_span
-			elif event.index == look_finger:
-				var angle: Vector2 = event.relative * (2.75 / maxf(1.0,minf(root.size.x,root.size.y)))
-				world._command(["touch",move_axis.x,move_axis.y,rise,angle.x,angle.y])
+
+func _drag_control(event: InputEventScreenDrag) -> void:
+	if event.index == move_finger:
+		var raw := (event.position-move_origin)/78.
+		move_axis = raw.normalized() * clampf((raw.length()-.055)/.945,0.,1.)
+		_send_axes()
+	elif event.index == look_finger or event.index == pinch_finger:
+		if event.index == look_finger:
+			look_pos = event.position
+		else:
+			pinch_pos = event.position
+		if look_finger != -1 and pinch_finger != -1:
+			var new_span := look_pos.distance_to(pinch_pos)
+			if pinch_span > 12.0:
+				var delta_dist := -(new_span - pinch_span) * (6.8 / maxf(1.0, minf(root.size.x, root.size.y)))
+				if absf(delta_dist) > 0.001:
+					world._command(["camera_zoom", delta_dist])
+			pinch_span = new_span
+		elif event.index == look_finger:
+			var angle: Vector2 = event.relative * (2.75 / maxf(1.0,minf(root.size.x,root.size.y)))
+			world._command(["touch",move_axis.x,move_axis.y,rise,angle.x,angle.y])
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(world):
-		move_axis = Vector2.ZERO
 		for button: Button in touch_buttons.values():
 			if is_instance_valid(button): button.button_up.emit()
 		touch_buttons.clear()
-		move_finger = -1
-		look_finger = -1
-		pinch_finger = -1
-		pinch_span = 0.0
-		rise = 0.0
-		_send_axes()
+		_reset_input()
 		world._command(["pause",true])
 	elif what == NOTIFICATION_APPLICATION_RESUMED and is_instance_valid(world):
 		world._command(["pause",false])
@@ -1304,8 +1308,6 @@ func photoMode(active: bool) -> void:
 		_reset_input()
 		bag.hide()
 		menu_panel.hide()
-		move_finger = -1
-		look_finger = -1
 		for btn: Button in touch_buttons.values():
 			if is_instance_valid(btn): btn.button_up.emit()
 		touch_buttons.clear()
@@ -1314,8 +1316,6 @@ func photoMode(active: bool) -> void:
 func rhythmMode(active: bool) -> void:
 	if active:
 		_reset_input()
-		move_finger = -1
-		look_finger = -1
 		for button: Button in touch_buttons.values():
 			if is_instance_valid(button): button.button_up.emit()
 		touch_buttons.clear()
@@ -1433,7 +1433,7 @@ func flightMode(mounted: bool) -> void:
 	else:
 		_place(run_button, 8, 96)
 	(run_button.get_node("Art") as TextureRect).texture = _tex("boost" if mounted else "run")
-	if world.pilot.swim.active and indoor_mode == "outside": swimMode(true)
+	if not mounted and world.pilot.swim.active and indoor_mode == "outside": swimMode(true)
 
 func telemetry(height: float,speed: float,_time: float,_buff: int,extra: String = "") -> void:
 	height_m = roundi(height)
@@ -1672,9 +1672,6 @@ func _show_settings() -> void:
 	quality_label = _panel_label("",16)
 	bag_rows.add_child(quality_label)
 	graphicsTier(world._perf_tier)
-	_button(bag_rows,"按键音效 · "+("开启" if voyage.enabled("clicks") else "关闭"),func():
-		voyage.change("clicks", not voyage.enabled("clicks"))
-		_show_settings(), false)
 	bag_rows.add_child(_panel_label("界面风格"))
 	var picks := HBoxContainer.new()
 	picks.add_theme_constant_override("separation", 8)
@@ -1714,6 +1711,11 @@ func _refresh_revival() -> void:
 		button.text=who+(" · 立即复活（%d:%02d）" % [floori(seconds/60.),seconds%60] if seconds>0 else site)
 
 func _reset_input() -> void:
+	move_finger = -1
+	look_finger = -1
+	pinch_finger = -1
+	pinch_span = 0.
+	stick.position = Vector2(18,root.size.y-182)
 	move_axis = Vector2.ZERO
 	_set_rise(0.0)
 

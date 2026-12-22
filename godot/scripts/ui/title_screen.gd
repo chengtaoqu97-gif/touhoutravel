@@ -86,8 +86,8 @@ func _settings() -> void:
 		return
 	_clear()
 	UI.label(menu,"设置",42,UI.GOLD,true)
-	for key: String in ["music","clicks","motion"]:
-		var caption: String = {"music":"背景音乐","clicks":"按键音效","motion":"动态背景"}[key]
+	for key: String in ["music","motion"]:
+		var caption: String = {"music":"背景音乐","motion":"动态背景"}[key]
 		UI.button(menu, caption+"    /    "+("开启" if services.enabled(key) else "关闭"), _toggle.bind(key))
 	var quality: String = str(services.preference("graphics","auto"))
 	UI.button(menu,"画质    /    "+str(VisualBudget.LABELS.get(quality,"自动")),func():

@@ -785,7 +785,8 @@ func _beam_tick(dt: float) -> void:
 			var pos: Vector3 = stage.pilot.global_position
 			var recoil := -direction * (1.35 + 0.32*sin(age*12.0)) * dt
 			var dest := pos + recoil
-			dest.y = maxf(dest.y, terrain.surface(dest) + stage.MODEL_CLEARANCE)
+			var floor_y: float = stage._land_floor(dest) if stage.pilot.swim.active else terrain.surface(dest)
+			dest.y = maxf(dest.y, floor_y + stage.MODEL_CLEARANCE)
 			var xz := Vector2(dest.x,dest.z)
 			if Rect2(stage.geo.MIN_BOUND,stage.geo.MAX_BOUND-stage.geo.MIN_BOUND).has_point(xz) and not stage._solid_scenery(dest):
 				stage.pilot.global_position = dest
