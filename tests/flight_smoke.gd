@@ -16,7 +16,7 @@ func run() -> void:
 	var pilot: Node3D = w.pilot
 	var avatar:Node3D=pilot.rider_visual
 	var rig:Skeleton3D=avatar.find_children("*","Skeleton3D",true,false)[0]
-	expect(rig.get_bone_count()==298,"original exported 298-bone skin loads")
+	expect(rig.get_bone_count()==310 and rig.find_bone("Cuff.L")>=298,"298 original joints and 12 weighted soft attachments load")
 	expect(not ResourceLoader.exists("res://rider/sketch_rider.tscn"),"sketch rider removed")
 	expect(is_instance_valid(pilot.broom_visual) and not pilot.broom_visual.visible and pilot.grounded,"on-ground start, authored broom hidden")
 	var body:GeometryInstance3D=avatar.find_child("身",true,false)

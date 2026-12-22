@@ -1,5 +1,14 @@
 # AI_CONTEXT
 
+## v0.40.0 · 墨线与衣褶（Godot 4.6.3 Compatibility）
+
+- [本版更新](docs/release-v0.40.0.md)基于 v0.39.0 的 6ba9d2b，仅改玩家角色。角色 GLB 保留原文件。marisa.glb.import 引用 rider/soft_skin.gd，在编辑器导入时细分指定衣片、生成褶皱与缝边数据、追加 12 根有权重的骨骼。旧工程若仍显示 298 根骨骼，重新导入 marisa.glb 后应为 310 根。脸部保持 45 个形态。
+- marisa_appearance.gd 仅为角色的实体表面挂接 marisa_ink.gdshader，眼部贴片和扫帚跳过描边。marisa_surface.gdshader 与 Finish 枚举对应，裙面顶点色 R 存褶皱明暗，G 存离自由边的距离。
+- marisa_dynamics.gd 在 marisa_rider.gd 完成姿态和手脚 IK 后处理局部惯性、发束和 22×8 段裙骨。横坐保留原来的膝部折角，自拍重复提交时跳过二次积分。未改移动控制、碰撞、剧情、UI 或音频。
+- tests/v40_rider.gd 可检查蒙皮权重、描边、30 与 60 帧下的回弹、骑乘与横坐接缝，在工程和导出包上均已通过。另通过 ground_gaits、flight_smoke、aster_motion_integration、v39_shore_flight -- --native-ui、v37_dive_flight 和 scarlet_third_person。
+- 网页清单 v40.0 继续使用 v26.0 运行时和 flight-controls-v39.0.js。分块前准备 boot-v39.0.json 及其引用的 v35.0、v36.0、v37.0、v39.0 分块，本次复用 20 块、新增 6 块。导出 Web 和 Android 时继续保留上一版包内的红美铃模型。
+- Android Parallel versionCode 400，沿用原并行版签名。已核对两端玩家模型与脚本一致，APK 经 compact_gles、16 KB 对齐与签名校验，未做安卓真机测试。
+
 ## v0.39.0 · 潜游雾湖，漫步林间（Godot 4.6.3 Compatibility）
 
 - [本版更新和操作](docs/release-v0.39.0.md)基于 v0.38.0 的 ccb2336，保留其 TouhouSfx 和七首配乐。移除 Voyage、Android HUD 和 Web 按钮音触发以及对应选项。spark 主音量从 0.76 降至 0.45。已发布过的音频资源 ID 仍保留。

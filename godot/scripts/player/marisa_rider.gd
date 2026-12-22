@@ -1,5 +1,5 @@
 extends Node3D
-## Keeps the imported deform rig and its skin intact. The broom, hand targets,
+## Poses the imported skin and its soft attachments. The broom, hand targets,
 ## and seat share this node, so grip placement is independent of camera motion.
 
 const CastingPose = preload("res://scripts/combat/casting_pose.gd")
@@ -39,7 +39,7 @@ var _face_bones: PackedInt32Array
 var _chest_bones: PackedInt32Array
 var _skirts: Array[PackedInt32Array] = []
 var _hems: Array[PackedInt32Array] = []
-var _wind_bones: Array[Vector3] = []
+var _dynamics := preload("res://scripts/player/marisa_dynamics.gd").new()
 var _hat_bones := PackedInt32Array()
 var _hat_root := -1
 var _secondary := Vector3.ZERO
@@ -144,12 +144,7 @@ func _ready() -> void:
 			hems.append(_skeleton.find_bone("Skirt%02d.005.%s" % [i,side]))
 		_hems.append(hems)
 		_prepare_hand(side)
-	for i in _skeleton.get_bone_count():
-		var label := _skeleton.get_bone_name(i)
-		if label.begins_with("Hair08") or label.begins_with("Hair09"):
-			_wind_bones.append(Vector3(i, -.057, fmod(i * .35, TAU)))
-		elif label.begins_with("Hair07") or label.begins_with("Bowknot"):
-			_wind_bones.append(Vector3(i, -.035, fmod(i * .25, TAU)))
+	_dynamics.bind(_skeleton)
 	_gait.resize(Gait.Track.COUNT)
 	_run_sample.resize(Gait.Track.COUNT)
 	_aster.reset(0.0)
@@ -679,10 +674,6 @@ func _spring(delta: float, target: Vector3) -> void:
 func _pose_wind() -> void:
 	var pull := _secondary.x
 	var gust := _boost * .85 + pull * .28 + spark_gust*1.28
-	for wind in _wind_bones:
-		var flap := sin(_flutter_phase + wind.z) * (.012+.044*gust)
-		_twist(int(wind.x), Vector3.RIGHT, wind.y * pull - .034*gust + flap)
-		_twist(int(wind.x), Vector3.BACK, .12 * _secondary.y + (.012+.045*gust)*sin(_flutter_phase*.75-wind.z))
 	for i in _hat_bones.size():
 		var weight := 1.0-_boost*.84 if i == 5 else 1.0
 		var wind_ripple := sin(_flutter_phase*.875 - float(i)*.89) * (.011+.037*gust)
@@ -690,7 +681,9 @@ func _pose_wind() -> void:
 		_twist(_hat_bones[i],Vector3.BACK,(.057*_secondary.y+wind_ripple*.48)*weight)
 
 
-func _present_pose(delta: float) -> void:
+func _present_pose(delta: float, advance: bool = true) -> void:
+	if advance:
+		_dynamics.apply(self,delta)
 	_blend_age = minf(MODE_BLEND_TIME, _blend_age + delta)
 	var weight := AsterActor.PoseTransition.smootherstep(_blend_age / MODE_BLEND_TIME)
 	for id in _pose:
@@ -771,22 +764,25 @@ func _pose_skirt(i: int, saddle_swing: float) -> void:
 		var id: int = _skirts[i][section]
 		if id < 0:
 			continue
-		var forward := 1.0 - section / 9.0
-		var gust := sin(_flutter_phase - section * .43 + i * .47)
-		var pull := _secondary.x
-		_twist(id, Vector3.BACK, sign_x * (.18 + .12 * sin(forward*PI) + .07*saddle_swing)
-			+ _secondary.y * .075 + gust*.057*_boost)
-		_twist(id, Vector3.RIGHT, lerpf(-.10-.21*pull,-.34-.10*_boost,forward)
-			+ gust * (.020+.047*_boost+.088*spark_gust+.022*side_weight) + .07*_lift - .14*spark_gust*(1.-forward) - .19*side_weight*forward)
-
+		# The waist pitches with the torso. Hang the fabric in saddle space
+		# so the knees stay covered, even when leaning into the slipstream.
+		var forward := .5 + .5*cos(PI*(section+1)/11.)
+		var gust := sin(_flutter_phase - section*.43 + i*.47)
+		var flare := sign_x*(.107 + .128*forward + .07*saddle_swing)
+		var pitch := lerpf(.75+.20*_boost, -.24-.05*_boost, smoothstep(.14,.79,forward))
+		pitch += gust*(.015+.038*_boost+.05*spark_gust) + .045*_lift
+		var cloth := _bone_world(id)
+		var hang := Basis(Vector3.RIGHT,pitch) * Basis(Vector3.BACK,flare + _secondary.y*.055)
+		cloth.basis = hang * _rest_world[id].basis.orthonormalized()
+		_set_global(id,cloth)
 		if side_weight>.0:
 			# Drape the front panels over the joined knees in saddle space.
 			var frame := _bone_world(id)
 			var panel := smoothstep(.22,.80,forward)
 			var drape := Basis(Vector3.BACK,.953*panel+.016*gust)
 			var turn := Basis(Vector3.UP,1.53)
-			var flare := Basis(Vector3.BACK,sign_x*.09)
-			var target := drape*turn*flare*_rest_world[id].basis.orthonormalized()
+			var seated_flare := Basis(Vector3.BACK,sign_x*.09)
+			var target := drape*turn*seated_flare*_rest_world[id].basis.orthonormalized()
 			frame.basis = frame.basis.orthonormalized().slerp(target,side_weight)
 			_set_global(id,frame)
 			_twist(_hems[i][section],Vector3.BACK,-1.02*panel*side_weight)
@@ -1001,5 +997,5 @@ func pose_selfie(raised: bool, prop: Node3D) -> Transform3D:
 		if i==0:
 			var center := palm.origin+frame.basis*Vector3(-.049,.054,.012)
 			prop.global_transform = _skeleton.global_transform * Transform3D(frame.basis*Basis(Vector3.UP,-2.78),center)
-	_present_pose(MODE_BLEND_TIME)
+	_present_pose(MODE_BLEND_TIME, false)
 	return _skeleton.global_transform*frame

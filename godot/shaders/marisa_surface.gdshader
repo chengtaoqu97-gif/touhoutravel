@@ -10,12 +10,16 @@ global uniform float genso_visual_quality;
 #include "res://shaders/hemisphere.gdshaderinc"
 
 // Matches MarisaAppearance.Finish. All finishes use one mip-filtered look-up.
+const int PAINT = 0;
 const int HAIR = 1;
 const int SKIN = 2;
 const int CLOTH = 3;
 const int POLISH = 4;
 const int BROOM = 5;
+const int SKIRT = 6;
+const int BRASS = 7;
 uniform int finish = 0;
+uniform bool under_brim = false;
 uniform sampler2D paint : source_color, filter_linear_mipmap;
 varying vec3 paint_world;
 varying vec3 strand_axis;
@@ -57,23 +61,40 @@ void fragment() {
 	vec3 color = pigment;
 	// Compress pale cloth before the directional light reaches the film curve.
 	color*=1.-.12*smoothstep(.56,.99,value);
+	float stitch = 0.;
 	float rim_strength = .12;
 	float rough = .96;
 	if (finish == HAIR) {
 		color = mix(vec3(value), pigment, .72)*vec3(.94,.905,.876);
 		color *= mix(vec3(1., .99, .91), vec3(.91, .84, .74), strand_height);
 		color += vec3(.014, .017, .029) * (1. - value);
-		rim_strength = .53;
+		color *= vec3(.96, .94, .92);
+		rim_strength = .34;
 		rough = .56;
-	} else if (finish == CLOTH) {
+	} else if (finish == CLOTH || finish == SKIRT) {
 		// Preserve white lace, tint black felt inky instead of crushing it.
 		float felt = 1. - smoothstep(.16, .47, value);
-		color += vec3(.019,.026,.047)*felt;
-		if (genso_visual_quality > .79) {
-			color *= 1. + twill(UV) * .037;
+		color = color * mix(vec3(.82, .81, .84), vec3(.76, .78, .90), felt);
+		color += vec3(.072,.067,.092)*felt;
+		if (finish == SKIRT) {
+			color *= mix(vec3(.73,.76,.84), vec3(1.), smoothstep(.65,1.,COLOR.r));
+			float footprint = max(.001,fwidth(COLOR.g));
+			stitch = 1. - smoothstep(.26, 1.18, COLOR.g / footprint);
+			// A narrow second fold only resolves on close shots.
+			float seam = 1. - smoothstep(.02,.053 + footprint*.42,abs(COLOR.g-.29));
+			color *= 1. - seam * .29 * (1. - smoothstep(.08,.28,footprint));
+			color = mix(color, vec3(.056,.044,.069), stitch);
 		}
-		rim_strength = mix(.24, .41, felt);
+		if (genso_visual_quality > .79) {
+			color *= 1. + twill(UV) * .016;
+		}
+		rim_strength = mix(.11, .29, felt);
 		rough = .90;
+	} else if (finish == BRASS) {
+		// Enamel centre, burnished bevel and a small glint on the sun side.
+		float bevel = smoothstep(.23,.88,abs(dot(NORMAL, VIEW)));
+		color = mix(vec3(.37,.19,.098), vec3(.86,.59,.24), bevel);
+		rough = .27;
 	} else if (finish == POLISH) {
 		rough = .34;
 		rim_strength = .35;
@@ -81,7 +102,8 @@ void fragment() {
 		rough = mix(.45, .94, strand_height);
 		rim_strength = mix(.23, .40, strand_height);
 	} else if (finish == SKIN) {
-		rim_strength = .17;
+		color *= vec3(1.,.98,.95);
+		rim_strength = .095;
 	}
 	ALBEDO = color;
 	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
@@ -99,10 +121,25 @@ void fragment() {
 	vec3 rim = mix(vec3(.41, .57, .86) * lunar, gold * solar, genso_daylight);
 	vec3 bounce = hemisphere_fill(n, paint_world, genso_daylight, color);
 	if (finish == SKIN) {
-		// Subtle warm return under the hat brim, strongest after dark.
-		bounce += color * vec3(.076, .054, .049) * (1. - .58 * genso_daylight);
+		// Warm reflected light on the face softens the cast hat shadow.
+		bounce += color * vec3(.294,.229,.209) * (.71 + .29 * genso_daylight);
+		if (under_brim) {
+			bounce += color * vec3(.17,.17,.158) * (.57+.43*genso_daylight);
+		}
+	} else if (finish == HAIR) {
+		// A soft band of reflected sky remains visible below the brim.
+		float arc = abs(dot(strand_axis, VIEW) - .14);
+		bounce += color * vec3(.31,.265,.18) + vec3(.14,.109,.073) *
+				(1. - smoothstep(.026,.17,arc)) * (.35+.65*genso_daylight);
+	} else if (finish == PAINT) {
+		bounce += color * .36;
+	} else if (finish == BRASS) {
+		bounce += color * vec3(.35,.32,.24);
+	} else if (finish == CLOTH || finish == SKIRT) {
+		vec3 fill = mix(vec3(.36,.29,.28),vec3(.29,.25,.21), smoothstep(.2,.6,value));
+		bounce += color * fill * (.72+.28*genso_daylight);
 	}
-	EMISSION = bounce + rim * (edge * edge * smoothstep(.48,.96,edge) * rim_strength);
+	EMISSION = bounce + rim * (edge * edge * smoothstep(.48,.96,edge) * rim_strength * (1. - stitch));
 }
 
 void light() {
@@ -116,7 +153,7 @@ void light() {
 	float lambert=clamp(.78*ndl+.21,0.,1.);
 	shade=mix(shade,mix(vec3(.12,.17,.24),vec3(.98,.96,.93),lambert),finish==SKIN?.20:.37);
 	vec3 incident = LIGHT_COLOR * ATTENUATION / PI;
-	if (finish==CLOTH && genso_visual_quality>.4) {
+	if ((finish==CLOTH || finish==SKIRT) && genso_visual_quality>.4) {
 		float sheen=smoothstep(.53,.97,1.-abs(dot(NORMAL,VIEW)))*smoothstep(.01,.57,ndl);
 		SPECULAR_LIGHT += incident*vec3(.082,.105,.143)*sheen;
 	}
@@ -125,9 +162,20 @@ void light() {
 	float pale = smoothstep(.40, .78, dot(ALBEDO, vec3(.25, .60, .15)));
 	float key = max(LIGHT_COLOR.x, max(LIGHT_COLOR.y, LIGHT_COLOR.z)) / PI;
 	float shoulder = 1. / (1. + 1.06 * pale * max(key - .33, 0.));
+	// Preserve shadow colour under the hat. Reserve headroom for the
+	// warm edge light, especially on white cloth in the GLES colour space.
+	if (finish != BROOM) {
+		float cloth = (finish == SKIRT || finish == CLOTH) ? 1. : 0.;
+		float roll = smoothstep(.13, .71, dot(ALBEDO,vec3(.25,.60,.15)));
+		shoulder *= mix(.92, .24 + .04 * cloth, roll);
+		if (finish == SKIN) {
+			shade = mix(vec3(.47,.31,.34), vec3(.95,.88,.86), smoothstep(-.36,.33,ndl));
+			shoulder *= under_brim ? .38 : .82;
+		}
+	}
 	DIFFUSE_LIGHT += incident * shade * shoulder;
 
-	if (finish == HAIR || (genso_visual_quality > .0 && (finish == BROOM || finish == POLISH))) {
+	if (finish == HAIR || (genso_visual_quality > .0 && (finish == BROOM || finish == POLISH || finish == BRASS))) {
 		vec3 h = VIEW + LIGHT;
 		h *= inversesqrt(max(dot(h, h), .0001));
 		float front = smoothstep(-.05, .50, ndl);
@@ -141,10 +189,10 @@ void light() {
 			if (genso_visual_quality > .0) {
 				echo = (1. - smoothstep(.02, .12, abs(tilt + .16))) * genso_visual_quality;
 			}
-			gloss = vec3(.30, .224, .116) * ribbon + vec3(.088, .072, .053) * echo;
+			gloss = vec3(.20, .154, .106) * ribbon + vec3(.088, .072, .053) * echo;
 		} else {
 			float peak = smoothstep(.88, .995, max(0., dot(NORMAL, h)));
-			gloss = vec3(.19, .145, .096) * peak * peak * (1. - ROUGHNESS) * genso_visual_quality;
+			gloss = (finish == BRASS ? vec3(.56,.44,.21) : vec3(.19,.145,.096)) * peak * peak * (1. - ROUGHNESS) * genso_visual_quality;
 		}
 		SPECULAR_LIGHT += incident * gloss * front;
 	}

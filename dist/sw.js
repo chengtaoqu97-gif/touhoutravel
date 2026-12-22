@@ -1,4 +1,4 @@
-const cacheNames=['gensokyo-summer-v39.0','gensokyo-summer-v38.0','gensokyo-summer-v37.0','gensokyo-summer-v36.0','gensokyo-summer-v35.0','gensokyo-summer-v34.0','gensokyo-summer-v33.0','gensokyo-summer-v32.0','gensokyo-summer-v31.0','gensokyo-summer-v30.0','gensokyo-summer-v29.0','gensokyo-summer-v28.0','gensokyo-summer-v27.0','gensokyo-summer-v26.1','gensokyo-summer-v26.0','gensokyo-summer-v25.0','gensokyo-summer-v23.0','gensokyo-summer-v22.6'];
+const cacheNames=['gensokyo-summer-v40.0','gensokyo-summer-v39.0','gensokyo-summer-v38.0','gensokyo-summer-v37.0','gensokyo-summer-v36.0','gensokyo-summer-v35.0','gensokyo-summer-v34.0','gensokyo-summer-v33.0','gensokyo-summer-v32.0','gensokyo-summer-v31.0','gensokyo-summer-v30.0','gensokyo-summer-v29.0','gensokyo-summer-v28.0','gensokyo-summer-v27.0','gensokyo-summer-v26.1','gensokyo-summer-v26.0','gensokyo-summer-v25.0','gensokyo-summer-v23.0','gensokyo-summer-v22.6'];
 self.addEventListener('install',()=>self.skipWaiting());
 // Preserve older caches for open tabs and offline players.
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
