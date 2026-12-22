@@ -2,6 +2,8 @@ extends Node3D
 ## Art origin is the chest; the PMX faces local +Z.
 const MODEL := preload("res://boss/cirno.glb")
 const Patterns = preload("res://scripts/boss/ice_patterns.gd")
+const CastMotion = preload("res://scripts/boss/cast_motion.gd")
+var motion: CastMotion
 const AsterActor = preload("res://scripts/player/aster_actor.gd")
 var rig: Skeleton3D
 var aster := AsterActor.new()
@@ -87,6 +89,8 @@ func _ready() -> void:
 	model.position.y = -1.0
 	model.scale *= 1.32
 	rig = model.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+	motion = CastMotion.new()
+	motion.bind(model, rig, CastMotion.Role.CIRNO)
 	for m in model.find_children("*","MeshInstance3D",true,false):
 		if m.find_blend_shape_by_name("Smile")>=0: skin = m
 	blink_shape = skin.find_blend_shape_by_name("Blink")
@@ -164,6 +168,7 @@ func _ready() -> void:
 		add_child(prism)
 		orbit_shards.append(prism)
 	var bow_mat := StandardMaterial3D.new()
+	bow_mat.next_pass = CastMotion.line(.87)
 	bow_mat.albedo_color = Color("#326fa8")
 	bow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	head_socket.add_child(bow)
@@ -329,6 +334,7 @@ func animate(dt: float, velocity: Vector3, acceleration: Vector3, player: Vector
 	var idle_w := clampf(1.0 - travel, 0.0, 1.0) if phase == 0 else 0.0
 	aster.advance(dt, effort, idle_w, Vector2(gaze.y * 0.22, -gaze.x * 0.22), Vector2.ZERO,
 		clampf(windup + release, 0.0, 1.0), 0.35 if phase > 0 else 0.15, 0.55 if phase == 0 else 0.25, 0.0, 1.0)
+	motion.advance(dt,idle_w,v,aster.breath_air*2.-1.)
 	var hip: int = bones[&"腰"]
 	var bob := (.016+.016*travel)*beat-.045*push+aster.breath.chest.y*0.45
 	rig.set_bone_pose_position(hip,rig.get_bone_rest(hip).origin+rest_frame[rig.get_bone_parent(hip)].inverse()*Vector3(0,bob,0))
@@ -336,7 +342,7 @@ func animate(dt: float, velocity: Vector3, acceleration: Vector3, player: Vector
 	pose(&"上半身",Vector3(-.13*windup+.16*release+aster.breath.extension*1.15,.54*chest_turn+aster.rest.chest.y*0.25,.028*sin(clock*2.)-.05*braking))
 	pose(&"上半身2",Vector3(.08*release-.025*beat,.42*chest_turn,-.05*tilt.y))
 	pose(&"首",Vector3(-tilt.x*.31-.10*windup+aster.neck_euler.x,gaze.y*.33-chest_turn*.22,-tilt.y*.25))
-	pose(&"頭",Vector3(gaze.x-tilt.x*.27+.055*release+aster.head_euler.x*0.25,gaze.y*.66-chest_turn*.32+aster.head_euler.y*0.25,-tilt.y*.28+.027*sin(clock*1.73)))
+	pose(&"頭",Vector3(gaze.x-tilt.x*.27+.055*release+aster.head_euler.x*0.25,gaze.y*.66-chest_turn*.32+aster.head_euler.y*0.25,-tilt.y*.28+.027*sin(clock*1.73)+.14*motion.lead))
 	aster.apply_eyes()
 	for limb in arms:
 		var side := limb.side
@@ -347,6 +353,11 @@ func animate(dt: float, velocity: Vector3, acceleration: Vector3, player: Vector
 		var base := Vector3(side*(.145+.12*travel+.084*braking+.047*sidebeat),-.29+.10*travel+.065*sidebeat+.09*climb,.095-.19*travel+.072*sin(wing_phase+side)+.10*braking)
 		base += Vector3(side*.035*balance,.075*balance-.085*push,.083*balance-.13*drive)
 		base.z += side*tilt.y*.24
+		# A one-handed wave, then a two-handed balancing stretch.
+		if motion.second:
+			base = base.lerp(Vector3(side*.32,.05,.11),motion.gesture)
+		elif side > 0.:
+			base = base.lerp(Vector3(.22+.065*motion.beat,.20,.18),motion.gesture)
 		var old_weight := 1. if side==-next_side else (.72 if is_spell else .17)
 		var new_weight := 1. if side==next_side else (.72 if is_spell else .17)
 		if phase==4 or phase==6:

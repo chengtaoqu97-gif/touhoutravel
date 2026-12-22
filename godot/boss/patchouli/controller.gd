@@ -5,6 +5,7 @@ extends Node3D
 signal visual_changed(is_seated: bool, lod_tier: int)
 signal clip_ended(clip: StringName)
 
+const CastMotion = preload("res://scripts/boss/cast_motion.gd")
 const Outline = preload("patchouli_outline.gd")
 const CAST_RELEASE_SECONDS: float = 16.0 / 30.0
 const FRONT := Vector3(0.0, 0.0, 1.0)
@@ -33,7 +34,7 @@ func _find_skeleton(scene: Node) -> Skeleton3D:
 func _set_quality() -> void:
 	if not is_instance_valid(model):
 		return
-	if outline_near and tier == 0:
+	if outline_near:
 		Outline.enable(model)
 	else:
 		Outline.disable(model)
@@ -100,6 +101,7 @@ func load_pose(is_seated: bool, lod_tier: int = 0) -> bool:
 	seated = is_seated
 	tier = target_tier
 	_set_quality()
+	CastMotion.new().bind(model,replacement_rig,CastMotion.Role.PATCHOULI,animation_player)
 	var idle_clip := _idle_for(seated)
 	animation_player.get_animation(idle_clip).loop_mode = Animation.LOOP_LINEAR
 	animation_player.animation_finished.connect(_on_clip_finished)

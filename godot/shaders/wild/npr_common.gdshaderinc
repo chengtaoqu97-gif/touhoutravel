@@ -50,6 +50,24 @@ vec3 npr_albedo(float region_code, float variant_code) {
 vec3 npr_deform(vec3 v, vec4 col, vec4 inst, float time, bool lift_mode) {
 	float seed = inst.y * 6.2832;
 	float w = col.g;
+	// One shared deformation for colour and ink. Tilt the entire head
+	// around the collar so mouth, highlights, fringe and bow stay together.
+	float cycle = time * (lift_mode ? 1.1 : 1.8) + seed;
+	float tilt = .104 * sin(cycle) * smoothstep(.14,.21,v.y);
+	int part = int(round(col.r * 15.));
+	if (part < 8 || part == 11) {
+		v.xy += vec2(.17-v.y,v.x) * tilt;
+		v.y += .006 * sin(cycle * 1.62) * smoothstep(.01,.15,v.y);
+	}
+	v.x += .013 * w * sin(cycle * 1.66 - w * 2.);
+	if (!lift_mode && part == 0 && abs(v.x) > .09 && v.y < .13) {
+		float arm = 1. - smoothstep(-.06,.12,v.y);
+		v.x += sign(v.x) * .024 * arm * (.6 + sin(cycle - v.y*4.));
+		v.z += .018 * arm * sin(cycle*1.55 + sign(v.x));
+	}
+	if (part == 7 || (part == 0 && v.y < -.11)) {
+		v.z += sign(v.x) * .034 * smoothstep(.11,.34,-v.y) * sin(cycle*1.51);
+	}
 	if (lift_mode) {
 		float lift = clamp(inst.w, 0.0, 1.0);
 		v.y += col.b * lift * 0.17;

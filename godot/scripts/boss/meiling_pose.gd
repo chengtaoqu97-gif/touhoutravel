@@ -3,6 +3,8 @@ extends Node3D
 ## not wall time: the palm, heel and warning trajectory all peak at progress 0.5.
 ## Game-pack-only conversion of アールビット's 紅美鈴 Ver. 2.00. © 上海アリス幻樂団 ZUN.
 const MODEL_PATH := "res://boss/meiling/meiling.glb"
+const CastMotion = preload("res://scripts/boss/cast_motion.gd")
+var motion: CastMotion
 const AsterActor = preload("res://scripts/player/aster_actor.gd")
 const RAINBOW := [Color("#ff465a"), Color("#ff9b3f"), Color("#ffed60"),
 	Color("#5fff85"), Color("#3cf9ff"), Color("#6687ff"), Color("#d96cff")]
@@ -87,6 +89,8 @@ func setup() -> void:
 			mat.rim_tint = .52
 			mesh.set_surface_override_material(i, mat)
 	aster.reset(2.3)
+	motion = CastMotion.new()
+	motion.bind(figure, rig, CastMotion.Role.MEILING)
 	_make_effects()
 	step(0.0, "sleep")
 
@@ -179,6 +183,12 @@ func _guard_arm(limb: Limb, move: String, rest: float, sleep: float, jump: float
 	fingers = fingers.lerp(Vector3(-s, .24, -.37), sleep)
 	palm = palm.lerp(Vector3(.1 * s, -.3, -1), sleep)
 	pole = pole.lerp(Vector3(.36 * s, -1, .22), sleep)
+	# Check the road and loosen one wrist, or tuck the folded arms in sleep.
+	if move == "idle" and (s > 0.) == motion.second:
+		hand = hand.lerp(Vector3(.17*s,-.23,.30),motion.gesture)
+		fingers = fingers.lerp(Vector3(.28*s,.12,.87),motion.follow)
+		palm.z += .24*motion.beat*motion.gesture
+	hand.y += .019*sleep*motion.gesture
 	hand = hand.lerp(Vector3(.25 * s, .184, .205), jump)
 	fingers = fingers.lerp(Vector3(.4 * s, 1, .22), jump)
 	palm = palm.lerp(Vector3(0, 0, 1), jump)
@@ -249,6 +259,7 @@ func step(dt: float, mode: String, progress: float = 0., velocity: Vector3 = Vec
 	var idle_w := 1.0 if mode == "idle" else 0.0
 	aster.advance(dt, effort, idle_w, Vector2.ZERO, Vector2.ZERO, 1.0 - relax, jump, 0.35 * relax, sleep, 1.0)
 	var breath := (aster.breath_air - 0.5) * 2.0
+	motion.advance(dt,maxf(idle_w,sleep),local_v,breath)
 	var nod := pow(.5 + .5 * sin(_clock * 2.05), 4.)
 	var stomp := hit if mode == "stomp" else 0.
 	var kick := hit if mode == "kick" else 0.
@@ -274,7 +285,7 @@ func step(dt: float, mode: String, progress: float = 0., velocity: Vector3 = Vec
 	_turn("Waist", lean + aster.hip_euler.x * 0.4, chest_yaw * .54 + aster.hip_euler.y * 0.4, bank + aster.hip_euler.z * 0.4)
 	_turn("Chest", .025 * breath + .035 * sleep + aster.chest_euler.x * 0.55, chest_yaw * .46 + aster.chest_euler.y * 0.5, -.21 * bank + aster.chest_euler.z * 0.45)
 	_turn("Neck", .091 * sleep - .35 * lean + aster.neck_euler.x, -.24 * chest_yaw, -.2 * bank)
-	_turn("Head", (.119 + .163 * nod) * sleep - .128 * jump + .021 * breath + aster.head_euler.x * 0.45, -.61 * chest_yaw + aster.head_euler.y * 0.45, -.34 * bank + aster.head_euler.z * 0.4)
+	_turn("Head", (.119 + .163 * nod + .115*motion.follow) * sleep - .128 * jump + .021 * breath + aster.head_euler.x * 0.45, -.61 * chest_yaw + .19*motion.lead*idle_w + aster.head_euler.y * 0.45, -.34 * bank + aster.head_euler.z * 0.4)
 	_turn("Hat", .16 * jump, 0, .12 * jump)
 	for limb in _arms:
 		_guard_arm(limb, mode, relax, sleep, jump, draw, hit, _clock * 2.7)

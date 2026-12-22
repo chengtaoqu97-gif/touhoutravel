@@ -18,6 +18,5 @@ void vertex() {
 
 void fragment() {
 	if (paint.a < .01 || npr_ign(FRAGCOORD.xy) > inst.z) discard;
-	vec3 albedo = npr_albedo(paint.r, inst.x);
-	ALBEDO = (albedo * vec3(.30, .25, .33) + vec3(.035, .025, .045)) * npr_exposure();
+	ALBEDO = vec3(.073, .060, .091) * npr_exposure();
 }

@@ -1,5 +1,12 @@
 # AI_CONTEXT
 
+## v0.41.0 · 幻想乡的日常（Godot 4.6.3 Compatibility）
+
+- [更新记录](docs/release-v0.41.0.md)基于 df29469。四位室外角色各自在 *_pose.gd 控制待机手势和视线，帕秋莉在 controller.gd 换坐姿、站姿和 LOD 时重绑。复用 marisa_ink.gdshader，跳过眼部贴片和透明特效。
+- scripts/boss/cast_motion.gd 用 SkeletonModifier3D 在原动作后为五套现有蒙皮叠加肩臂、躯干惯性与衣发延迟。引擎在渲染后还原基础姿势。妖精共用 npr_common.gdshaderinc，保持原 MultiMesh、刷怪与战斗规则。灵梦目前只以文字出场。
+- 用导出包运行 tests/v41_cast.gd 检查五人及帕秋莉两档模型。通过角色动作、战斗、拜访、图书馆与 v35_routes 检查。旧 wild_ecology.gd 仍按旧版出生距离和安全范围断言，未通过，未改刷怪逻辑。
+- 网页 v41.0 沿用 v26.0 引擎。用 boot-v40.0.json 和所引用分块复用 21 块，新增 7 块。红美铃模型沿用上一版导出资源。Android Parallel versionCode 410，同签名、16 KB 对齐，未做安卓真机测试。
+
 ## v0.40.0 · 墨线与衣褶（Godot 4.6.3 Compatibility）
 
 - [本版更新](docs/release-v0.40.0.md)基于 v0.39.0 的 6ba9d2b，仅改玩家角色。角色 GLB 保留原文件。marisa.glb.import 引用 rider/soft_skin.gd，在编辑器导入时细分指定衣片、生成褶皱与缝边数据、追加 12 根有权重的骨骼。旧工程若仍显示 298 根骨骼，重新导入 marisa.glb 后应为 310 根。脸部保持 45 个形态。

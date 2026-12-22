@@ -1,16 +1,16 @@
 extends RefCounted
-## Optional outline pass for the original Patchouli preview assets.
+## Keep the eyes, chair and reading props free of silhouette passes.
 ## Call Outline.enable(imported_character) and Outline.disable(imported_character).
-const OUTLINE_SHADER: Shader = preload("patchouli_outline.gdshader")
+const OUTLINE_SHADER: Shader = preload("res://shaders/marisa_ink.gdshader")
 const SNAPSHOT_KEY: StringName = &"_patchouli_outline_overrides"
 const WIDTH_BY_PART := {
-	&"Face": 0.00062,
-	&"Silk": 0.00093,
-	&"Satin": 0.00088,
+	&"Face": .74,
+	&"Silk": 1.04,
+	&"Satin": .94,
 	
 }
 
-static func enable(root: Node, strength: float = 1.0, ink: Color = Color(0.38, 0.25, 0.40, 1.0)) -> int:
+static func enable(root: Node, strength: float = 1.0, ink: Color = Color(.073,.060,.091)) -> int:
 	if not is_instance_valid(root):
 		return 0
 	var work: Array[Node] = [root]
@@ -35,8 +35,8 @@ static func enable(root: Node, strength: float = 1.0, ink: Color = Color(0.38, 0
 			var base_copy := current.duplicate() as Material
 			var pass_material := ShaderMaterial.new()
 			pass_material.shader = OUTLINE_SHADER
-			pass_material.set_shader_parameter(&"width_m", float(WIDTH_BY_PART[part_name]) * clampf(strength, 0.0, 2.0))
-			pass_material.set_shader_parameter(&"ink_color", ink)
+			pass_material.set_shader_parameter(&"weight", float(WIDTH_BY_PART[part_name]) * clampf(strength, 0.0, 2.0))
+			pass_material.set_shader_parameter(&"ink", ink)
 			base_copy.next_pass = pass_material
 			part.set_surface_override_material(surface, base_copy)
 			ledger.append({"surface": surface, "previous": restore, "outline_copy": base_copy})

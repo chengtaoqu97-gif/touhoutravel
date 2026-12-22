@@ -4,11 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.41.0 · 幻想乡的日常**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=410) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.41.0/TouhouTravel-v0.41.0-Parallel.apk) · [角色更新详情](docs/release-v0.41.0.md)
+
+五位角色增加黑色描边和柔和的身体回弹。留意湖边的挥手、记者手中的扇子和图书馆里偶尔抬起的目光。
+
+## 往期版本
+
 **v0.40.0 · 墨线与衣褶**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=400) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.40.0/TouhouTravel-v0.40.0-Parallel.apk) · [角色更新详情](docs/release-v0.40.0.md)
 
 魔理莎的帽檐、发梢和裙边增加了细黑描边，帽下的表情在背光时更清楚。走跑、停步或骑扫帚转弯时，身体、袖口、发束和飘带会以不同的节奏回落。
-
-## 往期版本
 
 **v0.39.0 · 潜游雾湖，漫步林间**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=390) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.39.0/TouhouTravel-v0.39.0-Parallel.apk) · [更新内容与操作](docs/release-v0.39.0.md)
 

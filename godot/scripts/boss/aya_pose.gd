@@ -5,6 +5,8 @@ extends Node3D
 const MODEL := preload("res://boss/aya/aya.glb")
 const CROW_SHADER := preload("res://shaders/boss/aya_crows.gdshader")
 const CIRCLE_SHADER := preload("res://shaders/boss/boss_magic_circle.gdshader")
+const CastMotion = preload("res://scripts/boss/cast_motion.gd")
+var motion: CastMotion
 const AsterActor = preload("res://scripts/player/aster_actor.gd")
 
 const MAX_BANK_RAD := 0.384 # ±22° crisp lateral strafe roll
@@ -133,6 +135,8 @@ func _build_figure() -> void:
 
 	_attach_crow_wings()
 	_attach_retro_camera()
+	motion = CastMotion.new()
+	motion.bind(figure, rig, CastMotion.Role.AYA)
 
 func _attach_crow_wings() -> void:
 	if rig == null:
@@ -517,22 +521,29 @@ func animate(dt: float, speed: Vector3, accel: Vector3, look_at_point: Vector3,
 			clampf(cast + spell_spread, 0.0, 1.0), clampf(cam_w + (0.3 if battle_mode else 0.0), 0.0, 1.0),
 			0.45 if not battle_mode else 0.15, blink_val, 1.0)
 		var breath := (aster.breath_air - 0.5) * 2.0
+		motion.advance(dt,clampf(2.*idle_w,0.,1.),local_speed,breath)
+		var scout := motion.lead if motion.second else 0.
+		var breeze := motion.gesture if not motion.second else 0.
 		_bone("ribs", Vector3(0.03 * breath + 0.14 * spell_tuck - 0.12 * spell_spread + aster.chest_euler.x * 0.5,
 			slash_twist + aster.chest_euler.y * 0.45, aster.chest_euler.z * 0.4))
 		_bone("neck", aster.neck_euler)
 		_bone("head", Vector3(nod - 0.05 * breath + 0.06 * cam_w + aster.head_euler.x * 0.5,
-			-slash_twist * 0.4 + aster.head_euler.y * 0.5, -tilt.z * 0.35 + aster.head_euler.z * 0.4))
+			-slash_twist * 0.4 + scout*.31 + aster.head_euler.y * 0.5, -tilt.z * 0.35 + aster.head_euler.z * 0.4))
 		aster.apply_eyes()
 
 		# Model-space aim_limb for natural arms & fan holding (breaks T-pose cleanly)
 		var r_upper_dir := Vector3(-0.56 + 0.35 * spell_spread - 0.15 * slash_w, -0.74 + 0.92 * spell_spread + 0.30 * maxf(0.0, slash_w), 0.28 + 0.25 * slash_w)
 		var r_lower_dir := Vector3(-0.22 + 0.32 * slash_w, 0.38 + 0.68 * spell_spread + 0.45 * slash_w, 0.88 - 0.28 * spell_spread)
+		# The fan prop follows the wrist. Sweep it twice, then relax.
+		r_lower_dir += Vector3(.18,.28+.28*motion.beat,-.15)*breeze
 		_aim_limb("upper_arm.R", "lower_arm.R", r_upper_dir)
 		_aim_limb("lower_arm.R", "hand.R", r_lower_dir)
 		_bone("hand.R", Vector3(0.12 * sin(age * 2.8) + 0.35 * slash_w, 0.0, -0.20 * slash_w))
 
 		var l_upper_dir := Vector3(0.50 - 0.18 * cam_w + 0.22 * spell_spread, -0.82 + 0.65 * cam_w + 0.35 * spell_spread, 0.20 + 0.48 * cam_w)
 		var l_lower_dir := Vector3(0.18 - 0.25 * cam_w, -0.32 + 0.92 * cam_w + 0.45 * spell_spread, 0.78 + 0.35 * cam_w)
+		l_upper_dir += Vector3(.17,.34,.11)*scout
+		l_lower_dir += Vector3(-.22,.70,-.19)*scout
 		_aim_limb("upper_arm.L", "lower_arm.L", l_upper_dir)
 		_aim_limb("lower_arm.L", "hand.L", l_lower_dir)
 		_bone("hand.L", Vector3(0.18 * cam_w, 0.0, 0.10))
@@ -545,7 +556,7 @@ func animate(dt: float, speed: Vector3, accel: Vector3, look_at_point: Vector3,
 		if fan_id >= 0 and hand_r_id >= 0:
 			var hr_xf: Transform3D = rig.get_bone_global_pose(hand_r_id)
 			var fan_basis := Basis.looking_at(Vector3(0.08 * slash_w, -0.95, 0.25 + 0.35 * slash_w).normalized(), Vector3.UP)
-			fan_basis = fan_basis.rotated(Vector3.RIGHT, 0.65 + 0.55 * slash_w + 0.40 * spell_spread)
+			fan_basis = fan_basis.rotated(Vector3.RIGHT, 0.65 + .31*breeze*motion.beat + 0.55 * slash_w + 0.40 * spell_spread)
 			var fan_pos := hr_xf.origin + Vector3(0.12, 0.06, 0.10)
 			rig.set_bone_global_pose_override(fan_id, Transform3D(fan_basis, fan_pos), 1.0, true)
 
