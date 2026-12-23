@@ -1,0 +1,351 @@
+/* Orbit · a single sprite sheet, also used by the native HUD. Sizes are CSS
+   pixels, independent of the (possibly downsampled) Godot viewport. */
+#game[data-screen=play] {
+  --paper:#fffefa; --gold:#ffe4a1;
+  --shadow:0 1px 2px #172036,0 1px 5px #0e172ddd,0 0 2px #17223a;
+  --atlas:url(assets/orbit-v42.0.webp);
+  --step:clamp(44px,min(7.1vw,12.55dvh),84px);
+  --top:max(9px,env(safe-area-inset-top)); --base:max(7px,env(safe-area-inset-bottom));
+  --left:max(16px,env(safe-area-inset-left)); --right:max(10px,env(safe-area-inset-right));
+  --dial:clamp(88px,min(16.2vw,26dvh),184px);
+  --action-base:var(--base);
+  --nav:clamp(42px,min(6.35vw,10.45dvh),64px);
+  --read:clamp(10px,2.15dvh,14px); --bar:min(24vw,34dvh + 34px,318px);
+  --ease:cubic-bezier(.19,.89,.24,1);
+}
+[data-ui=note] #game[data-screen=play]{--gold:#fff1cf}
+[data-ui=wa] #game[data-screen=play]{--gold:#ffc0ab}
+[data-ui=classic] #game[data-screen=play]{--gold:#adffdb}
+
+/* Navigation: a circular moving atlas and a compact task ribbon. */
+#game[data-screen=play] #miniMapDock {
+  top:var(--top);left:var(--left);width:clamp(174px,23vw,270px);z-index:4;
+  border:0;border-radius:0;background:none;box-shadow:none;backdrop-filter:none;
+  overflow:visible;transform:none;pointer-events:none;transition:none;
+  color:var(--paper);text-shadow:var(--shadow);font:600 var(--read)/1.4 system-ui,sans-serif;
+  animation:orbit-left .46s var(--ease);
+}
+#game #miniMapDock .mm-head {
+  position:absolute;inset:0 auto auto calc(var(--dial) + 5px);width:auto;min-height:0;
+  height:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px;border:0;padding:0;background:none;
+}
+#game #miniMapDock .mm-region {position:absolute;top:calc(var(--dial) + 4px);left:calc(-1 * var(--dial) - 5px);overflow:visible}
+#game #miniMapDock .mm-region b {color:var(--paper);font:700 clamp(13px,2.85dvh,20px)/1.18 system-ui,sans-serif;letter-spacing:.06em;white-space:nowrap;overflow:visible}
+#game #miniMapDock :is(.mm-dot-live,.mm-quest-head small,.mm-compass:not(.n)){display:none}
+#game #mmEnemyBadge{position:absolute;left:calc(-.92 * var(--dial) - 9px);top:calc(.8 * var(--dial));font-size:11px;color:#fff;background:#ac3941;border:1px solid #ffddb4;border-radius:12px;padding:1px 5px;z-index:2;box-shadow:0 2px 5px #18233e66}
+#game #mmToggle {
+  position:relative;top:0;left:0;width:38px;height:38px;pointer-events:auto;
+  font-size:0;background:none;padding:0;border:0;box-shadow:none;cursor:pointer;
+}
+#game #mmToggle::before{content:"";position:absolute;inset:6px;background:var(--atlas) 100% 75% / 600% 500%}
+#game #miniMapDock .mm-body-inner{padding:3px 0 0 3px}
+#game #miniMapDock.is-collapsed .mm-body{visibility:hidden}
+#game[data-screen=play] #miniMapDock .mm-stage{
+  width:var(--dial);height:var(--dial);border-radius:50%;background:#273c4c;pointer-events:auto;
+  box-shadow:0 0 0 2px #fff4d7cc,0 0 0 3px #25304766,0 3px 10px #15213696;
+}
+#game #mmCanvas{border-radius:50%;width:100%;height:100%}
+#game #miniMapDock .mm-compass.n{top:-5px;font:800 13px system-ui;color:white;text-shadow:var(--shadow)}
+#game #mmZoom{
+  position:absolute;right:-11px;bottom:1px;min-width:39px;font:600 11px/1.3 system-ui;
+  color:var(--paper);background:#18294280;padding:3px 6px;border:1px solid #fffb;border-radius:20px;
+  box-shadow:0 1px 3px #141c3333;text-shadow:var(--shadow)
+}
+#game #mmZoom::after{content:"";position:absolute;inset:-8px -5px}
+#game[data-screen=play] #miniMapDock .mm-foot{
+  display:flex;justify-content:flex-start;gap:8px;padding:0;margin-top:calc(var(--read)*2.05);
+  white-space:nowrap;font:500 var(--read)/1.45 system-ui;letter-spacing:0;color:white;border:0;background:none
+}
+#game #mmStatus{font:inherit}
+#game #miniMapDock .mm-region::after{content:"";height:1px;width:3.8em;flex-shrink:0;background:linear-gradient(90deg,var(--gold),transparent)}
+#game #miniMapDock.is-collapsed .mm-region::after{display:none}
+#game #miniMapDock .mm-quest-bar {
+  pointer-events:auto;position:relative;display:block;text-align:left;width:100%;
+  padding:4px 4px 5px calc(2.6 * var(--read));border:0;border-left:2px solid var(--gold);
+  border-radius:0;margin-top:calc(var(--read)*2.3);background:linear-gradient(90deg,#15223d55,transparent);
+  color:var(--paper);text-shadow:var(--shadow);box-shadow:none;animation:orbit-left .55s var(--ease);
+}
+#game #mmQuestBar::before{content:"";position:absolute;top:5px;left:0;width:calc(var(--read)*2.55);aspect-ratio:1;background:var(--atlas) 80% 75% / 600% 500%}
+#game #miniMapDock .mm-quest-head b{font:700 calc(var(--read)*1.18)/1.5 system-ui,sans-serif;letter-spacing:.03em;color:var(--gold)}
+#game[data-screen=play] #miniMapDock .mm-quest-sub{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;
+  overflow:hidden;max-height:none;font:500 var(--read)/1.45 system-ui,sans-serif;color:#fff;white-space:pre-line
+}
+#game[data-screen=play] .flight-readouts{
+  left:calc(var(--left) + 3px)!important;top:calc(var(--top) + var(--dial) + var(--read)*3.65 + 4px)!important;
+  display:flex;gap:10px;background:none;border:0;box-shadow:none;backdrop-filter:none;
+  color:#fffc;text-shadow:var(--shadow);transform:none;padding:0;pointer-events:none
+}
+#game[data-screen=play] .flight-readouts :is(span,small,b){font:500 var(--read)/1.3 system-ui,sans-serif;color:white;text-shadow:var(--shadow);letter-spacing:0}
+#game[data-screen=play] .flight-readouts small{opacity:.86;margin-right:3px}
+#game[data-screen=play].minimap-collapsed #miniMapDock .mm-head{left:0}
+#game #miniMapDock.is-collapsed #mmToggle::before{background-position:60% 0}
+#game #miniMapDock.is-collapsed :is(.mm-region,#mmEnemyBadge){top:9px;left:40px}
+#game #miniMapDock.is-collapsed #mmEnemyBadge{left:135px}
+#game #miniMapDock.is-collapsed .mm-stage{pointer-events:none;visibility:hidden}
+#game #miniMapDock.is-collapsed .mm-quest-bar{margin-top:58px}
+#game[data-screen=play].minimap-collapsed .flight-readouts{top:calc(var(--top) + 37px)!important;left:var(--left)!important}
+#game[data-screen=play] #flightEffect {top:calc(var(--top) + 55px)!important;left:calc(var(--left) + var(--dial) + 12px)!important;max-width:20vw;font-size:var(--read)}
+#game[data-screen=play] #flightTracker{top:calc(var(--top) + 110px);left:calc(var(--left) + var(--dial) + 14px);max-width:23vw;font-size:var(--read)}
+
+/* Floating tools keep the same IDs, shortcuts and drawer proxies. */
+#game[data-screen=play] #worldHUD {inset:var(--top) var(--right) auto var(--left);height:var(--nav);padding:0;pointer-events:none}
+#game[data-screen=play] #worldHUD :is(.hud-town,.hud-tools),#game[data-screen=play] .flight-shortcuts{
+  position:absolute;top:0;right:0;gap:1px;padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none;
+  transform:none;pointer-events:none;align-items:flex-start
+}
+#game[data-screen=play] #worldHUD .hud-town{left:calc(var(--dial) + 48px);right:auto}
+#game[data-screen=play] #gameLocation{display:none} /* also displayed by mmRegion */
+#game[data-screen=play] .flight-shortcuts{right:var(--right);top:calc(var(--top) + var(--nav) + 4px)}
+#game[data-screen=play].touch-mode .flight-shortcuts{right:calc(var(--right) + var(--nav) + 1px);top:var(--top)}
+#game[data-screen=play] :is(#worldHUD,.flight-shortcuts) button {
+  width:var(--nav);height:var(--nav);min-width:0;min-height:0;position:relative;
+  border:0;box-shadow:none;padding:0;background:none;font-size:0;color:transparent;backdrop-filter:none;
+  transform:none;pointer-events:auto;filter:none;animation:orbit-top .48s var(--ease) both;
+}
+#game[data-screen=play] :is(#worldHUD,.flight-shortcuts) button:nth-child(2){animation-delay:.04s}
+#game[data-screen=play] :is(#worldHUD,.flight-shortcuts) button:nth-child(3){animation-delay:.075s}
+#game[data-screen=play] :is(#worldHUD,.flight-shortcuts) button:nth-child(n+4){animation-delay:.11s}
+#game[data-screen=play] :is(#worldHUD,.flight-shortcuts) button > :not(#packCount){display:none}
+#game[data-screen=play] :is(#worldHUD,.flight-shortcuts) button::before{
+  content:"";position:absolute;inset:16%;background:var(--atlas) var(--glyph) / 600% 500%;pointer-events:none;
+  transition:scale .24s cubic-bezier(.2,1.75,.5,1),filter .2s
+}
+#game #questPanel{--glyph:0 0}
+#game #packQuick{--glyph:20% 0}
+#game #hudMenu{--glyph:40% 0}
+#game #gameMap,#game [data-proxy=gameMap]{--glyph:60% 0}
+#game #leaveGame,#game [data-proxy=tourControl]{--glyph:80% 0}
+#game #dayLabel,#game [data-proxy=dayLabel]{--glyph:100% 0}
+#game #cameraControl,#game [data-proxy=cameraControl]{--glyph:0 100%}
+#game #photoCapture,#game [data-proxy=photoCapture]{--glyph:20% 100%}
+#game #gameSettings,#game [data-proxy=gameSettings]{--glyph:40% 100%}
+#game #gameHelp,#game [data-proxy=gameHelp]{--glyph:60% 100%}
+#game #distanceControl,#game [data-proxy=distanceControl]{--glyph:80% 100%}
+#game #hudDrawer .drawer-grid button i{background:var(--atlas) var(--glyph) / 600% 500%}
+#game #hudDrawer.open{overflow-y:auto;animation:orbit-drawer .29s var(--ease)}
+#game #hudDrawer.open .drawer-grid button{animation:orbit-top .38s var(--ease)}
+#game[data-screen=play] #packQuick #packCount {
+  color:var(--gold);position:absolute;top:81%;bottom:auto;left:50%;transform:translateX(-50%);
+  font:600 11px system-ui;line-height:1;text-shadow:var(--shadow);white-space:nowrap
+}
+#game[data-screen=play].touch-mode #hudMenu{display:inline-flex}
+#game[data-screen=play].touch-mode :is(#leaveGame,#cameraControl,#distanceControl,.hud-tools>:not(#hudMenu)){display:none!important}
+#game[data-screen=play] :is(#cameraControl,#dayLabel) span{
+  display:block;position:absolute;bottom:-2px;color:#fff;font:600 10px system-ui;text-shadow:var(--shadow);white-space:nowrap
+}
+#game #distancePanel{top:calc(var(--top) + 2*var(--nav) + 16px);right:var(--right)}
+#game:not(.touch-mode) :is(#mountControl,#tourControl,#flightSpeed){
+  top:auto;bottom:calc(var(--base) + 9px);color:var(--paper);background:#14243c75;
+  border:1px solid #ffffff61;border-radius:25px;text-shadow:var(--shadow);font:600 13px system-ui;box-shadow:none
+}
+#game:not(.touch-mode) #tourControl{left:var(--left)}
+#game:not(.touch-mode) #mountControl{left:calc(var(--left) + 114px)}
+#game:not(.touch-mode) #flightSpeed{left:calc(var(--left) + 228px)}
+#game:not(.touch-mode) #mountControl[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+
+/* Actual HP segments & two 100-point reservoirs. No UI-side simulation. */
+#game[data-screen=play] #combatHUD .combat-gauge{
+  position:absolute;left:50%!important;bottom:var(--base)!important;top:auto!important;
+  width:var(--bar)!important;min-width:0;height:calc(3.4 * var(--read));transform:translateX(-50%);
+  padding:0;border:0;box-shadow:none;background:none;backdrop-filter:none;pointer-events:none;
+  transition:none;animation:orbit-in .45s var(--ease);color:white;text-shadow:var(--shadow)
+}
+#game #combatHUD .combat-hp-row{height:calc(1.45 * var(--read));padding:0;margin:0;border:0;display:flex;align-items:center;justify-content:center;position:relative}
+#game #combatHUD :is(.combat-hp-tag,.combat-hp-star svg,.p-cost-note,.combat-lock-status){display:none}
+#game #combatHUD .combat-hp-stars {
+  display:flex;position:absolute;width:100%;gap:1px;height:calc(.88 * var(--read));overflow:hidden;
+  background:#141f37a6;border-radius:5px;box-shadow:0 0 0 1px #1c2b42a6,0 2px 3px #1e253557
+}
+#game #combatHUD .combat-hp-star {
+  flex:1;display:block;height:100%;background:linear-gradient(#c1f78b,#91d956);filter:none;
+  transition:opacity .24s,background-color .2s
+}
+#game #combatHUD .combat-hp-star.is-empty{opacity:.06}
+#game #combatHUD .combat-hp-stars:has(:nth-child(2).is-empty) .combat-hp-star{background:#ff847a}
+#game #combatHUD .combat-hp-num {margin:0;position:relative;z-index:1;color:#fff;font:700 calc(var(--read) * 1.08)/1 system-ui;letter-spacing:.06em;text-shadow:var(--shadow)}
+#game #combatHUD .combat-gauge.hp-shake .combat-hp-stars{animation:orbit-hurt .42s ease-out}
+#game #combatHUD .combat-p-read {
+  position:absolute;bottom:0;display:flex;width:100%;align-items:baseline;justify-content:center;
+  gap:3px;padding:0;color:var(--gold);margin:0
+}
+#game #combatHUD .combat-p-read :is(i,b,small){font:700 var(--read)/1 system-ui;color:var(--gold);text-shadow:var(--shadow);margin:0}
+#game #combatHUD .combat-p-read i::before,#game #combatHUD .combat-p-read i::after{content:none}
+#game #combatHUD .combat-p-track{
+  display:flex;gap:3px;width:100%;height:calc(.37 * var(--read));border:0;margin:calc(.19 * var(--read)) 0 0;padding:0
+}
+#game #combatHUD .combat-p-track span {display:block;flex:1;height:100%;background:#14223996;border:0;box-shadow:0 0 0 1px #18263b99;border-radius:3px}
+#game #combatHUD .combat-p-track i{display:block;width:100%;height:100%;background:#ffd078;transform-origin:left;transition:transform .23s var(--ease);box-shadow:none}
+#game #combatHUD .combat-auto-row{display:contents}
+#game #combatHUD :is(.combat-auto-btn,.combat-heal-btn){
+  --key:clamp(40px,8.8dvh,58px);pointer-events:auto;position:absolute;top:50%;transform:translateY(-54%);
+  padding:0;width:var(--key);height:var(--key);border-radius:50%;background:var(--atlas) var(--glyph) / 600% 500%;
+  border:0;font-size:0;box-shadow:none;color:transparent;overflow:visible
+}
+#game #combatHUD .combat-auto-btn{--glyph:60% 75%;right:calc(100% + 6px)}
+#game #combatHUD .combat-heal-btn{--glyph:40% 75%;right:calc(100% + 10px + var(--key));top:calc(var(--read) * 1.7)}
+#game #combatHUD :is(.combat-auto-btn,.combat-heal-btn)::after{
+  content:var(--label);position:absolute;bottom:-3px;left:50%;transform:translateX(-50%);
+  color:white;font:700 10px/1.2 system-ui;white-space:nowrap;text-shadow:var(--shadow)
+}
+#game #combatHUD .combat-auto-btn{--label:"自射·关"}
+#game #combatHUD .combat-auto-btn.is-on{--label:"自射·开"}
+#game #combatHUD .combat-auto-btn.is-on::after{color:var(--gold)}
+#game #combatHUD .combat-heal-btn{--label:"治愈 −50P"}
+#game #combatHUD .combat-heal-btn:disabled{opacity:.6}
+#game[data-screen=play] #worldBottom{bottom:calc(var(--base) + max(13.6dvh,52px));left:50%;transform:translateX(-50%);pointer-events:none;display:flex;align-items:center;width:auto;flex-direction:column}
+#game[data-screen=play] #interact{pointer-events:auto;border-radius:30px;background:linear-gradient(90deg,#19243a80,#182034bb,#19243a80);border:1px solid #fff6;text-shadow:var(--shadow);color:white;font:600 clamp(12px,2.45dvh,16px) system-ui;transform:none;max-width:38vw;animation:orbit-in .22s var(--ease)}
+#game[data-screen=play] #controlHint{font:500 var(--read) system-ui;background:none;text-shadow:var(--shadow);color:white;white-space:nowrap;box-shadow:none}
+#game[data-screen=play]:is(.scarlet-studied,.scarlet-interior) #worldBottom{bottom:calc(var(--base) + max(24dvh,103px))}
+#game[data-screen=play] #combatHUD .combat-folio{bottom:calc(var(--base) + var(--read)*4.35);left:50%}
+
+/* Fixed movement buttons. Only visible spells take a slot. */
+#game .combat-press{--glyph:0 25%;--x:1.03;--y:.49;--unit:1.42}
+#game .combat-laser{--glyph:20% 25%}
+#game .combat-spark{--glyph:40% 25%}
+#game .combat-ice{--glyph:60% 25%}
+#game .combat-moon{--glyph:80% 25%}
+#game .combat-wind{--glyph:100% 25%}
+#game .combat-rainbow{--glyph:0 50%}
+#game #jumpTouch{--glyph:20% 50%;--y:2.04}
+#game #runTouch{--glyph:40% 50%}
+#game [data-rise="1"]{--glyph:60% 50%;--y:2.12}
+#game [data-rise="-1"]{--glyph:80% 50%}
+#game #boostTouch{--glyph:100% 50%;--y:1.06}
+#game #mountControl{--glyph:0 75%;--y:3.47}
+#game #sideSeat{--glyph:20% 75%;--x:1.08;--y:3.47}
+#game [data-orbit="1"]{--delay:32ms;--x:2.51;--y:.11}
+#game [data-orbit="2"]{--delay:64ms;--x:2.74;--y:1.16}
+#game [data-orbit="3"]{--delay:96ms;--x:1.4;--y:2.2}
+#game [data-orbit="4"]{--delay:128ms;--x:2.46;--y:2.42}
+#game [data-orbit="5"]{--delay:160ms;--x:3.8;--y:1.28}
+#game [data-orbit="6"]{--delay:192ms;--x:3.58;--y:.11}
+#game[data-screen=play].touch-mode :is(.combat-actions,.vertical){
+  position:absolute;right:var(--right);bottom:var(--action-base);left:auto;top:auto;width:var(--step);height:calc(var(--step)*3.12);overflow:visible;
+  padding:0;pointer-events:none;transform:none
+}
+#game[data-screen=play] :is(#combatHUD .combat-action,.vertical button,#sideSeat,.touch-mode #mountControl){
+  --d:calc(var(--unit,1)*var(--step));
+  width:var(--d);height:var(--d);min-height:0;min-width:0!important;
+  border-radius:50%;background:none;border:0;box-shadow:none;filter:none;backdrop-filter:none;
+  font-size:0!important;padding:0;transform:none;margin:0;overflow:visible;animation:none;
+  opacity:1;pointer-events:auto;touch-action:none;transition:none
+}
+#game[data-screen=play].touch-mode :is(#combatHUD .combat-action,.vertical button,#sideSeat,#mountControl){
+  position:absolute;inset:auto calc(var(--step)*var(--x,0)) calc(var(--step)*var(--y,0)) auto;
+  cursor:pointer;rotate:0deg;width:var(--d);height:var(--d);
+}
+#game[data-screen=play].touch-mode > button:is(#sideSeat,#mountControl):not([hidden]){
+  left:auto!important;top:auto!important;right:calc(var(--right) + var(--step)*var(--x,0));
+  bottom:calc(var(--action-base) + var(--step)*var(--y,0));border:0!important;background:none!important;
+  color:transparent!important;width:var(--step);height:var(--step)!important
+}
+#game[data-screen=play] :is(#combatHUD .combat-action,.vertical button,#sideSeat,.touch-mode #mountControl)::before{
+  content:"";position:absolute;inset:0;width:100%;height:100%;background:var(--atlas) var(--glyph) / 600% 500%;
+  transform:none;border-radius:50%;box-shadow:none;filter:none;pointer-events:none;
+  transition:scale .26s cubic-bezier(.2,1.85,.4,1),filter .18s;animation:orbit-arrive .36s var(--ease) var(--delay,0s) backwards
+}
+#game[data-screen=play] :is(.combat-action,.vertical button,#sideSeat,.touch-mode #mountControl)::after{content:none}
+#game[data-screen=play] :is(.combat-action svg,.combat-name,.combat-ring,.touch-mode .combat-action kbd,.touch-mode #mountControl > *){display:none}
+#game #combatHUD .combat-action.is-cooling::after{
+  content:"";position:absolute;inset:8%;border-radius:50%;
+  background:conic-gradient(#17253bc4 var(--arc),transparent 0);
+  box-shadow:inset 0 0 0 1px #fff9;mask:none;pointer-events:none
+}
+#game #combatHUD .combat-time{
+  position:absolute;inset:0;transform:none;display:grid;place-content:center;z-index:2;
+  color:#fff;font:700 calc(var(--step)*.25) system-ui;text-shadow:var(--shadow);pointer-events:none
+}
+#game[data-screen=play] #combatHUD .combat-action:disabled:not(.is-cooling)::before{opacity:.53}
+#game[data-screen=play] #combatHUD .combat-action.is-full::before{animation:orbit-breathe 2.6s ease-in-out infinite}
+#game[data-screen=play] :is(.is-held,[aria-pressed=true],#mountControl[aria-pressed=true])::before{filter:sepia(.78) saturate(2.9) drop-shadow(0 0 6px #ffcb56aa)}
+#game[data-screen=play].touch-mode #stick {
+  border:0;background:var(--atlas) 100% 100% / 600% 500%;box-shadow:none;filter:none;
+  width:clamp(90px,23dvh,152px);height:clamp(90px,23dvh,152px);display:grid;place-items:center;opacity:.8;transition:opacity .18s
+}
+#game[data-screen=play].touch-mode #stick.held{opacity:1;margin:0;width:88px;height:88px}
+#game[data-screen=play].touch-mode #stick span{
+  background:#fffef5eb;width:27%;height:27%;border-radius:50%;box-shadow:0 0 0 6px #fff3,0 1px 6px #19223b5e;
+  position:static;margin:0;filter:none
+}
+#game[data-screen=play]:not(.touch-mode) #combatHUD .combat-actions{right:var(--right);bottom:calc(var(--base) + 15px);gap:1px;max-width:34vw;justify-content:flex-end}
+#game[data-screen=play]:not(.touch-mode) #combatHUD .combat-action{
+  width:clamp(35px,4.6vw,64px);height:auto;aspect-ratio:1;flex-shrink:1;position:relative;inset:auto;--unit:1
+}
+#game[data-screen=play]:not(.touch-mode) .combat-action kbd {
+  display:block;position:absolute;bottom:-10px;left:50%;transform:translateX(-50%);
+  white-space:nowrap;color:white;font:600 10px system-ui;text-shadow:var(--shadow)
+}
+#game[data-screen=play]:not(.touch-mode) #combatHUD .combat-time{font-size:13px}
+#game[data-screen=play] .cirno-hud {
+  width:clamp(230px,41vw,545px);left:50%;top:var(--top);transform:translateX(-50%);
+  padding:4px 9px;color:#fff;border:0;background:linear-gradient(90deg,transparent,#14203955,transparent);
+  text-shadow:var(--shadow);box-shadow:none;backdrop-filter:none;animation:orbit-top .38s var(--ease)
+}
+#game[data-screen=play] .cirno-hud .cirno-hp {height:6px;background:#172237ad;border-radius:4px;overflow:hidden}
+#game[data-screen=play] .cirno-hud .cirno-hp i{background:linear-gradient(90deg,#f29e97,#ffceac);transition:width .18s var(--ease)}
+#game[data-screen=play] button.orbit-down::before{scale:.8!important;transition-duration:.075s!important}
+#game[data-screen=play] .orbit-wave{
+  position:absolute;z-index:8;pointer-events:none;border-radius:50%;border:2px solid #ffe7b6;
+  box-shadow:0 0 9px #fff4d3a1,inset 0 0 7px #ffdea97a;animation:orbit-wave .34s ease-out both
+}
+@media (hover:hover){
+  #game[data-screen=play] :is(#worldHUD,.flight-shortcuts,.combat-actions) button:enabled:hover::before{scale:1.11}
+  #game[data-screen=play] #mmQuestBar:hover{background:linear-gradient(90deg,#253454ae,transparent)}
+}
+@keyframes orbit-top {from{opacity:0;translate:0 -12px}}
+@keyframes orbit-left {from{opacity:0;translate:-16px 0}}
+@keyframes orbit-in {from{opacity:0;translate:0 12px}}
+@keyframes orbit-drawer {from{opacity:0;translate:45px 0}}
+@keyframes orbit-arrive {0%{opacity:0;transform:scale(.55) rotate(-12deg)}72%{transform:scale(1.05)}100%{opacity:1;transform:none}}
+@keyframes orbit-wave {from{scale:.65;opacity:1}to{scale:1.4;opacity:0}}
+@keyframes orbit-hurt {25%{filter:brightness(1.6);translate:-3px 0}55%{translate:3px 0}}
+@keyframes orbit-breathe {0%,100%{filter:drop-shadow(0 0 1px #ffd37645)}50%{filter:drop-shadow(0 0 6px #ffd47aaa)}}
+#game[data-screen=play].touch-mode #flightSpeed{
+  left:auto;top:auto;right:calc(var(--right) + 2.21*var(--step));bottom:calc(var(--action-base) + 3.58*var(--step));
+  border-radius:22px;background:#14233766;border:1px solid #fffb;color:#fff9dc;font:600 calc(var(--read)*1.05) system-ui;
+  padding:4px;justify-content:center;min-width:var(--step);height:max(35px,calc(.7*var(--step)));text-shadow:var(--shadow);box-shadow:none
+}
+#game[data-screen=play].touch-mode #tourControl{
+  top:calc(var(--top) + 50px);left:calc(var(--left) + var(--dial) + 16px);background:#16233877;
+  text-shadow:var(--shadow);color:white;border-radius:25px;border:1px solid #ffffff67
+}
+#game #combatHUD .combat-auto-btn.is-on::before{content:"";position:absolute;inset:8%;border-radius:50%;box-shadow:inset 0 0 0 1px var(--gold)}
+#game[data-screen=play] #mmQuestBar.orbit-down{background:linear-gradient(90deg,#fecc6e80,transparent)}
+#game[data-screen=play] #mmToggle.orbit-down::before{scale:.78}
+#game[data-screen=play] :is(#mountControl,#sideSeat,#jumpTouch,#runTouch,#boostTouch):disabled{opacity:.47}
+#game[data-screen=play] :is(#mmZoom,#mmToggle,.combat-auto-btn,.combat-heal-btn,#flightSpeed,#interact,.combat-folio button,.drawer-grid button){transition:scale .19s var(--ease)}
+#game[data-screen=play] .orbit-down:is(#mmZoom,.combat-auto-btn,.combat-heal-btn,#flightSpeed,#interact,.combat-folio button,.drawer-grid button){scale:.91}
+#game[data-screen=play] #combatHUD .combat-action.is-full::before{box-shadow:none}
+#game[data-screen=play] .cirno-hud header,#game[data-screen=play] .cirno-hud header :is(strong,small,span){color:white;text-shadow:var(--shadow)}
+#game[data-screen=play] .cirno-hud .marisa-health{font-size:var(--read)}
+#game[data-screen=play] #hint:empty,#game[data-screen=play] #controlHint:empty{display:none}
+#game[data-screen=play] #stick:not(.held){bottom:var(--base);left:var(--left)}
+#game[data-screen=play] #combatHUD .combat-hp-row .combat-heal-btn{top:calc(var(--read) * 1.7)}
+#game[data-screen=play] #gameMap:focus-visible,#game[data-screen=play] button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+@media(max-width:1120px) {
+  #game:not(.touch-mode) :is(#tourControl,#mountControl,#flightSpeed) {padding:3px 8px;font-size:11px}
+  #game:not(.touch-mode) #mountControl{left:var(--left);bottom:calc(var(--base) + 61px)}
+  #game:not(.touch-mode) #flightSpeed{left:calc(var(--left) + 102px);bottom:calc(var(--base) + 61px)}
+}
+@media(max-height:370px) {
+  #game[data-screen=play] #miniMapDock .mm-quest-sub{-webkit-line-clamp:1}
+  #game[data-screen=play] #controlHint{font-size:10px}
+  #game[data-screen=play] .cirno-hud{max-width:37vw}
+}
+@media(orientation:portrait) {
+  #game[data-screen=play]{--action-base:calc(var(--base) + 70px);--nav:42px;--read:11px;--bar:min(42vw,270px);--step:clamp(44px,10.3vw,63px)}
+  #game[data-screen=play].touch-mode #stick:not(.held){bottom:calc(var(--base) + 80px);width:26vw;height:26vw}
+  #game[data-screen=play] #combatHUD .combat-gauge{left:56%!important}
+  #game[data-screen=play] #combatHUD :is(.combat-auto-btn,.combat-heal-btn){--key:42px}
+  #game[data-screen=play] #worldBottom,#game[data-screen=play]:is(.scarlet-studied,.scarlet-interior) #worldBottom{bottom:calc(var(--base) + 85px + 4.7*var(--step))}
+  #game[data-screen=play] #combatHUD .combat-folio {bottom:calc(var(--base) + 85px + 4.7*var(--step))}
+  #game[data-screen=play] #interact{max-width:70vw}
+  #game[data-screen=play] .cirno-hud{left:auto;right:9px;width:45vw;top:74px;transform:none}
+  #game[data-screen=play] .cirno-hud header{flex-wrap:wrap}
+  #game[data-screen=play] .cirno-hud .cirno-caption{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #game[data-screen=play] :is(#miniMapDock,#miniMapDock *,#worldHUD button,.flight-shortcuts button,#hudDrawer,.drawer-grid button,.combat-gauge,.combat-gauge *,#interact,.cirno-hud,.combat-actions button,.orbit-wave),
+  #game[data-screen=play] button::before{animation:none!important;transition:none!important}
+}
