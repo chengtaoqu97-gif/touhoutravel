@@ -9,7 +9,19 @@ const KEYS := ["journal","bag","menu","map","back","clock",
 	"camera","photo","settings","help","expand","stick"]
 const TINT := {"stg":"#ffe099","wa":"#ffb19c","note":"#fff0c8","classic":"#b5fae1"}
 
-static func texture(key: String) -> AtlasTexture:
+const SPELLS := ["laser","spark","ice","moon","wind","rainbow"]
+const QUEST_SCROLL := preload("res://ui/quest_scroll.svg")
+
+static func texture(key: String, theme := "stg") -> Texture2D:
+	if key in ["quest","journal"]:
+		return QUEST_SCROLL
+	# Keep the 0.41 artwork in its own texture, including the vertical paper seals.
+	if key == "shot" or key in SPELLS:
+		if theme != "classic":
+			return load("res://ui/themes/%s/%s.png" % [theme,key])
+		if key == "wind": return preload("res://scripts/mobile/wind.svg")
+		if key == "rainbow": return preload("res://scripts/mobile/rainbow.svg")
+		return load("res://ui/grimoire/%s.png" % key)
 	var index := KEYS.find(key)
 	assert(index >= 0, "Missing HUD icon " + key)
 	var tile := AtlasTexture.new()
@@ -29,18 +41,19 @@ static func ink(label: Label, px: int, tint := Color.WHITE) -> void:
 	label.add_theme_constant_override("outline_size", 3)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-static func emblem(button: Button, key: String, inset: float) -> void:
+static func emblem(button: Button, key: String, inset: float, theme: String) -> void:
 	var art := TextureRect.new()
 	art.name = "Art"
-	art.texture = texture(key)
+	art.texture = texture(key,theme)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(art)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,roundi(inset))
-	if key in ["laser","spark","ice","moon","wind","rainbow"]:
+	if key in SPELLS:
 		var seal := ShaderMaterial.new()
 		seal.shader = SEAL
+		seal.set_shader_parameter("paper",theme=="wa")
 		art.material = seal
 		button.set_meta("seal",seal)
 	var pulse := Pulse.new()

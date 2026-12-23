@@ -1,5 +1,11 @@
 # AI_CONTEXT
 
+## v0.42.1 · 技能与任务图标（Godot 4.6.3 Compatibility）
+
+- [更新记录](docs/release-v0.42.1.md)基于 574b72e。仅替换射击、六个技能与任务图标。保留 v0.42.0 的排布、动效、小地图和横坐图标。
+- 网页 icons-v42.1.css 复用触屏主题的 --emblem 和电脑端原有 SVG。原生 orbit.gd 按主题加载 v0.41.0 的独立纹理，orbit_seal.gdshader 按整张纹理取 UV。任务入口和指引共用 godot/ui/quest_scroll.svg，网页副本为 dist/assets/quest-scroll-v42.1.svg。
+- 已检查四套主题的 28 个战斗图标，通过 tests/v42_hud.py 和原生 scarlet_android_hud.gd 的 42 项检查。网页 v42.1 复用 v26.0 引擎和 22 个旧分块，新增 9 个分块。Android Parallel versionCode 421，沿用原并行版签名，未做安卓真机测试。
+
 ## v0.42.0 · 星轨巡游（Godot 4.6.3 Compatibility）
 
 - [更新记录](docs/release-v0.42.0.md)基于 e408517。本次只改游玩界面。网页从 dist/index.html 加载 minimap-v42.0.js、orbit-v42.0.css 和 orbit-v42.0.js。沿用原有指令、触控捕获及四套主题。技能显隐仍由 CombatHUD 管理。

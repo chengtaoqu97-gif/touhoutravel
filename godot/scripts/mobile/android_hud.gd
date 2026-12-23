@@ -364,7 +364,7 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ theme helpers
 func _tex(key: String) -> Texture2D:
-	return Orbit.texture(key)
+	return Orbit.texture(key,ui_theme)
 
 func _title_font() -> Font:
 	return HAND_FONT if ui_theme == "note" else (BRUSH_FONT if ui_theme in ["wa","stg"] else BODY_FONT)
@@ -1031,7 +1031,7 @@ func _icon_button(parent: Control, title: String, icon: String, action: Callable
 	button.size = size
 	for state_name in ["normal","pressed","focus","hover","disabled","hover_pressed"]:
 		button.add_theme_stylebox_override(state_name,StyleBoxEmpty.new())
-	Orbit.emblem(button,icon,10. if icon in ["bag","journal","menu","fold","map"] else 0.)
+	Orbit.emblem(button,icon,10. if icon in ["bag","journal","menu","fold","map"] else 0.,ui_theme)
 	parent.add_child(button)
 	_register(button, action)
 	return button

@@ -1,0 +1,43 @@
+/* Reuse the existing theme selection and original combat art. Orbit keeps
+   the hit rectangles, slot positions and press/release animations. */
+#game[data-screen=play].touch-mode #combatHUD .combat-action::before {
+  background: var(--emblem) center / contain no-repeat;
+  border-radius: 0;
+}
+:root[data-ui=wa] #game.touch-mode #combatHUD .combat-action.is-cooling::after {
+  inset: 5% 27%;
+  border-radius: 2px;
+}
+
+/* Desktop already has the original inline SVGs in the combat buttons. */
+#game[data-screen=play]:not(.touch-mode) #combatHUD .combat-action::before {
+  background: radial-gradient(ellipse at 50% 30%, #44473cdb, #17261fe8);
+  box-shadow: inset 0 0 0 1px #dcb477c4, inset 0 0 0 3px #241f1a55, 0 2px 7px #14201866;
+}
+#game[data-screen=play]:not(.touch-mode) #combatHUD .combat-action :is(svg,.combat-name) {
+  display: block;
+  position: relative;
+  pointer-events: none;
+  transition: scale .2s var(--ease);
+}
+#game[data-screen=play]:not(.touch-mode) #combatHUD .combat-action.orbit-down :is(svg,.combat-name) {
+  scale: .8;
+}
+#game[data-screen=play]:not(.touch-mode) #combatHUD .combat-name {
+  font-size: clamp(9px,.9vw,11px);
+  white-space: nowrap;
+}
+#game[data-screen=play]:not(.touch-mode) #combatHUD .combat-moon .combat-name {
+  transform: scaleX(.81);
+}
+#game[data-screen=play]:not(.touch-mode) #combatHUD .combat-action.is-cooling :is(svg,.combat-name) {
+  visibility: hidden;
+}
+@media(max-width:1050px) {
+  #game[data-screen=play]:not(.touch-mode) #combatHUD .combat-action .combat-name { display:none }
+}
+
+#game[data-screen=play] .flight-shortcuts #questPanel::before,
+#game[data-screen=play] #miniMapDock #mmQuestBar::before {
+  background: url(assets/quest-scroll-v42.1.svg) center / contain no-repeat;
+}
