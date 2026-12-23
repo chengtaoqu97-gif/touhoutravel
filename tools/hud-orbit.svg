@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="864" height="720" viewBox="0 0 600 500" fill="#fffefa" stroke-linejoin="round" stroke-linecap="round">
+<!-- 6 x 5, 144 px cells. inkscape tools/hud-orbit.svg -o godot/ui/orbit.png -->
+<defs>
+ <radialGradient id="mist"><stop stop-color="#192438" stop-opacity=".55"/><stop stop-color="#1a263b" offset=".76" stop-opacity=".38"/><stop offset="1" stop-color="#141d35" stop-opacity="0"/></radialGradient>
+ <linearGradient id="silk" x2="0.35" y2="1"><stop stop-color="#efffff" stop-opacity=".11"/><stop offset=".55" stop-color="#d2f7ff" stop-opacity=".02"/><stop offset="1" stop-color="#e4faff" stop-opacity=".36"/></linearGradient>
+ <linearGradient id="rim" x2=".54" y2="1"><stop stop-color="#fffbde" stop-opacity=".95"/><stop offset=".5" stop-color="#fff" stop-opacity=".13"/><stop offset="1" stop-color="#fff" stop-opacity=".75"/></linearGradient>
+ <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="3.3" result="b"/><feOffset dy="2.3" result="c"/>
+  <feFlood flood-color="#10182d"/><feComposite in2="c" operator="in" result="d"/>
+  <feMerge><feMergeNode in="d"/><feMergeNode in="d"/><feMergeNode in="SourceGraphic"/></feMerge>
+ </filter>
+ <path id="star" d="M0-20 Q3-3 18 0 Q3 3 0 20 Q-3 3-18 0 Q-3-3 0-20Z"/>
+ <g id="orb">
+  <circle cx="50" cy="50" r="49" fill="url(#mist)"/>
+  <circle cx="50" cy="50" r="42" fill="url(#silk)" stroke="url(#rim)" stroke-width="1.8"/>
+  <path d="M14 41Q19 20 41 14M86 60Q81 80 59 86" fill="none" stroke="#fff" stroke-opacity=".64" stroke-width="1.4"/>
+ </g>
+ <g id="wing"><path d="M77 25Q75 39 53 43L45 56Q68 55 72 42L61 44Q81 37 77 25ZM65 54L44 60 39 69Q60 67 65 54Z"/></g>
+ <g id="rise"><path d="M50 18L74 52 53 41 50 77 47 41 26 52Z"/><path d="M28 57Q35 70 44 71L41 59ZM72 57Q65 70 56 71L59 59Z"/></g>
+</defs>
+<!-- Journal, satchel, navigation, map, return, sundial -->
+<g filter="url(#shadow)">
+ <path d="M17 25Q36 22 47 31V75Q37 66 17 69ZM53 31Q63 22 83 25V69Q63 66 53 75Z"/>
+ <path d="M10 34V76Q35 73 48 81H52Q65 73 90 76V34" fill="none" stroke="#fff" stroke-width="4"/>
+ <path d="M29 23V47L35 41 41 47V26Z" fill="#586279"/><use xlink:href="#star" transform="translate(68 45) scale(.53)" fill="#566276"/>
+</g>
+<g transform="translate(100 0)" filter="url(#shadow)">
+ <path d="M38 27Q39 11 50 13Q61 11 62 27M22 55L18 73Q18 80 25 80H74Q81 80 80 74L78 55" fill="none" stroke="#fff" stroke-width="6"/>
+ <path d="M23 30Q49 20 77 30L81 46 59 53 50 44 41 53 19 46ZM26 53L40 58 50 68 60 58 74 53 76 78H24ZM50 50L56 56 50 62 44 56Z"/>
+ <path d="M33 33H67" stroke="#60687d" stroke-width="4"/>
+</g>
+<g transform="translate(200 0)" filter="url(#shadow)">
+ <path d="M24 31H76M18 50H82M28 69H72" stroke="#fff" stroke-width="6"/>
+ <path d="M35 20L46 31 35 42 24 31ZM64 39L75 50 64 61 53 50ZM45 58L56 69 45 80 34 69Z"/>
+</g>
+<g transform="translate(300 0)" filter="url(#shadow)">
+ <path d="M13 31L34 21V72L13 82ZM39 21L60 32V82L39 71ZM65 32L86 22V72L65 82Z"/>
+ <path d="M47 52C46 46 28 33 31 23Q33 10 47 10Q61 10 63 23C66 33 48 46 47 52Z" stroke="#37415b" stroke-width="4"/><circle cx="47" cy="25" r="6" fill="#37415b"/>
+</g>
+<g transform="translate(400 0)" filter="url(#shadow)"><path d="M14 45L46 19 44 37Q78 37 83 77Q70 52 44 54L46 71Z"/></g>
+<g transform="translate(500 0)" filter="url(#shadow)">
+ <circle cx="50" cy="50" r="31" fill="none" stroke="#fff" stroke-width="5"/>
+ <path d="M47 25L54 47 68 63 47 54Z"/><use xlink:href="#star" transform="translate(73 22) scale(.65)"/>
+</g>
+<!-- Mini-hakkero shots and spells -->
+<g transform="translate(0 100)"><use xlink:href="#orb"/>
+ <g filter="url(#shadow)"><path d="M17 50A33 33 0 0 1 50 17M50 83A33 33 0 0 0 83 50" fill="none" stroke="#fff" stroke-width="2.2"/>
+ <path d="M17 82L39 49 32 31 51 37 69 22 63 44 76 58 55 57Z"/>
+ <path d="M16 68L34 44 31 55ZM32 81L56 63 44 66Z" fill="#c7f4ff"/>
+ <use xlink:href="#star" transform="translate(76 24) scale(.36)"/><use xlink:href="#star" transform="translate(25 56) scale(.33)"/></g>
+</g>
+<g transform="translate(100 100)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <path d="M18 80L55 31 70 44ZM15 68L40 32 47 34ZM33 84L66 51 69 58Z"/>
+ <use xlink:href="#star" transform="translate(66 31) rotate(30) scale(.88)"/>
+</g></g>
+<g transform="translate(200 100)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <path d="M50 18L72 28 82 50 72 72 50 82 28 72 18 50 28 28Z" fill="none" stroke="#fff6d1" stroke-width="4" stroke-dasharray="14 4 3 3"/>
+ <use xlink:href="#star" transform="translate(50 50) rotate(45) scale(1.48)" fill="#ffdb85"/>
+ <use xlink:href="#star" transform="translate(50 50) scale(1.7)"/><path d="M50 41L57 50 50 59 43 50Z" fill="#dd9635"/>
+</g></g>
+<g transform="translate(300 100)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <path d="M50 15L61 37 50 75 39 37ZM20 39L36 46 43 74 24 55ZM80 39L64 46 57 74 76 55Z"/>
+ <path d="M50 21L57 37 50 53Z" fill="#80dfff"/><use xlink:href="#star" transform="translate(72 29) scale(.47)"/>
+</g></g>
+<g transform="translate(400 100)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <path d="M51 20A30 30 0 1 0 81 51A25 25 0 0 1 51 20Z"/><use xlink:href="#star" transform="translate(60 40) scale(.9)"/><use xlink:href="#star" transform="translate(76 23) scale(.3)"/>
+</g></g>
+<g transform="translate(500 100)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <path d="M25 73L42 55 19 52 33 44 20 32 44 37 42 19 53 32 72 18 66 43 81 47 63 55 72 67 50 61Z"/>
+ <path d="M15 61Q11 95 78 64Q20 85 15 61Z"/>
+</g></g>
+<!-- Prism, movement controls -->
+<g transform="translate(0 200)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <path d="M50 16L79 40 50 80 21 40Z" fill="none" stroke="#fff" stroke-width="4"/>
+ <path d="M28 41L44 30 48 67Z" fill="#fba8c1"/><path d="M72 41L56 30 52 67Z" fill="#a0f2ff"/>
+ <use xlink:href="#star" transform="translate(50 43) scale(.9)"/>
+</g></g>
+<g transform="translate(100 200)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <circle cx="59" cy="25" r="7"/><path d="M69 17L78 20 66 42 51 50 65 53 68 72 61 72 57 60 39 59 25 77 18 72 34 48 42 39 31 40 23 48 19 44 29 32 48 32 61 35Z"/>
+ <path d="M70 62L78 49 81 66ZM37 62L43 72 28 82Z"/>
+</g></g>
+<g transform="translate(200 200)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <use xlink:href="#wing"/><path d="M20 69Q29 54 29 38L45 28 54 35 36 69 29 76 19 75Z"/>
+ <path d="M44 72Q70 70 79 60Q76 73 44 76Z"/>
+</g></g>
+<g transform="translate(300 200)"><use xlink:href="#orb"/><use xlink:href="#rise" filter="url(#shadow)"/></g>
+<g transform="translate(400 200) rotate(180 50 50)"><use xlink:href="#orb"/><use xlink:href="#rise" filter="url(#shadow)"/></g>
+<g transform="translate(500 200)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <path d="M18 25L52 49 18 75 33 49ZM44 22L79 49 44 78 60 49Z"/>
+</g></g>
+<!-- Broom, side saddle, healing, aim, quest pennant, collapse -->
+<g transform="translate(0 300)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <path d="M40 53L75 21" stroke="#fff" stroke-width="6"/><path d="M14 70Q27 68 34 52L51 66Q40 83 20 76L36 68Z"/>
+ <path d="M34 49L39 44 55 57 50 62Z"/><use xlink:href="#star" transform="translate(32 32) scale(.6)"/><use xlink:href="#star" transform="translate(66 57) scale(.4)"/>
+</g></g>
+<g transform="translate(100 300)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <circle cx="58" cy="25" r="8"/><path d="M45 27L62 38 66 51 59 51 55 43 53 55 35 55 30 77 23 76 26 49 39 45Z"/>
+ <path d="M38 58L48 58 41 78 34 76ZM33 56L81 53 74 61 71 68 60 62 52 61Z"/>
+</g></g>
+<g transform="translate(200 300)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <path d="M43 23H57V43H77V57H57V77H43V57H23V43H43Z" fill="#c3ffd8"/><use xlink:href="#star" transform="translate(69 30) scale(.45)"/>
+</g></g>
+<g transform="translate(300 300)"><use xlink:href="#orb"/><g filter="url(#shadow)">
+ <circle cx="50" cy="50" r="23" stroke="#fff" stroke-width="5" fill="none"/>
+ <path d="M50 16V36M50 64V84M16 50H36M64 50H84" stroke="#fff" stroke-width="5"/>
+ <use xlink:href="#star" transform="translate(50 50) scale(.55)"/>
+</g></g>
+<g transform="translate(400 300)" filter="url(#shadow)">
+ <path d="M23 18H77L74 78 50 63 26 78Z"/><path d="M17 15H83" stroke="#fff" stroke-width="6"/>
+ <use xlink:href="#star" transform="translate(50 41)" fill="#aa7731"/>
+</g>
+<g transform="translate(500 300)" filter="url(#shadow)">
+ <path d="M67 21L29 50 67 79 51 50Z"/>
+</g>
+<!-- Perspective, photo, settings, help, zoom, analog pad -->
+<g transform="translate(0 400)" filter="url(#shadow)">
+ <path d="M9 50Q50 3 91 50Q50 97 9 50Z"/><circle cx="50" cy="50" r="18" fill="#344059"/><use xlink:href="#star" transform="translate(50 50) scale(.74)"/>
+</g>
+<g transform="translate(100 400)" filter="url(#shadow)">
+ <path d="M13 31H31L38 20H61L68 31H87V77H13Z"/><circle cx="50" cy="53" r="18" fill="#344059"/><circle cx="50" cy="53" r="12"/><use xlink:href="#star" transform="translate(77 23) scale(.7)"/>
+</g>
+<g transform="translate(200 400)" filter="url(#shadow)">
+ <path d="M42 13H58L63 24 74 22 82 34 76 45 88 51 83 65 70 66 69 79 55 84 46 74 34 83 23 74 25 62 13 57 15 42 27 37 24 25 36 20Z"/>
+ <circle cx="50" cy="50" r="16" fill="#344059"/><circle cx="50" cy="50" r="9"/>
+</g>
+<g transform="translate(300 400)" filter="url(#shadow)">
+ <path d="M50 12L85 30V69L50 87 15 69V30Z" stroke="#fff" stroke-width="5" fill="none"/><path d="M37 41C36 25 63 24 63 40Q63 48 52 52V57" fill="none" stroke="#fff" stroke-width="8"/>
+ <circle cx="52" cy="69" r="4.6"/>
+</g>
+<g transform="translate(400 400)" filter="url(#shadow)">
+ <path d="M17 42V18H41M83 42V18H59M17 58V82H41M83 58V82H59" fill="none" stroke="#fff" stroke-width="6"/><use xlink:href="#star" transform="translate(50 50)"/>
+</g>
+<g transform="translate(500 400)">
+ <circle cx="50" cy="50" r="42" fill="#263448" fill-opacity=".19" stroke="#fff" stroke-width="1" stroke-opacity=".35"/>
+ <circle cx="50" cy="50" r="34" fill="url(#silk)" stroke="#fff" stroke-opacity=".3" stroke-width=".6" stroke-dasharray="8 3 1 3"/>
+ <path d="M43 6L50 2 57 6 50 5ZM43 94L50 98 57 94 50 95ZM6 43L2 50 6 57 5 50ZM94 43L98 50 94 57 95 50Z" fill-opacity=".86"/>
+</g>
+</svg>

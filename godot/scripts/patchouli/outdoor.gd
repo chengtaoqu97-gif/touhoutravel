@@ -40,7 +40,7 @@ func _resize() -> void:
 	var size := get_viewport().get_visible_rect().size
 	scale_ui = minf(size.x/930.0, size.y/540.0)
 	card.size = Vector2(228,44)
-	card.position = Vector2((size.x-228*scale_ui)/2, size.y-68*scale_ui)
+	card.position = Vector2((size.x-228*scale_ui)/2, size.y-116*scale_ui)
 	card.scale = Vector2.ONE * scale_ui
 
 func _paint() -> void:

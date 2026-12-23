@@ -1,5 +1,13 @@
 # AI_CONTEXT
 
+## v0.42.0 · 星轨巡游（Godot 4.6.3 Compatibility）
+
+- [更新记录](docs/release-v0.42.0.md)基于 e408517。本次只改游玩界面。网页从 dist/index.html 加载 minimap-v42.0.js、orbit-v42.0.css 和 orbit-v42.0.js。沿用原有指令、触控捕获及四套主题。技能显隐仍由 CombatHUD 管理。
+- 安卓原生入口在 godot/scripts/mobile/android_hud.gd，图标和动效在 orbit.gd。小地图使用 orbit_map.gdshader 裁圆，技能用 orbit_seal.gdshader 处理图集内的冷却与充能。室外藏书按钮移到生命条上方，修改位置时要同步网页摇杆和视角区域的裁剪。
+- 图标源文件为 tools/hud-orbit.svg，6 列 5 行，每格 144 px。用 Inkscape 导出 godot/ui/orbit.png 并同步转为 dist/assets/orbit-v42.0.webp。格子顺序对应 Orbit.KEYS 和 CSS 中的背景位置。
+- tests/v42_hud.py --chrome /usr/bin/chromium 覆盖网页多指操作、四套主题、六种手机尺寸与两种桌面尺寸。原生 scarlet_android_hud.gd 和 v39_shore_flight.gd 分别使用空的 XDG_DATA_HOME 与 -- --native-ui。安卓未实机测试。
+- 网页 v42.0 复用 v26.0 引擎和 boot-v41.0.json 中 20 个数据分块，新生成 10 个分块。红美铃沿用上一版导出资源。Android Parallel versionCode 420，旧并行版签名与 16 KB 对齐校验通过。
+
 ## v0.41.0 · 幻想乡的日常（Godot 4.6.3 Compatibility）
 
 - [更新记录](docs/release-v0.41.0.md)基于 df29469。四位室外角色各自在 *_pose.gd 控制待机手势和视线，帕秋莉在 controller.gd 换坐姿、站姿和 LOD 时重绑。复用 marisa_ink.gdshader，跳过眼部贴片和透明特效。
