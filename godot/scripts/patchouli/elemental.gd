@@ -121,105 +121,114 @@ func _volley(target: Vector3) -> void:
 	var color: Color = INKS[phase]
 	cast_flash = 0.38
 	match phase:
-		0: # Fire: triple shingled flame fans, ember spirals, and aimed solar lance.
-			for layer in 3:
-				var width := roundi(7 * amp)
-				for j in range(-width, width + 1):
-					var a := 0.16 * j / amp + (layer - 1) * 0.08 + sin(n * 1.7) * 0.13
-					_fire(origin, aim.rotated(Vector3.UP, a) + up * (layer - 1) * 0.115,
-						7.0 + layer * 0.72, color.lerp(Color("#ffe26a"), float(layer) * 0.44), 0.155, layer == 1)
+		0: # Fire: alternating odd/even flame chevron fans on waist plane + ornamental cathedral flame arcs + aimed solar spear.
+			var width := roundi(6 * amp)
+			var half_shift := 0.0 if n % 2 == 0 else 0.5
+			for j in range(-width, width + 1):
+				var a := (float(j) + half_shift) * (0.19 / amp) + sin(n * 0.85) * 0.07
+				_fire(origin, aim.rotated(Vector3.UP, a), 6.8, color.lerp(Color("#ffe26a"), 0.42), 0.155, true)
+			# Ornamental upper/lower temple-of-fire flame sheets preserve 3D richness without cluttering the dodge lane.
+			for layer_sign: float in [-1.0, 1.0]:
+				var rim_w := roundi(5 * amp)
+				for j in range(-rim_w, rim_w + 1):
+					var a := float(j) * (0.21 / amp) + layer_sign * 0.08
+					_fire(origin, aim.rotated(Vector3.UP, a) + up * layer_sign * 0.24,
+						6.2 + (0.65 if layer_sign > 0.0 else 0.0), color.lerp(Color("#ff9848"), 0.5 + 0.3 * layer_sign), 0.145, false)
 			for hand: float in [-1.0, 1.0]:
-				var flare_base := origin + side * hand * 1.65 + up * 0.42
+				var flare_base := origin + side * hand * 1.75 + up * 0.45
 				var spokes := roundi(4 * amp)
 				for j in spokes:
-					var ang := hand * (n * 0.42 + j * 0.32)
-					_fire(flare_base, aim.rotated(Vector3.UP, ang * 0.38) + up * 0.09 * sin(ang),
-						8.2 + 0.55 * j, Color("#ffae42").lerp(Color("#ff3d2e"), float(j) / maxf(spokes, 1.0)), 0.14, true, hand * 0.12)
-			_fire(origin, aim, 11.2, Color("#fff0a8"), 0.29, true)
-			_fire(origin, aim + up * 0.06, 9.6, Color("#ff7043"), 0.24)
-		1: # Water: rippling droplet shells plus arching side fountain curtains.
+					var ang := hand * (n * 0.36 + j * 0.34)
+					_fire(flare_base, aim.rotated(Vector3.UP, ang * 0.35) + up * 0.14,
+						7.6 + 0.48 * j, Color("#ffae42").lerp(Color("#ff3d2e"), float(j) / maxf(spokes, 1.0)), 0.14, true, hand * 0.09)
+			_fire(origin, aim, 9.4, Color("#fff0a8"), 0.27, true)
+		1: # Water: rippling droplet shells with rhythmic open gates and gentler, predictable parabolic arc.
 			for shell in 2:
-				var size := roundi(23.0 * amp)
+				var size := roundi(22.0 * amp)
 				for j in size:
-					var a := j * TAU / size + n * 0.27
+					# Leave two clean symmetric gates per shell so players read & weave through the water curtain!
+					var phase_idx := (j + n) % maxi(6, size / 2)
+					if shell == 0 and phase_idx < 2: continue
+					var a := j * TAU / size + n * 0.24
 					var spoke := side * cos(a) + up * sin(a)
-					var tilt := 0.19 + 0.12 * shell + 0.08 * sin(4.0 * a + time)
-					_fire(origin + spoke * 0.22, aim + spoke * tilt + up * 0.13,
-						6.9 + 1.4 * shell, color.lerp(Color("#d4f3ff"), float(shell) * 0.62), 0.145, shell == 1 and j % 3 == 0, 0.0, 1.52)
+					var tilt := 0.20 + 0.13 * shell + 0.06 * sin(4.0 * a + time)
+					_fire(origin + spoke * 0.22, aim + spoke * tilt + up * 0.11,
+						6.5 + 1.25 * shell, color.lerp(Color("#d4f3ff"), float(shell) * 0.60), 0.145, shell == 1 and j % 3 == 0, 0.0, 0.88)
 			for hand: float in [-1.0, 1.0]:
-				var nozzle := origin + side * hand * 1.9 + up * 0.65
+				var nozzle := origin + side * hand * 2.0 + up * 0.72
 				for j in roundi(4 * amp):
 					var f := float(j) / maxf(4.0 * amp, 1.0)
-					_fire(nozzle, aim + side * (-hand * 0.18 + hand * 0.28 * f) + up * (0.28 + 0.18 * sin(n * 0.9 + j)),
-						7.5 + 1.1 * f, Color("#7ef9ff").lerp(Color("#4377ff"), f), 0.15, false, -hand * 0.08, 1.75)
+					_fire(nozzle, aim + side * (-hand * 0.14 + hand * 0.30 * f) + up * (0.26 + 0.12 * sin(n * 0.8 + j)),
+						7.0 + 0.9 * f, Color("#7ef9ff").lerp(Color("#4377ff"), f), 0.145, false, -hand * 0.06, 1.05)
 			if n % 2 == 0:
-				_fire(origin, aim, 9.4, Color("#66a3ff"), 0.26, true)
-		2: # Wood: interlocking leafy helices, blooming petal ring, and dart triad.
+				_fire(origin, aim, 8.6, Color("#66a3ff"), 0.24, true)
+		2: # Wood: twin interlocking emerald helices with guaranteed central breathing gap + blooming petal ring.
 			for hand: float in [-1.0, 1.0]:
-				for j in roundi(19.0 * amp):
-					var a := hand * (n * 0.34 + j * 0.29 / amp)
+				for j in roundi(17.0 * amp):
+					var a := hand * (n * 0.32 + j * 0.31 / amp)
 					var spoke := side * cos(a) + up * sin(a)
-					var b := 0.10 + 0.022 * j / amp
-					_fire(origin + spoke * 0.56, aim + spoke * b, 6.1 + j * 0.13 / amp,
-						color.lerp(Color("#e8ff85"), absf(sin(a))), 0.175, true, hand * 0.14)
+					var b := 0.15 + 0.024 * j / amp
+					_fire(origin + spoke * 0.58, aim + spoke * b, 5.9 + j * 0.12 / amp,
+						color.lerp(Color("#e8ff85"), absf(sin(a))), 0.165, true, hand * 0.11)
 			if n % 2 == 0:
 				var petals := roundi(10 * amp)
 				for j in petals:
-					var a := TAU * j / petals + time * 0.72
+					var a := TAU * j / petals + time * 0.65
 					var spoke := side * cos(a) + up * sin(a)
-					_fire(origin + spoke * 0.9, aim + spoke * 0.32, 7.8, Color("#b5ff9d").lerp(Color("#54d8a3"), fmod(j * 0.37, 1.0)), 0.14, false, 0.18 * sin(a))
+					_fire(origin + spoke * 0.92, aim + spoke * 0.34, 7.2, Color("#b5ff9d").lerp(Color("#54d8a3"), fmod(j * 0.37, 1.0)), 0.14, false, 0.14 * sin(a))
 			if n % 3 != 2:
 				for j in range(-2, 3):
-					_fire(origin, aim + side * j * 0.13, 10.2, Color("#dbff8f"), 0.135, true)
-		3: # Moon: twin wide crescents plus a high silver star-veil arc.
+					_fire(origin, aim + side * j * 0.16, 8.8, Color("#dbff8f"), 0.135, true)
+		3: # Moon: twin sweeping lavender crescents opening rhythmic diamond cross-lanes + high cathedral star-veil.
 			for hand: float in [-1.0, 1.0]:
-				var source := origin + side * hand * 2.25 + up * 0.70
-				var width := roundi(13 * amp)
+				var source := origin + side * hand * 2.35 + up * 0.65
+				var width := roundi(12 * amp)
 				for j in range(-width, width + 1):
-					var a := j * 0.125 / amp
+					var a := j * 0.135 / amp
 					var p := source + (side * hand * cos(a) + up * sin(a)) * 1.25
-					var goal := target + side * (a * 2.76 + hand * 0.54) + up * sin(a * 3 + n) * 0.32
-					_fire(p, p.direction_to(goal), 6.65 + absf(a) + fposmod(0.37 * n, 1.0),
-						color.lerp(Color("#fff5d8"), absf(a) / 2.0), 0.155, j % 2 == 0)
+					var goal := target + side * (a * 2.85 + hand * 0.65)
+					_fire(p, p.direction_to(goal), 6.2 + absf(a) * 0.85 + fposmod(0.35 * n, 0.85),
+						color.lerp(Color("#fff5d8"), absf(a) / 2.0), 0.15, j % 2 == 0)
+			# Elevated cathedral star-veil arches gracefully overhead for pure visual splendor.
 			var veil := roundi(7 * amp)
 			for j in range(-veil, veil + 1):
 				var u := float(j) / maxf(veil, 1.0)
-				var arc_p := origin + side * u * 3.1 + up * (1.25 - 0.55 * u * u)
-				_fire(arc_p, aim + side * u * 0.22 - up * 0.08, 7.2 + 0.65 * absf(u),
-					Color("#d7c4ff").lerp(Color("#fff2c2"), absf(u)), 0.135, true, -u * 0.09)
-		4: # Sun: rotating golden radial spokes, elevated corona halo, and flare spear.
-			var arms := roundi(22 * amp)
+				var arc_p := origin + side * u * 3.2 + up * (1.60 - 0.45 * u * u)
+				_fire(arc_p, aim + side * u * 0.24 + up * 0.08, 6.8 + 0.55 * absf(u),
+					Color("#d7c4ff").lerp(Color("#fff2c2"), absf(u)), 0.135, true, -u * 0.075)
+		4: # Sun: iconic rotating golden clockwork spokes with distinct speed tiers + elevated solar corona.
+			var arms := roundi(20 * amp)
 			for j in arms:
-				var a := TAU * j / arms + 0.23 * n
+				var a := TAU * j / arms + 0.22 * n
 				var axis := Vector3(sin(a), 0.0, cos(a))
 				for k in 3:
-					_fire(origin, axis - Vector3.UP * (0.11 + 0.056 * k), 6.2 + k * 1.27,
-						color.lerp(Color("#ff5226"), k * 0.36), 0.175, k == 1, 0.08 * cos(float(n)))
+					_fire(origin, axis - Vector3.UP * (0.07 + 0.032 * k), 5.6 + k * 1.12,
+						color.lerp(Color("#ff5226"), k * 0.36), 0.165, k == 1, 0.06 * cos(float(n)))
 			if n % 2 == 0:
 				var corona := roundi(12 * amp)
 				for j in corona:
-					var a := TAU * j / corona - time * 0.85
+					var a := TAU * j / corona - time * 0.78
 					var spoke := side * cos(a) + up * sin(a)
-					_fire(origin + spoke * 1.1, aim + spoke * 0.24, 8.6, Color("#ffe873").lerp(Color("#ff8e3c"), 0.5 + 0.5 * sin(a * 3.0)), 0.15, true)
+					_fire(origin + spoke * 1.15, aim + spoke * 0.28 + up * 0.14, 7.6, Color("#ffe873").lerp(Color("#ff8e3c"), 0.5 + 0.5 * sin(a * 3.0)), 0.145, true)
 			for j in range(-2, 3):
-				_fire(origin, aim + side * j * 0.18, 9.8, Color("#fff5c8"), 0.16, j == 0)
-		5: # Philosopher's Stone: pentagonal elemental orrery plus counter-rotating inner star.
+				_fire(origin, aim + side * j * 0.21, 8.6, Color("#fff5c8"), 0.155, j == 0)
+		5: # Philosopher's Stone: five distinct elemental emitters cycling harmoniously around the pentagram.
 			for k in 5:
-				var a := TAU * k / 5 + time * 0.56
+				var a := TAU * k / 5 + time * 0.50
 				var spoke := side * cos(a) + up * sin(a)
-				var p := origin + spoke * 1.62
+				var p := origin + spoke * 1.68
 				var width := roundi(4 * amp)
 				for j in range(-width, width + 1):
 					var u := float(j) / maxf(width, 1.0)
-					var direction := p.direction_to(target) if (k + n) % 5 < 2 else aim + spoke * 0.28
-					_fire(p, direction + side * u * 0.56 + up * sin(u * PI + a) * 0.095, 7.4 + 0.44 * k,
-						ELEMENTS[k], 0.145 if j != 0 else 0.25, j % 2 == 0, 0.075 * sin(a))
+					var direction := p.direction_to(target) if (k + n) % 5 < 2 else aim + spoke * 0.30
+					_fire(p, direction + side * u * 0.62 + up * sin(u * PI + a) * 0.065, 6.6 + 0.38 * k,
+						ELEMENTS[k], 0.145 if j != 0 else 0.23, j % 2 == 0, 0.055 * sin(a))
 			if n % 2 == 0:
 				for k in 5:
-					var b := TAU * k / 5 - time * 0.82 + PI * 0.2
+					var b := TAU * k / 5 - time * 0.72 + PI * 0.2
 					var spoke_b := side * cos(b) + up * sin(b)
-					_fire(origin + spoke_b * 0.72, aim + spoke_b * 0.36, 9.1,
-						ELEMENTS[(k + n) % 5].lerp(Color.WHITE, 0.32), 0.17, true, -0.11)
+					_fire(origin + spoke_b * 0.76, aim + spoke_b * 0.38, 8.0,
+						ELEMENTS[(k + n) % 5].lerp(Color.WHITE, 0.32), 0.165, true, -0.085)
 	n += 1
 
 func _bar(i: int, a: Vector3, b: Vector3, width: float, color: Color) -> void:
@@ -386,8 +395,10 @@ func advance(dt: float, core: Vector3) -> String:
 		var aim := _player_aim(core,11.)
 		var side := aim.cross(Vector3.UP).normalized()
 		var spread := 2 if combat.basic_shot_count() == 5 else 1
+		var focus_w: float = combat.focus_weight if combat.get("focus_weight") != null else 0.0
+		var spread_step := lerpf(0.055, 0.022, focus_w)
 		for k in range(-spread, spread + 1):
-			stars.launch(core + Vector3.UP*0.25, (aim + side * 0.055*k) * 36., Color("#ffec87"), 0.81, 0.14, true,0,0,4)
+			stars.launch(core + Vector3.UP*0.25, (aim + side * spread_step * k) * 36., Color("#ffec87"), 0.81, 0.14, true,0,0,4)
 	if repeats > 0:
 		repeat_cd -= dt
 		if repeat_cd <= 0.0:

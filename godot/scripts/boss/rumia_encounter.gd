@@ -267,6 +267,7 @@ func message(text: String) -> void:
 func graze() -> void:
 	grazes+=1
 	combat.add_power(combat.graze_gain())
+	combat.pulse_graze()
 	combat.pool.burst(combat.encounter.core(),true)
 	combat._sound("graze")
 

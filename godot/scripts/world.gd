@@ -1737,6 +1737,7 @@ func _input(e:InputEvent) -> void:
 		match e.keycode:
 			KEY_Y: _open_rhythm()
 			KEY_T:combat.command("autofire")
+			KEY_O:combat.command("focus")
 			KEY_E:_interact()
 			KEY_R:_toggle_mount()
 			KEY_SPACE:_ask_jump()

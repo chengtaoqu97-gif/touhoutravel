@@ -589,6 +589,7 @@ func strike() -> void:
 
 func graze() -> void:
 	combat.add_power(combat.graze_gain())
+	combat.pulse_graze()
 	combat.pool.burst(core(), true)
 	combat._sound("graze")
 

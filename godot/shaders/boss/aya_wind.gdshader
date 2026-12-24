@@ -1,9 +1,20 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, fog_disabled;
+global uniform vec3 genso_player_core;
+global uniform vec3 genso_battle_axis;
+global uniform float genso_focus_weight;
 // Each batch shares one mesh and material. x = motif, y = phase, z = opacity.
 varying flat vec4 style;
+varying flat float read_focus;
+varying flat float passed_plane;
 void vertex(){
 	style=INSTANCE_CUSTOM;
+	vec3 world_center = MODEL_MATRIX[3].xyz;
+	vec3 rel = world_center - genso_player_core;
+	float signed_depth = dot(rel, genso_battle_axis);
+	float lateral = length(rel - genso_battle_axis * signed_depth);
+	read_focus = (1.0 - smoothstep(2.2, 7.8, lateral)) * smoothstep(-0.7, 1.4, signed_depth) * (1.0 - smoothstep(18.0, 34.0, signed_depth));
+	passed_plane = smoothstep(-0.4, -3.4, signed_depth);
 	// Round bullets, leaves and distant crows face the spectator. Blades and rails
 	// keep their world-space basis so the visible arc stays on the hit segments.
 	if(style.x<0.5 || (style.x>1.5 && style.x<8.5 && abs(style.x-7.)>.5)){
@@ -105,9 +116,14 @@ void fragment(){
 			d=abs(q.x)*1.7+abs(q.y)*1.08;
 		}
 		vec3 tint=id<1.5?ice:(id<2.5?vec3(.25,.88,1.):(id<3.5?vec3(.14,.93,.55):gold));
-		c=mix(tint,vec3(1.6),1.-smoothstep(.03,.57,d));
-		c=mix(c,ink,smoothstep(.62,.77,d));
+		c=mix(tint,vec3(1.6 + 0.25 * read_focus),1.-smoothstep(.03,.54,d));
+		c=mix(c,ink,smoothstep(.58,.75,d));
 		a=1.-smoothstep(.79,.9,d);
+	}
+	if(id<5.5){
+		float clarify = mix(0.88, 1.15 + 0.15 * genso_focus_weight, read_focus);
+		c *= clarify * mix(1.0, 0.78, passed_plane);
+		a *= mix(1.0, 0.68, passed_plane);
 	}
 	ALBEDO=c;
 	ALPHA=clamp(a*style.z,0.,1.);

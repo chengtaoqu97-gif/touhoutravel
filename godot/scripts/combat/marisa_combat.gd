@@ -4,6 +4,8 @@ const Trace = preload("res://scripts/combat/combat_trace.gd")
 const Target = preload("res://scripts/combat/kedama.gd")
 const Pool = preload("res://scripts/combat/combat_pool.gd")
 const WaistMarkers = preload("res://scripts/combat/waist_markers.gd")
+const DanmakuGuide = preload("res://scripts/combat/danmaku_guide.gd")
+const DanmakuOverlay = preload("res://scripts/combat/danmaku_overlay.gd")
 const Art = preload("res://scripts/combat/spell_visuals.gd")
 const Inventory = preload("res://scripts/player/flight_inventory.gd")
 const WildEcology = preload("res://scripts/wild/wild_ecology.gd")
@@ -23,6 +25,11 @@ var encounter := preload("res://scripts/boss/cirno_encounter.gd").new()
 var wild := WildEcology.new()
 var art := Art.new()
 var _waist_markers := WaistMarkers.new()
+var danmaku_guide := DanmakuGuide.new()
+var danmaku_overlay := DanmakuOverlay.new()
+var focus_toggled := false
+var focus_active := false
+var focus_weight := 0.0
 var targets: Array[Target] = []
 var hp := MAX_HP
 var power := MAX_POWER
@@ -62,6 +69,7 @@ var _flash_meshes: Dictionary = {}
 var _flash_level := 0.0
 var _flash_actor: Node = null
 var _flare_wait := 0.0
+var _graze_vfx_cd := 0.0
 var auto_fire := true
 var auto_lock := true
 var _pinned_id := 0
@@ -94,6 +102,9 @@ func _ready() -> void:
 	marks.add_child(_target_mark)
 	_target_mark.hide()
 	_target_mark.draw.connect(_draw_mark)
+	add_child(danmaku_guide)
+	danmaku_overlay.toggle_callback = func(): command("focus")
+	add_child(danmaku_overlay)
 	add_child(encounter)
 	add_child(rumia)
 	add_child(wild)
@@ -148,6 +159,11 @@ func configure(world: Node) -> void:
 	presence = 0.0
 	art.hide()
 	_waist_markers.hide()
+	danmaku_guide.reset()
+	danmaku_overlay.sync(false, false, false, 0.0, null, 0.0)
+	focus_toggled = false
+	focus_active = false
+	focus_weight = 0.0
 	_enabled = true
 	if targets.is_empty():
 		for i in 10:
@@ -315,6 +331,35 @@ func cancel() -> void:
 		_sound("stop")
 	_set_field(false)
 
+func toggle_focus(force := -1) -> bool:
+	if force == 0:
+		focus_toggled = false
+	elif force == 1:
+		focus_toggled = true
+	else:
+		focus_toggled = not focus_toggled
+	return focus_toggled
+
+func update_focus_state(dt: float, in_combat: bool, allow_hold := true) -> bool:
+	if not in_combat:
+		focus_toggled = false
+		focus_active = false
+		focus_weight = 0.0 if dt <= 0.0 else move_toward(focus_weight, 0.0, dt * 6.5)
+		return false
+	var held_key := allow_hold and (Input.is_key_pressed(KEY_ALT) or Input.is_key_pressed(KEY_CTRL))
+	focus_active = focus_toggled or held_key
+	var target := 1.0 if focus_active else 0.0
+	focus_weight = target if dt <= 0.0 else lerpf(focus_weight, target, 1.0 - exp(-dt * 12.0))
+	return focus_active
+
+func pulse_graze() -> void:
+	_waist_markers.pulse_graze()
+	danmaku_guide.pulse_graze()
+	if _graze_vfx_cd <= 0.0 and is_instance_valid(stage):
+		_graze_vfx_cd = 0.085
+		var pos := encounter.core() + Vector3(_rng.randf_range(-0.42, 0.42), _rng.randf_range(-0.28, 0.34), _rng.randf_range(-0.42, 0.42))
+		pool.flare(pos, Pool.Flare.HIT, 0.72, 0.16)
+
 func set_enabled(on: bool) -> void:
 	if _enabled != on:
 		_enabled = on
@@ -323,6 +368,11 @@ func set_enabled(on: bool) -> void:
 			_clear_lock()
 			art.hide()
 			_waist_markers.hide()
+			danmaku_guide.reset()
+			danmaku_overlay.sync(false, false, false, 0.0, null, 0.0)
+			focus_toggled = false
+			focus_active = false
+			focus_weight = 0.0
 		_notify()
 
 func command(action: String) -> void:
@@ -336,6 +386,14 @@ func command(action: String) -> void:
 	if stage.tour_running:
 		stage._set_tour(false)
 	match action:
+		"focus":
+			toggle_focus()
+			if stage.api:
+				stage.api.message("✦ 低速读谱模式已" + ("开启（微移精控 · 星轨切面展开）" if focus_toggled else "关闭"))
+		"focus_on":
+			toggle_focus(1)
+		"focus_off":
+			toggle_focus(0)
 		"rainbow":
 			if mode != "idle" or is_frozen() or not rainbow.ready_to_cast() or not spend_skill_power(action): return
 			_refresh_muzzle(0.0)
@@ -457,6 +515,7 @@ func native_input(event: InputEvent) -> void:
 			struggle_freeze()
 			return
 		if event.keycode == KEY_T and event.pressed: command("autofire")
+		if event.keycode == KEY_O and event.pressed: command("focus")
 		if event.keycode == KEY_N and event.pressed: command("rainbow")
 		if event.keycode == KEY_X and event.pressed and not event.echo: command("wind")
 		if event.keycode == KEY_G and event.pressed: command("moon")
@@ -811,8 +870,10 @@ func _shoot() -> void:
 	peaceful = 0.0
 	presence = 1.0
 	pool.fire(muzzle.origin,direction,0)
+	# Classic Touhou Marisa focused shot: tightens 3/5-way spread onto boss core!
+	var spread_step := lerpf(.055, .022, focus_weight)
 	for lane in range(1, 3 if basic_shot_count() == 5 else 2):
-		var angle := .055 * lane
+		var angle := spread_step * lane
 		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,angle),lane*2-1)
 		pool.fire(muzzle.origin,direction.rotated(muzzle.basis.y,-angle),lane*2)
 	_sound("shoot")
@@ -876,7 +937,37 @@ func _set_field(active: bool) -> void:
 		RenderingServer.global_shader_parameter_set("genso_spell_power",0.0)
 	_field_live = active
 
+func _active_guide_beams() -> Array:
+	var beams: Array = []
+	if encounter.active and encounter.freeze_ray_age >= 0.0:
+		var hot := encounter.freeze_ray_age >= 0.85
+		beams.append({
+			"origin": encounter.actor.position + Vector3(0.0, 0.15, 0.0),
+			"dir": encounter.freeze_ray_dir,
+			"length": 76.0,
+			"radius": 0.58 if hot else 0.24,
+			"color": Color(0.45, 0.94, 1.0),
+			"hot": hot,
+		})
+	if rumia.active and rumia.phase == 2:
+		var t: float = rumia.patterns.ray_time()
+		var hot := t >= rumia.patterns.RAY_APPEAR
+		for beam_node: MeshInstance3D in rumia.patterns.beams:
+			if not beam_node.visible: continue
+			var b_dir := beam_node.basis.y.normalized()
+			var b_origin := beam_node.position - b_dir * 41.5
+			beams.append({
+				"origin": b_origin,
+				"dir": b_dir,
+				"length": 83.0,
+				"radius": 0.72 if hot else 0.24,
+				"color": Color(0.95, 0.86, 1.0),
+				"hot": hot,
+			})
+	return beams
+
 func advance(dt: float) -> void:
+	_graze_vfx_cd = maxf(0.0, _graze_vfx_cd - dt)
 	library_magic.advance(dt)
 	rumia.field.nearby_fire = false
 	encounter.field.nearby_fire = false
@@ -886,7 +977,31 @@ func advance(dt: float) -> void:
 	gale.advance(dt)
 	var boss := current_boss()
 	var wild_fight := wild.engaged_any() or wild.field.enemy.count > 0
-	_waist_markers.update_marker(stage.cam, encounter.core(), boss.active or wild_fight, boss.field.nearby_fire or wild.field.nearby_fire, dt)
+	var battle_on: bool = bool(boss.active) or wild_fight
+	var focus_now := update_focus_state(dt, battle_on and _enabled, not stage.mobile)
+	stage.pilot.focus_weight = focus_weight
+	# Soft automatic boss-facing assist while holding/toggling Focus so the boss & dodging plane stay centered.
+	if focus_now and boss.active and not stage.drag and not stage.pilot.first_person and _available(boss):
+		var to_boss: Vector3 = target_point(boss.actor) - (stage.pilot.position as Vector3)
+		var flat := Vector2(to_boss.x, to_boss.z)
+		if flat.length_squared() > 2.25:
+			var target_yaw := atan2(-flat.x, -flat.y)
+			stage.pilot.yaw = lerp_angle(stage.pilot.yaw, target_yaw, 1.0 - exp(-dt * 3.4))
+	var core_pos := encounter.core()
+	_waist_markers.update_marker(stage.cam, core_pos, battle_on, boss.field.nearby_fire or wild.field.nearby_fire, dt, focus_weight)
+	var sources: Array = []
+	if boss.active:
+		sources.append(boss.field)
+	if wild.field.enemy.count > 0:
+		sources.append(wild.field)
+	var threat_origin: Vector3 = core_pos - (stage.cam.global_basis.z as Vector3) * 16.0
+	if boss.active:
+		threat_origin = target_point(boss.actor)
+	elif locked_target != null and is_instance_valid(locked_target):
+		threat_origin = target_point(locked_target)
+	danmaku_guide.update_guide(stage.cam, core_pos, threat_origin, stage.pilot.mounted, focus_weight, battle_on and _enabled, dt, sources, _active_guide_beams())
+	var overlay_on: bool = battle_on and _enabled and not stage.dialogue_active and not stage.overview and stage.cinematic <= 0.0
+	danmaku_overlay.sync(overlay_on, not stage.paused and not stage.suspended, focus_now, focus_weight, danmaku_guide, dt)
 	for target in targets:
 		target.advance(dt)
 	if not _enabled: return

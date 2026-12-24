@@ -5,10 +5,16 @@ render_mode unshaded, cull_back, shadows_disabled, fog_disabled;
 // are opaque world-space bodies: ordinary depth testing, no billboarding.
 // Custom data stores the exact base radius, form, needle's axial half-length
 // and the animation phase. The actual instance COLOR is its seven-color ink.
+global uniform vec3 genso_player_core;
+global uniform vec3 genso_battle_axis;
+global uniform float genso_focus_weight;
+
 varying flat vec4 style;
 varying flat vec3 ink;
 varying vec3 blank;
 varying vec3 shell_normal;
+varying flat float read_focus;
+varying flat float passed_plane;
 
 void vertex() {
 	style = INSTANCE_CUSTOM;
@@ -49,6 +55,12 @@ void vertex() {
 	n.xy = roll * n.xy;
 	VERTEX = p*r;
 	shell_normal = (MODELVIEW_MATRIX * vec4(n,0.0)).xyz;
+	vec3 world_center = MODEL_MATRIX[3].xyz;
+	vec3 rel = world_center - genso_player_core;
+	float signed_depth = dot(rel, genso_battle_axis);
+	float lateral = length(rel - genso_battle_axis * signed_depth);
+	read_focus = (1.0 - smoothstep(2.0, 7.0, lateral)) * smoothstep(-0.7, 1.2, signed_depth) * (1.0 - smoothstep(16.0, 30.0, signed_depth));
+	passed_plane = smoothstep(-0.35, -3.0, signed_depth);
 }
 
 void fragment() {
@@ -67,6 +79,8 @@ void fragment() {
 	float lobe = max(0.0,dot(soft_normal,eye));
 	float lamina = pow(lobe,2.15);
 	float rim = pow(1.0-clamp(lobe,0.0,1.0),2.15);
+	float ink_rim = (1.0 - smoothstep(0.16, 0.38, lobe)) * smoothstep(0.04, 0.16, lobe);
+	float white_core = smoothstep(0.62, 0.90, lobe) * read_focus * (1.0 - passed_plane);
 	float bevel = pow(max(0.0,dot(face,half_angle)),16.0);
 	float reflection = pow(max(0.0,dot(soft_normal,half_angle)),8.0);
 	float grain = 0.5+0.5*sin(blank.z*10.0 + blank.x*2.8);
@@ -82,8 +96,11 @@ void fragment() {
 	}
 	vec3 tint = mix(ink,vec3(0.33,0.55,0.83),0.07+0.20*rim);
 	vec3 pearl = mix(ink,vec3(1.0,0.97,0.94),0.70);
-	ALBEDO = tint * (light+0.26*lamina+0.095*grain)
+	float glare_scale = mix(0.85, 1.18 + 0.20 * genso_focus_weight, read_focus) * mix(1.0, 0.65, passed_plane);
+	vec3 base_albedo = tint * (light+0.26*lamina+0.095*grain)
 		+ pearl * (0.62*bevel+0.19*reflection+0.23*rim+0.27*mark);
-	EMISSION = tint * (0.26+0.48*lamina+0.19*rim+0.47*mark)
-		+ pearl * (0.25*bevel+0.13*reflection);
+	base_albedo = mix(base_albedo, ink * 0.20, ink_rim * (0.35 + 0.45 * read_focus));
+	ALBEDO = mix(base_albedo, vec3(1.35, 1.33, 1.28), white_core * 0.55);
+	EMISSION = (tint * (0.26+0.48*lamina+0.19*rim+0.47*mark)
+		+ pearl * (0.25*bevel+0.13*reflection) + vec3(0.52) * white_core) * glare_scale;
 }

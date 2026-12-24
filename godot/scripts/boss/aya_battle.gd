@@ -199,6 +199,7 @@ func graze() -> void:
 	if not active: return
 	grazes += 1
 	combat.add_power(combat.graze_gain())
+	combat.pulse_graze()
 	if clock-last_graze>.065:
 		last_graze=clock
 		combat.pool.burst(combat.encounter.core(),true)

@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/version="0.43.0"
+config/version="0.44.0"
 config/quit_on_go_back=false
 config/name="幻想乡巡游"
 config/icon.android="res://scripts/mobile/app_icon.svg"
@@ -63,3 +63,6 @@ genso_spell_power={"type":"float","value":0.0}
 genso_wake_elbow={"type":"vec3","value":Vector3(0, 0, 0)}
 genso_wake_tail={"type":"vec4","value":Vector4(0, 0, 0, 0)}
 genso_indoor={"type":"float","value":0.0}
+genso_player_core={"type":"vec3","value":Vector3(0, 0, 0)}
+genso_battle_axis={"type":"vec3","value":Vector3(0, 0, -1)}
+genso_focus_weight={"type":"float","value":0.0}

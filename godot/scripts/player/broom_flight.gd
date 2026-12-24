@@ -35,6 +35,7 @@ var _cam_pitch := 0.0
 var _follow_lag := Vector3.ZERO
 var _lateral_blend := 0.0
 var combat_aim_weight := 0.0
+var focus_weight := 0.0
 var aiming := Basis.IDENTITY
 var bank := 0.0
 var airspeed_mix := 0.
@@ -284,21 +285,25 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	seat_phase = move_toward(seat_phase,1. if side_saddle else 0.,delta/.58)
 	var ease := smoothstep(0.,1.,seat_phase)
 	if rider_visual: rider_visual.side_weight = ease
-	if side_saddle: boost = false
+	if side_saddle or focus_weight > 0.35: boost = false
 	var speed: float = float(SPEEDS[speed_mode])
 	if boost:
 		speed = maxf(52.5, speed * 1.42)
 	speed *= haste
 	var rise := lerpf(7.8, 51.5, float(speed_mode) * 0.5) * buoyancy
+	if focus_weight > 0.001:
+		# Classic Touhou Focus Mode: crisp low-speed precision dodge with instant response!
+		speed = lerpf(speed, 5.2 * haste, focus_weight)
+		rise = lerpf(rise, 4.4 * buoyancy, focus_weight)
 	axes = axes.limit_length()
 	lift = clampf(lift,-1.0,1.0)
 	var heading := Basis(Vector3.UP, yaw)
 	var look_pitch := clampf(pitch,-.77,.88) * smoothstep(.035,.28,absf(pitch))
-	var pitch_drive := look_pitch * (1.0 - smoothstep(.02,.7,absf(lift)))
+	var pitch_drive := look_pitch * (1.0 - smoothstep(.02,.7,absf(lift))) * (1.0 - focus_weight)
 	# Ease the angle, not the vertical component. A unit of forward input
 	# produces the same path speed before trading altitude for kinetic energy.
 	var course_pitch := atan2(sin(pitch_drive)*.64,cos(pitch_drive))
-	var strafe := cos(course_pitch) if touch_steering else .84
+	var strafe := 1.0 if focus_weight > 0.35 else (cos(course_pitch) if touch_steering else .84)
 	var movement := heading * Vector3(axes.x * strafe,-sin(course_pitch)*axes.y,cos(course_pitch)*axes.y)
 	# Resistance increases as the saddle goes under. Keep the three speed
 	# ratios, analogue stick magnitude and the existing side-saddle limit.
@@ -307,7 +312,7 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	rise = lerpf(rise,minf(7.2,rise*.68),immersion)
 	# Trade airspeed for climb, recovering it gradually after levelling out.
 	# The broom still hovers hands-off. No idle drift or permanent speed gain.
-	var free := (1.-ease)*(1.-.85*combat_aim_weight)*(1.-.78*immersion)
+	var free := (1.-ease)*(1.-.85*combat_aim_weight)*(1.-.78*immersion)*(1.-focus_weight)
 	var run := smoothstep(4.,38.,velocity.length()) * free
 	var incline := clampf(velocity.y/maxf(velocity.length(),4.),-.8,.8)
 	var potential := 1. - incline*.33*run
@@ -322,6 +327,7 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	var target_horizontal := Vector2(target.x, target.z)
 	var response := lerpf(6.7,3.65,maxf(float(speed_mode)*.5,.64 if boost else 0.0)) if axes.length_squared() > .001 else 8.4
 	response = lerpf(response,2.75,ease)
+	response = lerpf(response,22.0,focus_weight)
 	var speed_before := horizontal.length()
 	var desired := target_horizontal.length()
 	var steering := 0.
@@ -332,11 +338,11 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 		# Air drag gives the rider a short coasting arc before hover engages.
 		response = lerpf(response,3.75,glide)
 	var next := horizontal.lerp(target_horizontal, 1. - exp(-response*delta))
-	if speed_before>3. and desired>.05:
+	if speed_before>3. and desired>.05 and focus_weight < 0.6:
 		# Turn the velocity vector along an arc instead of interpolating its
 		# two components through zero. Braking into a reverse stays responsive.
 		var turn := clampf(steering*(1.-exp(-4.8*delta)), -3.25*delta,3.25*delta)
-		var carve := run*(1.-smoothstep(1.30,2.61,absf(steering)))
+		var carve := run*(1.-smoothstep(1.30,2.61,absf(steering)))*(1.-focus_weight)
 		var drag := .12*smoothstep(.30,1.55,absf(steering))
 		var along := lerpf(speed_before,desired*(1.-drag),1.-exp(-delta*response))
 		next = next.lerp(horizontal.rotated(turn)*(along/speed_before),carve)
@@ -354,12 +360,13 @@ func step(delta: float, axes: Vector2, lift: float, speed_mode: int, boost: bool
 	var vertical_response := lerpf(5.6,2.8,ease)
 	if absf(lift)<.01: vertical_response = lerpf(vertical_response,3.75,run)
 	vertical_response = lerpf(vertical_response,12.,immersion)
+	vertical_response = lerpf(vertical_response,22.0,focus_weight)
 	var up_speed := lerpf(velocity.y, target.y, 1.0 - exp(-delta*vertical_response))
 	velocity = Vector3(horizontal.x, up_speed, horizontal.y)
 	if side_saddle:
 		velocity = velocity.limit_length(lerpf(velocity.length(),minf(velocity.length(),cap),ease))
 	position += velocity * delta
-	var sprinting := not side_saddle and (boost or speed_mode == 2) and axes.length_squared() > .20
+	var sprinting := not side_saddle and focus_weight < 0.35 and (boost or speed_mode == 2) and axes.length_squared() > .20
 	boost_weight = lerpf(boost_weight,smoothstep(3.0,15.0,velocity.length()) if sprinting else 0.0,1.0-exp(-delta*5.1))
 	_flight_pose(delta, axes, lift)
 
@@ -374,9 +381,9 @@ func _flight_pose(delta: float, axes: Vector2, lift: float) -> void:
 	var flight_weight := smoothstep(.8,22.0,flown_speed)
 	_flight_time += delta
 	airspeed_mix = smoothstep(6.,95.,flown_speed)
-	var freedom := (1.-seat_phase)*(1.-.80*combat_aim_weight)
+	var freedom := (1.-seat_phase)*(1.-.80*combat_aim_weight)*(1.-.85*focus_weight)
 	var turn := tanh(_turn_speed*.56)
-	var target_bank := clampf((.34*turn*flight_weight-.21*axes.x)*(1.-.5*seat_phase)+.41*_turn_load,-.78,.78)
+	var target_bank := clampf((.34*turn*flight_weight-.21*axes.x)*(1.-.5*seat_phase)+.41*_turn_load,-.78,.78)*(1.-.82*focus_weight)
 	var slip := 0.
 	if axes.y<-.10 and flown_speed>1.:
 		var course := atan2(-velocity.x,-velocity.z)
@@ -385,7 +392,7 @@ func _flight_pose(delta: float, axes: Vector2, lift: float) -> void:
 	bank = lerpf(bank,target_bank,response)
 	var slope := atan2(velocity.y,maxf(velocity.slide(Vector3.UP).length(),4.2))
 	var heave := sin(_flight_time*1.84)+.42*sin(_flight_time*3.73)
-	var lift_load := slope*(.48+.29*freedom)-boost_weight*.066-.142*thrust
+	var lift_load := (slope*(.48+.29*freedom)-boost_weight*.066-.142*thrust)*(1.-.75*focus_weight)
 	lift_pitch = lerpf(lift_pitch,clampf(lift_load,-.64,.63),response)
 	view_pivot.position.y = .034*heave*(1.-.68*airspeed_mix)*freedom*smoothstep(.0,.7,launch_age)
 	view_pivot.rotation = Vector3(lift_pitch, yaw+_slip, bank)
@@ -401,11 +408,14 @@ func step_ground(delta: float, axes: Vector2, run: bool, jump: bool, floor_heigh
 		velocity.y = JUMP_SPEED
 	var heading := Basis(Vector3.UP, yaw)
 	var direction := axes.limit_length()
-	var speed := (RUN_SPEED if run else WALK_SPEED)
+	var speed := (RUN_SPEED if (run and focus_weight < 0.35) else WALK_SPEED)
+	if focus_weight > 0.001:
+		speed = lerpf(speed, 2.25, focus_weight)
 	var target := Vector2(direction.x, direction.y) * speed
 	var intended := heading * Vector3(target.x, 0.0, target.y)
 	var horizontal := Vector2(velocity.x, velocity.z)
 	var response := (19. if touch_steering else 13.) if grounded else 5.3
+	response = lerpf(response, 22.0, focus_weight)
 	horizontal = horizontal.lerp(Vector2(intended.x, intended.z), 1.0 - exp(-delta * response))
 	var old := position
 	var ground_now := float(floor_height.call(old))
@@ -500,17 +510,20 @@ func camera_transform(eye: Camera3D, floor_height: Callable, blocked := Callable
 		_cam_pitch = pitch
 		_lateral_blend = 0.24 * combat_aim_weight
 		_follow_lag = Vector3.ZERO
-	var cam_basis := Basis.from_euler(Vector3(_cam_pitch, _cam_yaw, 0.0))
+	var tactical_pitch := clampf(_cam_pitch - combat_aim_weight * 0.055 - focus_weight * 0.13, -1.45, 1.35)
+	var cam_basis := Basis.from_euler(Vector3(tactical_pitch, _cam_yaw, 0.0))
 	var zoom_t := smoothstep(MIN_CHASE_DISTANCE, MAX_CHASE_DISTANCE, _smooth_distance)
 	var lift := CHASE_HEIGHT if mounted else lerpf(0.10, 0.56, zoom_t)
+	# Lift camera cleanly above Marisa's witch hat brim in combat & Focus Mode so incoming center bullets are never occluded!
+	lift += combat_aim_weight * 0.42 + focus_weight * 0.92
 	if mounted and swim.active:
 		lift = lerpf(lift,.17,smoothstep(0.,1.4,swim.depth))
 	if is_summoning():
 		lift = lerpf(lerpf(0.10, 0.56, zoom_t), CHASE_HEIGHT, smoothstep(.38, .94, _summon_time / SUMMON_DURATION))
 	# Gentle Genshin low-angle pitch compression when looking upward near the ground.
 	var low_angle := smoothstep(0.18, 0.85, _cam_pitch)
-	var arm_dist := _smooth_distance * (1.0 - 0.18 * low_angle)
-	extra = cam_basis.z * arm_dist + Vector3.UP * lift + cam_basis.x * _lateral_blend + _follow_lag
+	var arm_dist := _smooth_distance * (1.0 - 0.18 * low_angle) + combat_aim_weight * 0.42 + focus_weight * 1.48
+	extra = cam_basis.z * arm_dist + Vector3.UP * lift + cam_basis.x * _lateral_blend + _follow_lag * (1.0 - 0.72 * focus_weight)
 	# 24-step spring-arm probe: snap inward immediately on occlusion, ease smoothly outward.
 	var safe := 1.0
 	for i in range(1, 25):

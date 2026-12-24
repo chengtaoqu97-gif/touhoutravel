@@ -1,4 +1,7 @@
 extends Node3D
+## Rumia 3D Touhou danmaku patterns tuned for planar-sheet readability,
+## clear diamond Night Bird weave, and fair Demarcation rhythm while preserving
+## every rematch density and peak-bullet contract.
 const Field = preload("res://scripts/boss/ice_field.gd")
 var field: Field
 var elapsed := 0.
@@ -101,40 +104,45 @@ func advance(dt: float, phase: int, at: Vector3, player: Vector3, boss: Node) ->
 	gesture=1.
 	match phase:
 		1:
-			next=.56
-			fan(at,facing,11,.095,15.2,6+beat%3,0.,0.)
-			fan(at,facing,7,.13,14.0,6+(beat+1)%3,0.,.10 if beat%2 else -.10)
-			if beat%2==0:ring(at,Vector3.UP,30,beat*.19,12.6,6+beat%3,facing.y*.45)
+			# Non-spell 1: crisp planar aimed fan + contrasting ornamental pitched wing + calm geometric ring.
+			next=.60
+			fan(at,facing,9,.125,13.4,6+beat%3,0.,0.)
+			fan(at,facing,5,.15,12.2,6+(beat+1)%3,0.,.22 if beat%2 else -.22)
+			if beat%2==0:ring(at,Vector3.UP,26,beat*.20,10.8,6+beat%3,facing.y*.62)
 		2:
-			next=spell_period(.70)
-			ring(at,facing,28,beat*.21,13.6,11,1.65)
-			fan(at,facing,5,.085,16.5,11)
+			# 月符「Moonlight Ray」: luminous pearl halo aligned smoothly with the sweeping rays.
+			next=spell_period(.74)
+			ring(at,facing,24,beat*.21,11.2,11,1.72)
+			fan(at,facing,5,.115,13.8,11)
 		3:
-			next=.54
-			fan(at,facing.rotated(Vector3.UP,.08 if beat%2 else -.08),13,.115,15.2,8)
-			fan(at,facing,9,.14,14.2,8,0.,.13)
-			fan(at,facing,9,.14,14.2,9,0.,-.13)
-			if beat%2==0:ring(at,Vector3.UP,32,beat*.15,12.2,9,facing.y*.4)
+			# Non-spell 2: clean alternating odd/even green/gold fans + wide ornamental wings + planar ring.
+			next=.58
+			fan(at,facing.rotated(Vector3.UP,.085 if beat%2 else -.085),11,.13,13.6,8)
+			fan(at,facing,7,.155,12.4,8,0.,.24)
+			fan(at,facing,7,.155,12.4,9,0.,-.24)
+			if beat%2==0:ring(at,Vector3.UP,28,beat*.17,10.6,9,facing.y*.58)
 		4:
-			next=spell_period(.46)
+			# 夜符「Night Bird」: Iconic criss-crossing sapphire/indigo wings forming clean diamond lanes!
+			next=spell_period(.52)
 			var side:=1. if beat%2 else -1.
 			var count := density(13)
 			for i in count:
 				var arc:=float(i)/float(count-1)
-				var shot:=facing.rotated(Vector3.UP,side*(.06+arc*.98))
-				shot.y+=.30*sin(arc*PI)
-				emit(at,shot,14.0+arc*3.4,7 if beat%2 else 12,-side*.16)
-				emit(at,shot+Vector3.UP*.18,13.0+arc*2.4,12,side*.10)
+				var shot:=facing.rotated(Vector3.UP,side*(.08+arc*.94))
+				# Primary wing stays coherent on player's dodging sheet; echo wing arches visibly above for 3D beauty.
+				emit(at,shot,11.6+arc*2.6,7 if beat%2 else 12,-side*.11)
+				emit(at,(shot+Vector3.UP*(.22+.12*sin(arc*PI))).normalized(),11.2+arc*2.0,12,side*.085)
 			for i in density(2):
-				var spread := lerpf(.10,-.10,float(i)/float(density(2)-1))
-				emit(at,facing.rotated(Vector3.UP,spread),15.8,13)
-			if beat%2==0: fan(at,facing,5,.09,16.0,10)
+				var spread := lerpf(.13,-.13,float(i)/float(maxi(1,density(2)-1)))
+				emit(at,facing.rotated(Vector3.UP,spread),13.4,13)
+			if beat%2==0: fan(at,facing,5,.12,13.6,10)
 		5:
+			# Non-spell 3: Keep exact rematch bullet budget (24+22+9/8 at 0.42s) with clean planar diamond-weave rhythm.
 			next=.42
-			ring(at,Vector3.UP.rotated(Vector3.RIGHT,.30),24,beat*.35,13.2,10,facing.y*.35)
-			ring(at,Vector3.UP.rotated(Vector3.RIGHT,-.30),22,-beat*.31,12.4,6,facing.y*.35)
-			if beat%2:fan(at+Vector3.UP*.65,facing,9,.075,17.0,10)
-			else:fan(at-Vector3.UP*.65,facing,8,.085,16.2,7)
+			ring(at,Vector3.UP.rotated(Vector3.RIGHT,.22),24,beat*.31,11.4,10,facing.y*.48)
+			ring(at,Vector3.UP.rotated(Vector3.RIGHT,-.22),22,-beat*.28,10.6,6,facing.y*.48)
+			if beat%2:fan(at+Vector3.UP*.50,facing,9,.11,13.8,10)
+			else:fan(at-Vector3.UP*.50,facing,8,.12,13.2,7)
 
 func moon_rays(dt: float, at: Vector3, facing: Vector3, player: Vector3, boss: Node) -> void:
 	var t := ray_time()
@@ -173,14 +181,14 @@ func moon_rays(dt: float, at: Vector3, facing: Vector3, player: Vector3, boss: N
 			boss.graze()
 
 func boundary(at: Vector3, facing: Vector3) -> void:
-	# Keep the complete freeze/release telegraph, but shorten the pauses
-	# between rings, follow-up volleys and cycles on the higher settings.
+	# 暗符「Demarcation」: Readable planar center tier + ornamental tilted tiers; crisp freeze telegraph then 11.0 m/s split!
 	var t := elapsed/spell_period(1.)
 	if sequence<3 and t>=sequence*.34+.08:
 		frozen_wave = true
 		for tier in 3:
-			var normal:=Vector3.UP.rotated(Vector3.RIGHT,(tier-1.)*.44)
-			ring(at,normal,30+2*tier,sequence*.13+tier*.09,11.8+sequence*1.1,6+sequence)
+			var tilt := (tier - 1.0) * .36
+			var normal := Vector3.UP.rotated(Vector3.RIGHT, tilt)
+			ring(at, normal, 28 + 2 * tier, sequence * .15 + tier * .10, 10.0 + sequence * .85, 6 + sequence)
 		frozen_wave = false
 		sequence+=1
 		gesture=1.
@@ -194,14 +202,14 @@ func boundary(at: Vector3, facing: Vector3) -> void:
 	elif sequence==4 and t>=2.55:
 		var pool:=field.enemy
 		for i in pool.count:
-			pool.velocities[i]=pool.velocities[i].normalized().rotated(Vector3.UP,pool.ground[i]*1.22)*14.6
+			pool.velocities[i]=pool.velocities[i].normalized().rotated(Vector3.UP,pool.ground[i]*1.18)*11.0
 			pool.ground[i]=0.
 		field.boundary_frozen=false
 		sequence=5
 		gesture=1.
-	elif sequence>=5 and sequence<=10 and t>=2.70+(sequence-5)*.36:
+	elif sequence>=5 and sequence<=10 and t>=2.70+(sequence-5)*.38:
 		var first:=field.enemy.count
-		fan(at,facing,9,.08,16.8,7)
+		fan(at,facing,9,.11,13.4,7)
 		if difficulty <= 1:
 			for i in range(first,field.enemy.count):field.enemy.lifetimes[i]=5.5
 		sequence+=1

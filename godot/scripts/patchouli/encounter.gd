@@ -24,7 +24,10 @@ const CHAT := [
 	["魔理莎","你是怎么记住每一本书的位置的？","帕秋莉","我只记得哪里少了一本。你猜通常是谁拿的？"],
 	["魔理莎","今天陪你炼药，先从哪一锅开始？","帕秋莉","那个茶壶。先泡茶，再把你的袖口卷起来。"]
 ]
-const KEYS := {KEY_Q:"spark", KEY_H:"heal", KEY_N:"rainbow", KEY_F:"ice", KEY_X:"wind", KEY_G:"moon", KEY_Z:"potion", KEY_K:"book", KEY_U:"cycle", KEY_T:"autofire"}
+const KEYS := {KEY_Q:"spark", KEY_H:"heal", KEY_N:"rainbow", KEY_F:"ice", KEY_X:"wind", KEY_G:"moon", KEY_Z:"potion", KEY_K:"book", KEY_U:"cycle", KEY_T:"autofire", KEY_O:"focus"}
+const WaistMarkers = preload("res://scripts/combat/waist_markers.gd")
+const DanmakuGuide = preload("res://scripts/combat/danmaku_guide.gd")
+const DanmakuOverlay = preload("res://scripts/combat/danmaku_overlay.gd")
 var stage: Node
 var walker: CharacterBody3D
 var cam: Camera3D
@@ -38,6 +41,9 @@ var body := StaticBody3D.new()
 var ui_layer := CanvasLayer.new()
 var hud := Sheet.new()
 var battle := Battle.new()
+var waist_markers := WaistMarkers.new()
+var danmaku_guide := DanmakuGuide.new()
+var danmaku_overlay := DanmakuOverlay.new()
 var state := "reading"
 var trigger := ""
 var story: Array = []
@@ -96,6 +102,8 @@ func setup(world: Node, player: CharacterBody3D, camera: Camera3D, seat: Vector3
 	collider.shape = cylinder
 	body.add_child(collider)
 	add_child(battle)
+	add_child(waist_markers)
+	add_child(danmaku_guide)
 	battle.center = center
 	battle.combat = user
 	battle.aim_camera = cam
@@ -103,6 +111,9 @@ func setup(world: Node, player: CharacterBody3D, camera: Camera3D, seat: Vector3
 	ui_layer.layer = 13
 	host.add_child(ui_layer)
 	ui_layer.add_child(hud)
+	danmaku_overlay.layer = 12
+	danmaku_overlay.toggle_callback = func(): attack("focus")
+	host.add_child(danmaku_overlay)
 	hud.bind(self)
 	bound_ui = true
 	use_day = _day()
@@ -139,6 +150,9 @@ func _exit_tree() -> void:
 	if bound_ui and is_instance_valid(ui_layer):
 		ui_layer.hide()
 		ui_layer.queue_free()
+	if bound_ui and is_instance_valid(danmaku_overlay):
+		danmaku_overlay.hide()
+		danmaku_overlay.queue_free()
 	if showing and is_instance_valid(stage) and stage.is_inside_tree() and stage.api:
 		stage.api.photoMode(false)
 
@@ -295,6 +309,8 @@ func _resolve(result: String) -> void:
 			_sound("shatter")
 		"graze":
 			grazes += battle.enemy.grazes
+			waist_markers.pulse_graze()
+			danmaku_guide.pulse_graze()
 			if last_graze <= 0:
 				_sound("graze")
 				last_graze = 0.15
@@ -378,6 +394,11 @@ func attack(key: String) -> bool:
 	if visit.stopped: return false
 	if key == "autofire":
 		if state == "fight": user.auto_fire = not user.auto_fire
+		return true
+	if key == "focus":
+		if state == "fight":
+			user.toggle_focus()
+			_message("✦ 低速读谱模式已" + ("开启（微移精控 + 星轨切面）" if user.focus_toggled else "关闭"))
 		return true
 	if key == "cycle":
 		if state == "fight" and pack.study.learned > 0:
@@ -469,7 +490,8 @@ func tick(dt: float, moving: bool, wants_run: bool) -> void:
 		d.y = 0
 		if d.length() > Battle.FIELD_RADIUS:
 			walker.position = center + d.limit_length(Battle.FIELD_RADIUS) + Vector3.UP * (walker.position.y-center.y)
-		var result := battle.advance(dt, visit.core_position())
+		var core_pos: Vector3 = visit.core_position()
+		var result := battle.advance(dt, core_pos)
 		var pos := battle.origin
 		actor_base.position = pos - Vector3.UP*0.91
 		var face := walker.position - pos
@@ -482,4 +504,13 @@ func tick(dt: float, moving: bool, wants_run: bool) -> void:
 		var yaw := atan2(face.x,face.z)
 		visit.look_yaw = lerp_angle(visit.look_yaw, yaw, 1.0-exp(-6.0*dt))
 		_resolve(result)
+		var focus_now: bool = user.update_focus_state(dt, true, false)
+		waist_markers.update_marker(cam, core_pos, true, battle.enemy.count > 0, dt, user.focus_weight)
+		danmaku_guide.update_guide(cam, core_pos, battle.origin, visit.mounted, user.focus_weight, true, dt, [battle.enemy])
+		danmaku_overlay.sync(true, not visit.stopped, focus_now, user.focus_weight, danmaku_guide, dt)
+	if state != "fight":
+		user.update_focus_state(dt, false, false)
+		waist_markers.update_marker(cam, visit.core_position(), false, false, dt, 0.0)
+		danmaku_guide.reset()
+		danmaku_overlay.sync(false, false, false, 0.0, null, dt)
 	hud.queue_redraw()

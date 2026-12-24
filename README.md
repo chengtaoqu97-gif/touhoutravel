@@ -4,11 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.44.0 · 星轨读谱**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=440) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.44.0/TouhouTravel-v0.44.0-Parallel.apk) · [更新详情](docs/release-v0.44.0.md)
+
+全新 3D 东方弹幕「星轨读谱」系统（星盘切面落点预判、四星收缩节拍环、轨迹星光丝带、低速微移精控与双向八芒星判定核），重构琪露诺／露米娅／帕秋莉读谱层次并精修全套擦弹与出生绽放特效；完整合并 v0.43.0 晨曦动态标题、独立自动锁定与切换、双横屏返回确认及低内存保护。
+
+## 往期版本
+
 **v0.43.0 · 晨曦启程**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=430) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.43.0/TouhouTravel-v0.43.0-Parallel.apk) · [更新详情](docs/release-v0.43.0.md)
 
 日出山谷动态标题、渐黑转场和四组加载分镜。新增独立自动锁定与切换目标，安卓自动横屏、返回确认及低内存保护。
-
-## 往期版本
 
 **v0.42.1 · 技能与任务图标**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=421) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.42.1/TouhouTravel-v0.42.1-Parallel.apk) · [更新详情](docs/release-v0.42.1.md)
 

@@ -109,7 +109,7 @@ func advance(delta: float, old_core: Vector3, new_core: Vector3, impact := Calla
 				continue
 		else:
 			var proximity := _near_sq(start - old_core, s.p - new_core)
-			var r := s.radius + WAIST
+			var r := s.radius * 0.74 + WAIST
 			if proximity <= r * r:
 				hit = true
 				_remove(i)

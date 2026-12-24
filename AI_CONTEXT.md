@@ -1,5 +1,13 @@
 # AI_CONTEXT
 
+## v0.44.0 · 星轨读谱（Godot 4.6.3 Compatibility）
+
+- [更新记录](docs/release-v0.44.0.md)基于 main 1420720（完整保留 v0.43.0 动态晨曦标题、四组加载卡、独立自动锁定与切锁、安卓横屏/返回确认与低内存保护），合入完整 3D 东方弹幕「星轨读谱」系统与星光特效精修。
+- `godot/project.godot` 新增 3 个全局着色器参数（`genso_player_core`、`genso_battle_axis`、`genso_focus_weight`，总槽位 23 ≤ 32 满足 `android/compact_gles.py`）。`scripts/combat/danmaku_guide.gd` + `shaders/combat/danmaku_guide.gdshader` 单批 MultiMesh 渲染星盘躲避切面（空中 Boss 垂面+水平参考环，地面/大图书馆腰高 XZ 平面并过滤头顶弹）、1.6 秒曲线/重力前瞻落点、4 星光珠收缩时序环、双菱直击锁、双层星光轨迹丝带、光束双环六角预警及擦弹金青涟漪。
+- `scripts/combat/waist_markers.gd` + `shaders/combat/focus_core_ring.gdshader` + `shaders/combat/graze_shell.gdshader` 升级相机朝向双向八芒星判定光环与虹光扫描擦弹护罩；`scripts/combat/danmaku_overlay.gd` 负责盲区高对比方向箭头、`<0.42 s` 直击心跳边警、低速四角星纹及左下角「`◇ 低速读谱`」按钮（桌面按 **O** 切换或按住 **Alt/Ctrl**，避开网页 **B** 背包键）；`marisa_combat.gd` 擦弹联动星盘涟漪与限频星芒火花。
+- 四套弹幕着色器（`boss/ice.gdshader`、`shaders/boss/meiling_qi.gdshader`、`shaders/boss/aya_wind.gdshader`、`scripts/patchouli/voile_ink.gdshader`）统一接入读谱景深对比、深墨外廓、48% 致死白芯、0.18 秒虹光出生绽放及冰晶棱面闪光；重构琪露诺暴风雪走廊/完美冻结/前倾冰雹、露米娅夜雀与暮色帷幕、帕秋莉六阶段立体符卡及大图书馆读谱支持。
+- 回归：`tests/danmaku_readability.gd`（21/21）、`tests/v43_lock.gd -- --native-ui`（13/13）、`tests/scarlet_android_hud.gd -- --native-ui`（42/42）、`tests/patchouli.gd`（155/155）及全套 Boss/音画/飞行/预算测试全通过，8 个着色器经 Mesa OpenGL Compatibility 零错误编译。Web 复用 `v26.0` 运行时与 `boot-v43.0.json` 分块；Android Parallel `versionCode 440`、`compact_gles.py`、16 KB 页对齐并保留红美铃运行时资源与原并行版签名。
+
 ## v0.43.0 · 晨曦启程（Godot 4.6.3 Compatibility）
 
 - [更新记录](docs/release-v0.43.0.md)基于 main 63a68c5。动态标题由 ui/dawn.png、sunrise_backdrop.gd 和 touhou-title-sunrise.gdshader 组成。启动渐黑后进入原生 android_boot 或网页 startWorld。travel_card.gd 与 dist/launch-v43.0.js 复用现有飞行和三位 Boss 的插图。安卓只加载一张，兼容模式跳过。Dawn.otf 是补字字体。

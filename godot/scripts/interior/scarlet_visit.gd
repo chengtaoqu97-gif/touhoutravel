@@ -460,12 +460,15 @@ func _follow(dt: float) -> void:
 		return
 	# Sweep a near-plane-sized sphere in the active room, not the parked exterior.
 	# Retract immediately; ease only the return so a pillar can't cut across the lens.
+	var focus_w: float = stage.combat.focus_weight if (fighting and is_instance_valid(stage) and stage.get("combat") != null) else 0.0
 	var view_yaw := look_yaw if fighting else _cam_yaw
-	var view_pitch := look_pitch if fighting else _cam_pitch
+	var view_pitch := (look_pitch - 0.05 - focus_w * 0.14) if fighting else _cam_pitch
 	var view := Basis.from_euler(Vector3(view_pitch, view_yaw, 0))
-	var dist := chase_distance if fighting else _smooth_distance
+	var dist := (chase_distance + 0.35 + focus_w * 1.15) if fighting else _smooth_distance
 	var zoom_t := inverse_lerp(MIN_CHASE, MAX_CHASE, dist)
 	var lift := (0.25 if mounted else 0.16) + lerpf(0.06, 0.24, zoom_t)
+	if fighting:
+		lift += 0.38 + focus_w * 0.82
 	var arm := view.z * dist + view.x * _lateral_blend + Vector3.UP * lift
 	var low_cap := lerpf(-0.62, -0.98, zoom_t)
 	arm.y = maxf(arm.y, low_cap)
@@ -993,38 +996,48 @@ func _physics_process(delta: float) -> void:
 		else: room_root.focus(walker.position)
 		update_hint()
 		return
+	var focus_w: float = stage.combat.focus_weight if (fighting and is_instance_valid(stage) and stage.get("combat") != null) else 0.0
 	if mounted:
 		seat_phase = move_toward(seat_phase, 1.0 if side_saddle else 0.0, delta / 0.58)
 		var seat_ease := smoothstep(0.0, 1.0, seat_phase)
-		var boosting := not side_saddle and (boost_held or running or Input.is_key_pressed(KEY_SHIFT))
+		var boosting := not side_saddle and focus_w < 0.35 and (boost_held or running or Input.is_key_pressed(KEY_SHIFT))
 		var airspeed: float = float(FLIGHT_SPEEDS[speed_mode]) * (1.42 if boosting else 1.0)
+		var rise_speed: float = FLIGHT_RISE
+		if focus_w > 0.001:
+			airspeed = lerpf(airspeed, 4.8, focus_w)
+			rise_speed = lerpf(rise_speed, 3.8, focus_w)
 		var heading := Basis(Vector3.UP, look_yaw)
 		var pitch_mag := clampf(look_pitch, -0.77, 0.88) * smoothstep(0.035, 0.28, absf(look_pitch))
-		var pitch_drive := pitch_mag * (1.0 - smoothstep(0.02, 0.7, absf(lift_cmd)))
-		var move_dir := heading * Vector3(control.x * 0.84, -sin(pitch_drive) * control.y * 0.56, cos(pitch_drive) * control.y)
-		var target := move_dir * airspeed + Vector3.UP * lift_cmd * FLIGHT_RISE
+		var pitch_drive := pitch_mag * (1.0 - smoothstep(0.02, 0.7, absf(lift_cmd))) * (1.0 - focus_w)
+		var strafe := 1.0 if focus_w > 0.35 else 0.84
+		var move_dir := heading * Vector3(control.x * strafe, -sin(pitch_drive) * control.y * 0.56, cos(pitch_drive) * control.y)
+		var target := move_dir * airspeed + Vector3.UP * lift_cmd * rise_speed
 		var cap := minf(float(FLIGHT_SPEEDS[speed_mode]), float(FLIGHT_SPEEDS[1])) * 0.45
 		target = target.lerp(target.limit_length(cap), seat_ease)
 		var horiz := Vector2(walker.velocity.x, walker.velocity.z)
 		var resp := lerpf(6.7, 3.8, maxf(float(speed_mode) * 0.5, 0.64 if boosting else 0.0)) if control.length_squared() > 0.001 else 8.4
 		resp = lerpf(resp, 2.75, seat_ease)
+		resp = lerpf(resp, 22.0, focus_w)
 		horiz = horiz.lerp(Vector2(target.x, target.z), 1.0 - exp(-resp * delta))
-		var vy := lerpf(walker.velocity.y, target.y, 1.0 - exp(-delta * lerpf(5.6, 2.8, seat_ease)))
+		var v_resp := lerpf(lerpf(5.6, 2.8, seat_ease), 22.0, focus_w)
+		var vy := lerpf(walker.velocity.y, target.y, 1.0 - exp(-delta * v_resp))
 		walker.velocity = Vector3(horiz.x, vy, horiz.y)
 		if side_saddle:
 			walker.velocity = walker.velocity.limit_length(lerpf(walker.velocity.length(), minf(walker.velocity.length(), cap), seat_ease))
 		walker.move_and_slide()
-		var sprinting := not side_saddle and (boosting or speed_mode == 2) and control.length_squared() > 0.20
+		var sprinting := not side_saddle and focus_w < 0.35 and (boosting or speed_mode == 2) and control.length_squared() > 0.20
 		boost_weight = lerpf(boost_weight, smoothstep(1.8, 8.0, walker.velocity.length()) if sprinting else 0.0, 1.0 - exp(-delta * 5.1))
 		if walker.position.y < -45:
 			walker.position = point("PlayerSpawn").global_position
 			walker.velocity = Vector3.ZERO
 		_animate_rider(delta, move_dir * airspeed, boosting, control, lift_cmd)
 	else:
-		var speed := RUN_SPEED if sprint else WALK_SPEED
+		var speed := RUN_SPEED if (sprint and focus_w < 0.35) else WALK_SPEED
+		if focus_w > 0.001:
+			speed = lerpf(speed, 2.15, focus_w)
 		var motion := Basis(Vector3.UP, look_yaw) * Vector3(control.x, 0, control.y) * speed
 		var horiz := Vector2(walker.velocity.x, walker.velocity.z)
-		var resp := 13.0 if walker.is_on_floor() else 5.3
+		var resp := lerpf(13.0 if walker.is_on_floor() else 5.3, 22.0, focus_w)
 		horiz = horiz.lerp(Vector2(motion.x, motion.z), 1.0 - exp(-resp * delta))
 		walker.velocity.x = horiz.x
 		walker.velocity.z = horiz.y
