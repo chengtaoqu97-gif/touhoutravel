@@ -4,11 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.43.0 · 晨曦启程**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=430) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.43.0/TouhouTravel-v0.43.0-Parallel.apk) · [更新详情](docs/release-v0.43.0.md)
+
+日出山谷动态标题、渐黑转场和四组加载分镜。新增独立自动锁定与切换目标，安卓自动横屏、返回确认及低内存保护。
+
+## 往期版本
+
 **v0.42.1 · 技能与任务图标**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=421) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.42.1/TouhouTravel-v0.42.1-Parallel.apk) · [更新详情](docs/release-v0.42.1.md)
 
 射击和六个技能恢复原有图标，保留新排布。任务入口与指引换上带金星封印的卷轴。
-
-## 往期版本
 
 **v0.42.0 · 星轨巡游**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=420) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.42.0/TouhouTravel-v0.42.0-Parallel.apk) · [界面更新详情](docs/release-v0.42.0.md)
 

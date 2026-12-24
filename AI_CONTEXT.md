@@ -1,5 +1,13 @@
 # AI_CONTEXT
 
+## v0.43.0 · 晨曦启程（Godot 4.6.3 Compatibility）
+
+- [更新记录](docs/release-v0.43.0.md)基于 main 63a68c5。动态标题由 ui/dawn.png、sunrise_backdrop.gd 和 touhou-title-sunrise.gdshader 组成。启动渐黑后进入原生 android_boot 或网页 startWorld。travel_card.gd 与 dist/launch-v43.0.js 复用现有飞行和三位 Boss 的插图。安卓只加载一张，兼容模式跳过。Dawn.otf 是补字字体。
+- Voyage 处理原生返回确认，禁用直接退出。Android 横屏允许左右翻转。网页首次触控请求全屏和横屏，浏览器可能拒绝。网页的返回确认依赖浏览器历史及用户交互。
+- 自动锁定首选项保存在 journey.cfg，默认开。I 和 Tab 对应 combat/autolock、combat/switch_lock。通过 lockState 同步两端，保留 combatState 参数。多目标按有效实例 ID 切换，死亡、遮挡或移出范围后取消固定。自动射击独立。图书馆单 Boss 战也能关闭锁定。
+- 自动画质从均衡档启动，保留动态升档。系统内存警告启用当前会话的低档保护，合并同帧安卓缩放请求。安卓真机闪退原因未确认。网页 v43.0 复用 v26.0 引擎和 24 个旧分块，新增 9 个分块。Parallel versionCode 430，沿用原签名。导出仍需从上一包保留红美铃资源。
+- tests/v43_lock.gd 要用空 XDG_DATA_HOME 加 -- --native-ui。已验证锁定与实弹、返回和内存告警。原生加载与旧存档恢复通过 scarlet_android_boot，战斗界面通过 scarlet_android_hud、v42_hud.py。旧 combat_smoke 在 63a68c5 和本版同样有 23 处断言失败，涉及早期灵力、技能等规则。
+
 ## v0.42.1 · 技能与任务图标（Godot 4.6.3 Compatibility）
 
 - [更新记录](docs/release-v0.42.1.md)基于 574b72e。仅替换射击、六个技能与任务图标。保留 v0.42.0 的排布、动效、小地图和横坐图标。

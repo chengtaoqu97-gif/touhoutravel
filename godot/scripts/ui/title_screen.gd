@@ -53,12 +53,29 @@ func _main_menu() -> void:
 	UI.label(menu,"幻想乡巡游",58,UI.CREAM,true)
 	var spacer := Control.new()
 	spacer.custom_minimum_size.y = 12
+	spacer.draw.connect(func():
+		var gold := Color("#ffdf9aae")
+		for side in [-1,1]:
+			var mid := Vector2(spacer.size.x*.5,5.)
+			spacer.draw_line(mid+Vector2(side*10,0),mid+Vector2(side*(mid.x-2),0),gold,1.,true)
+			spacer.draw_line(mid+Vector2(side*5,0),mid+Vector2(0,-4),gold,1.3,true)
+			spacer.draw_line(mid+Vector2(side*5,0),mid+Vector2(0,4),gold,1.3,true)
+	)
 	menu.add_child(spacer)
 	UI.button(menu,"开始游戏",_start.bind(services.active),true,54,21)
 	UI.button(menu,"存档",_slots)
 	UI.button(menu,"设置",_settings)
 	UI.button(menu,"退出游戏",_quit)
 	UI.label(menu,"%s    /    存档 0%d" % [ProjectSettings.get_setting("application/config/version", "0.25.0"),services.active],15,UI.CREAM)
+
+	for item in menu.get_children():
+		if item is Button:
+			var focus := UI.panel(Color.TRANSPARENT,UI.GOLD)
+			focus.set_border_width_all(2)
+			item.add_theme_stylebox_override("focus",focus)
+		if services.enabled("motion"):
+			item.modulate.a = 0.
+			create_tween().tween_property(item,"modulate:a",1.,.36).set_delay(.045*item.get_index())
 
 func _slots() -> void:
 	menu.hide()
@@ -75,7 +92,17 @@ func _start(slot: int) -> void:
 	busy = true
 	services.launched = true
 	services.select(slot)
-	if web: web.startWorld(slot)
+	var curtain := ColorRect.new()
+	add_child(curtain)
+	curtain.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	curtain.color = Color(0.,0.,0.,0.)
+	for button in canvas.find_children("*","Button",true,false):
+		button.disabled = true
+	await create_tween().tween_property(curtain,"color:a",1.,.55 if services.enabled("motion") else .15).set_trans(Tween.TRANS_SINE).finished
+	art.queue_free()
+	if web:
+		web.startWorld(slot)
+		await get_tree().create_timer(1.65,false).timeout
 	var native: bool = not OS.has_feature("web")
 	# Yield to finish GUI input delivery before freeing the title.
 	get_tree().change_scene_to_file.call_deferred("res://android_boot.tscn" if native else "res://world.tscn")
@@ -111,10 +138,4 @@ func _toggle(key: String) -> void:
 	_settings()
 
 func _quit() -> void:
-	if web:
-		web.exitGame()
-		return
-	_clear()
-	UI.label(menu,"退出游戏？",36,UI.GOLD,true)
-	UI.button(menu,"确认退出",get_tree().quit)
-	UI.button(menu,"返回",_main_menu,true)
+	if not busy: services.request_exit()

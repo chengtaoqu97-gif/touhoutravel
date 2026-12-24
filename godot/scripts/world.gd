@@ -316,6 +316,17 @@ func _close_rhythm() -> void:
 	_command(["pause", false])
 
 func _command(args: Array) -> void:
+	if args.is_empty(): return
+	if args[0] == "exit_save":
+		if progress_loaded: _sync_journal()
+		return
+	if args[0] == "combat" and args.size()>1 and args[1] in ["autolock","switch_lock"]:
+		if paused or suspended or dialogue_active: return
+		if is_instance_valid(mansion_visit):
+			if args[1] == "autolock": combat.toggle_lock()
+		else:
+			combat.command(args[1])
+		return
 	if is_instance_valid(mansion_visit):
 		match str(args[0]):
 			"interact":
@@ -1705,6 +1716,10 @@ func _interact() -> void:
 
 func _input(e:InputEvent) -> void:
 	if paused or suspended or dialogue_active:return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_I,KEY_TAB]:
+		_command(["combat","autolock" if e.keycode == KEY_I else "switch_lock"])
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(mansion_visit):
 		mansion_visit.handle(e)
 		return
@@ -1883,6 +1898,18 @@ func _process(dt:float) -> void:
 		hint_tick=.16
 		_nearby()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_OS_MEMORY_WARNING and not android_recovery and is_inside_tree():
+		android_recovery = true
+		_reduce_memory.call_deferred()
+
+func _reduce_memory() -> void:
+	if not is_inside_tree() or not is_instance_valid(lighting): return
+	lighting.limited_shadows = true
+	cam.far = minf(cam.far,1750.)
+	_configure_visuals(visual_budget.profile)
+	_update_render_scale()
+
 func _configure_visuals(profile: String) -> void:
 	var was_portable: bool = lighting.portable
 	var changed := visual_budget.profile != profile
@@ -1938,8 +1965,8 @@ func _update_render_scale() -> void:
 	var scale := VisualBudget.scale_for(_perf_tier,pixels,_native_ui or mobile,android_recovery,visual_budget.profile=="high")
 	if OS.has_feature("android"):
 		scale = android_safe_scale(_perf_tier, pixels, scale)
+		if _pending_render_scale < 0.: call_deferred("_apply_deferred_render_scale")
 		_pending_render_scale = scale
-		call_deferred("_apply_deferred_render_scale")
 	else:
 		_pending_render_scale = -1.0
 		if not is_equal_approx(viewport.scaling_3d_scale, scale):

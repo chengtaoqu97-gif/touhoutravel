@@ -98,6 +98,7 @@ func setup(world: Node, player: CharacterBody3D, camera: Camera3D, seat: Vector3
 	add_child(battle)
 	battle.center = center
 	battle.combat = user
+	battle.aim_camera = cam
 	battle.inventory = pack
 	ui_layer.layer = 13
 	host.add_child(ui_layer)

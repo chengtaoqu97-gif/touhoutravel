@@ -13,6 +13,7 @@ const SPELLS := ["laser","spark","ice","moon","wind","rainbow"]
 const QUEST_SCROLL := preload("res://ui/quest_scroll.svg")
 
 static func texture(key: String, theme := "stg") -> Texture2D:
+	if key == "lock": return preload("res://ui/lock.svg")
 	if key in ["quest","journal"]:
 		return QUEST_SCROLL
 	# Keep the 0.41 artwork in its own texture, including the vertical paper seals.

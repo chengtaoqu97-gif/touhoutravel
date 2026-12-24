@@ -27,6 +27,11 @@ def run(chrome, dist):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto("https://hud.test/index.html")
+        page.evaluate("beginLoading('正在布置幻想乡…')")
+        for w,h in [(667,320),(900,540),(360,800)]:
+            page.set_viewport_size({"width":w,"height":h})
+            page.wait_for_function("document.querySelector('#progress').getBoundingClientRect().bottom < document.querySelector('#releaseCredits').getBoundingClientRect().top")
+        page.set_viewport_size({"width":800,"height":360})
         page.evaluate("""() => {
           window.sent = [];
           soundOn = false;
@@ -74,7 +79,22 @@ def run(chrome, dist):
         def tap(selector):
             page.locator(selector).tap()
 
+        page.evaluate("Genso.lockState(true,3,1)")
         check("outside")
+        tap(".lock-cycle")
+        tap(".lock-toggle")
+        page.keyboard.press("i")
+        page.keyboard.press("Tab")
+        assert page.evaluate("sent.filter(e=>e[0]==='combat').slice(-4).map(e=>e[1])")==[
+            "switch_lock","autolock","autolock","switch_lock"]
+        page.evaluate("Genso.lockState(false,0,0)")
+        assert not page.locator(".lock-cycle").is_visible()
+        assert page.locator(".lock-toggle").get_attribute("aria-pressed")=="false"
+        page.evaluate("Genso.lockState(true,3,2);window.touhouNativeBack()")
+        assert page.locator("#confirmExit").is_visible()
+        tap("#confirmExit button:first-of-type")
+        assert page.locator("#game").get_attribute("data-screen")=="play"
+        print("PASS lock switch, independent toggle, keys and cancel exit")
         assert page.locator("#mmRegion").inner_text() == "雾之湖"
         assert page.locator(".combat-hp-num").inner_text() == "2/3"
         assert page.locator(".combat-p-read b").inner_text() == "150"
@@ -120,9 +140,9 @@ def run(chrome, dist):
             check((w,h,skin,'broom'))
             page.evaluate("Genso.flightMode(false);Genso.swimMode(true)")
             check((w,h,skin,'swim'))
-            page.evaluate("Genso.swimMode(false);update(true)")
+            page.evaluate("Genso.swimMode(false);Genso.lockState(true,1,1);update(true)")
             check((w,h,skin,'library'))
-            page.evaluate("Genso.indoorHud('outside','{}');Genso.flightMode(false);update()")
+            page.evaluate("Genso.indoorHud('outside','{}');Genso.flightMode(false);update();Genso.lockState(true,3,1)")
         page.evaluate("Genso.photoMode(true)")
         for sel in ['#combatHUD','#touchDrive','#worldHUD','#miniMapDock']:
             assert not page.locator(sel).is_visible(), sel

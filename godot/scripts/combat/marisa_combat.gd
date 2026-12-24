@@ -63,6 +63,11 @@ var _flash_level := 0.0
 var _flash_actor: Node = null
 var _flare_wait := 0.0
 var auto_fire := true
+var auto_lock := true
+var _pinned_id := 0
+var _target_mark := Node2D.new()
+var _lock_ids: Array[int] = []
+var _fire_nearby := false
 var locked_target: Node3D = null
 var locked_name := ""
 var locked_velocity := Vector3.ZERO
@@ -84,6 +89,11 @@ func _ready() -> void:
 	add_child(library_magic)
 	add_child(art)
 	add_child(_waist_markers)
+	var marks := CanvasLayer.new()
+	add_child(marks)
+	marks.add_child(_target_mark)
+	_target_mark.hide()
+	_target_mark.draw.connect(_draw_mark)
 	add_child(encounter)
 	add_child(rumia)
 	add_child(wild)
@@ -129,8 +139,9 @@ func configure(world: Node) -> void:
 	freeze_left = 0.0
 	freeze_grace = 0.0
 	_ice_cage.hide()
-	locked_target = null
-	locked_name = ""
+	var voyage := stage.get_node_or_null("/root/Voyage") if stage.is_inside_tree() else null
+	if voyage: auto_lock = voyage.enabled("auto_lock")
+	_clear_lock()
 	spark_cd = 0.0
 	laser_cd = 0.0
 	peaceful = 10.0
@@ -168,9 +179,11 @@ func _notify() -> void:
 	var wind_on: bool = stage.pack.wind_unlocked and stage.pack.is_skill_equipped("wind")
 	var rainbow_on: bool = stage.pack.rainbow_unlocked and stage.pack.is_skill_equipped("rainbow")
 	var mimic_prog: float = stage.chests.mimic_progress() if stage.get("chests") != null else -1.0
-	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP,auto_fire,locked_name,ceili(freeze_left*10),wind_on,ceili(gale.cooldown*10),ceili(mimic_prog*100),rainbow_on,ceili(rainbow.cooldown*10)]
+	var state := [floori(power + 1e-5),ceili(remaining*10),ceili(laser_cd*10),ceili(spark_cd*10),mode,_enabled,hp,MAX_HP,auto_fire,locked_name,ceili(freeze_left*10),wind_on,ceili(gale.cooldown*10),ceili(mimic_prog*100),rainbow_on,ceili(rainbow.cooldown*10),auto_lock,_lock_ids.size(),_lock_index()]
 	if state != _previous_hud:
 		_previous_hud = state
+		if OS.has_feature("web") or stage.api.has_method("lockState"):
+			stage.api.lockState(auto_lock,_lock_ids.size(),_lock_index())
 		stage.api.combatState(power,remaining,laser_cd,spark_cd,mode,_enabled,hp,MAX_HP,auto_fire,locked_name,freeze_left,wind_on,gale.cooldown,mimic_prog,rainbow_on,rainbow.cooldown)
 
 func is_frozen() -> bool:
@@ -307,6 +320,7 @@ func set_enabled(on: bool) -> void:
 		_enabled = on
 		if not on:
 			cancel()
+			_clear_lock()
 			art.hide()
 			_waist_markers.hide()
 		_notify()
@@ -381,10 +395,17 @@ func command(action: String) -> void:
 				_start("charge")
 				if stage.api:
 					stage.api.spellCutin("marisa", "恋符「极限火花」")
+		"autolock":
+			toggle_lock()
+		"switch_lock":
+			if auto_lock and _lock_ids.size() > 1:
+				_pinned_id = _lock_ids[_lock_index() % _lock_ids.size()]
+				_needs_aim = true
+				_update_lock_target()
 		"autofire":
 			auto_fire = not auto_fire
 			if stage.api:
-				stage.api.message("自动瞄准射击已" + ("开启" if auto_fire else "关闭"))
+				stage.api.message("自动射击已" + ("开启" if auto_fire else "关闭"))
 		"struggle":
 			if stage and stage.get("chests") != null and stage.chests.is_mimic_trapped():
 				stage.chests.struggle_mimic()
@@ -480,7 +501,7 @@ func boss_hit_radius(boss: Node) -> float:
 func ice_targets() -> Array[Node3D]:
 	var live: Array[Node3D] = []
 	for target in targets:
-		if target.active():live.append(target)
+		if is_instance_valid(target) and target.active():live.append(target)
 	var boss := current_boss()
 	if _available(boss):
 		live.append(boss.actor)
@@ -489,7 +510,37 @@ func ice_targets() -> Array[Node3D]:
 		live.append_array(stage.chests.live_targets())
 	return live
 
+func _draw_mark() -> void:
+	for i in 4:
+		_target_mark.draw_set_transform(Vector2.ZERO,PI*.5*i)
+		var edge := PackedVector2Array([Vector2(-6,14),Vector2(0,19),Vector2(6,14)])
+		_target_mark.draw_polyline(edge,Color("#0d1422bc"),4.,true)
+		_target_mark.draw_polyline(edge,Color("#ffdc80"),2.,true)
+
+func _clear_lock() -> void:
+	_target_mark.hide()
+	_pinned_id = 0
+	_lock_ids.clear()
+	locked_target = null
+	locked_name = ""
+	locked_velocity = Vector3.ZERO
+	_fire_nearby = false
+	_needs_aim = true
+
+func toggle_lock() -> void:
+	auto_lock = not auto_lock
+	_clear_lock()
+	var voyage := stage.get_node_or_null("/root/Voyage") if stage.is_inside_tree() else null
+	if voyage: voyage.change("auto_lock",auto_lock)
+	if stage.api: stage.api.message("自动锁定已" + ("开启" if auto_lock else "关闭"))
+
+func _lock_index() -> int:
+	return _lock_ids.find(locked_target.get_instance_id())+1 if is_instance_valid(locked_target) else 0
+
 func _update_lock_target() -> void:
+	_lock_ids.clear()
+	_fire_nearby = false
+	if not auto_lock and not auto_fire: return
 	var cam: Camera3D = stage.cam
 	var middle := cam.get_viewport().get_visible_rect().size * 0.5
 	var from := cam.project_ray_origin(middle)
@@ -501,6 +552,7 @@ func _update_lock_target() -> void:
 	var boss := current_boss()
 	var boss_live: bool = _available(boss)
 	for target in ice_targets():
+		if not is_instance_valid(target) or target.is_queued_for_deletion(): continue
 		var pos := target_point(target)
 		var rel := pos - from
 		var dist := rel.length()
@@ -512,7 +564,16 @@ func _update_lock_target() -> void:
 		if align < min_align: continue
 		var obstruction := terrain.solid_hit(from, pos)
 		if not obstruction.is_empty() and from.distance_to(obstruction.position) + 1.2 < dist: continue
+		# With tracking off we only need permission to fire. Never retain a target or lead.
+		if not auto_lock:
+			if is_boss or target is Target or target.get("chest_id") != null or wild.engaged_any():
+				_fire_nearby = true
+				break
+			continue
+		var id := target.get_instance_id()
+		_lock_ids.append(id)
 		var score := (1.0 - align) * 60.0 + dist * 0.12 - (22.0 if is_boss else 0.0)
+		if id == _pinned_id: score = -INF
 		if score < best_score:
 			best_score = score
 			best_node = target
@@ -531,9 +592,14 @@ func _update_lock_target() -> void:
 			else:
 				best_label = wild.target_name(target)
 				best_vel = Vector3.ZERO
+	if _pinned_id and not _lock_ids.has(_pinned_id): _pinned_id = 0
 	locked_target = best_node
 	locked_name = best_label
 	locked_velocity = best_vel
+	_target_mark.visible = _lock_ids.size() > 1 and best_node != null
+	if _target_mark.visible:
+		_target_mark.position = cam.unproject_position(target_point(best_node))
+		_target_mark.scale = Vector2.ONE*clampf(middle.y/300.,.75,2.4)
 
 func _aim_point() -> Vector3:
 	var cam: Camera3D = stage.cam
@@ -841,7 +907,8 @@ func advance(dt: float) -> void:
 		_ice_cage.hide()
 	_update_lock_target()
 	var chest_locked: bool = stage != null and stage.get("chests") != null and stage.chests.is_locking_player()
-	var auto_shooting: bool = not chest_locked and auto_fire and locked_target != null and not is_frozen() and (bool(boss.active) or wild.engaged_any() or locked_name == "毛玉" or locked_name in ["守护妖精", "阴阳靶"])
+	var fire_ready: bool = _fire_nearby if not auto_lock else (is_instance_valid(locked_target) and (bool(boss.active) or wild.engaged_any() or locked_name in ["毛玉","守护妖精","阴阳靶"]))
+	var auto_shooting: bool = not chest_locked and auto_fire and not is_frozen() and fire_ready
 	pulse = move_toward(pulse,0.0,dt*7.5)
 	# Clear previous camera shake before deriving the next frame's centre ray.
 	stage.cam.h_offset = 0.0

@@ -27,6 +27,7 @@ var health := 0
 var max_health := 0
 var center := Vector3.ZERO
 var origin := Vector3.ZERO
+var aim_camera: Camera3D
 var old_origin := Vector3.ZERO
 var previous := Vector3.ZERO
 var invincible := 0.0
@@ -320,8 +321,14 @@ func special(key: String) -> bool:
 	repeat_cd = 0.0
 	return true
 
+func _player_aim(core: Vector3, lead: float) -> Vector3:
+	if is_instance_valid(aim_camera) and not combat.auto_lock:
+		var center_px := aim_camera.get_viewport().get_visible_rect().size * .5
+		return core.direction_to(aim_camera.project_position(center_px,20.))
+	return core.direction_to(origin+(origin-old_origin)*lead)
+
 func _release(core: Vector3) -> void:
-	var aim := (origin + (origin-old_origin) * 12.0 - core).normalized()
+	var aim := _player_aim(core,12.)
 	var side := aim.cross(Vector3.UP).normalized()
 	var up := side.cross(aim)
 	var staff := core + side * 0.19 + Vector3.UP * 0.25
@@ -376,7 +383,7 @@ func advance(dt: float, core: Vector3) -> String:
 	if (firing or fire_once or combat.auto_fire) and fire_cd <= 0.0:
 		fire_once = false
 		fire_cd = 1.0 / 7.5
-		var aim := (origin + (origin-old_origin) * 11.0 - core).normalized()
+		var aim := _player_aim(core,11.)
 		var side := aim.cross(Vector3.UP).normalized()
 		var spread := 2 if combat.basic_shot_count() == 5 else 1
 		for k in range(-spread, spread + 1):

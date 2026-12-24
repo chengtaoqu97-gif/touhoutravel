@@ -223,6 +223,9 @@ var stats: Label
 var hp_label: Label
 var hp_meter: HpMeter
 var heal_button: Button
+var autolock_button: Button
+var next_lock_button: Button
+var lock_cache := [true,0,0]
 var autofire_button: Button
 var lock_label: Label
 var freeze_overlay: ColorRect
@@ -538,7 +541,7 @@ func _build_vitals() -> void:
 	power_label.size.x = 222.
 	power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heal_button = _icon_button(life,"治愈","heal",func(): world._command(["combat","heal"]),Vector2(50,50))
-	heal_button.position.x = -114.
+	heal_button.position.x = -171.
 	heal_button.visible = current_hp < current_max_hp
 	var cost := _hud_text(heal_button,12,Color("#ceffd6"))
 	cost.text = "-%d P" % SkillPower.HEAL_COST
@@ -550,6 +553,31 @@ func _build_vitals() -> void:
 	state.position = Vector2(-4,35)
 	state.size.x = 58.
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	autolock_button = _icon_button(life,"自动锁定","lock",func(): world._command(["combat","autolock"]),Vector2(50,50))
+	autolock_button.position.x = -114.
+	var lock_state := _hud_text(autolock_button,12)
+	lock_state.name = "State"
+	lock_state.position = Vector2(-4,35)
+	lock_state.size.x = 58.
+	lock_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	next_lock_button = _icon_button(life,"切换目标","expand",func(): world._command(["combat","switch_lock"]),Vector2(50,50))
+	next_lock_button.position = Vector2(-57,-58)
+	var index := _hud_text(next_lock_button,12)
+	index.name = "Index"
+	index.position = Vector2(-8,35)
+	index.size.x = 66.
+	index.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	callv("lockState",lock_cache)
+
+func lockState(on: bool, count: int, index: int) -> void:
+	lock_cache = [on,count,index]
+	if not is_instance_valid(autolock_button): return
+	autolock_button.accessibility_name = "自动锁定" + ("开" if on else "关")
+	autolock_button.get_node("State").text = "锁定·开" if on else "锁定·关"
+	_highlight(autolock_button,on)
+	next_lock_button.visible = on and count > 1 and index > 0
+	next_lock_button.get_node("Index").text = "切换 %d/%d" % [index,count]
 
 func _build() -> void:
 	root = Control.new()
@@ -1206,12 +1234,17 @@ func _drag_control(event: InputEventScreenDrag) -> void:
 			var angle: Vector2 = event.relative * (2.75 / maxf(1.0,minf(root.size.x,root.size.y)))
 			world._command(["touch",move_axis.x,move_axis.y,rise,angle.x,angle.y])
 
+func release_controls() -> void:
+	for button: Button in touch_buttons.values():
+		if is_instance_valid(button): button.button_up.emit()
+	touch_buttons.clear()
+	_reset_input()
+	world._command(["touch",0.,0.,0.,0.,0.])
+	world._command(["combat","release"])
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(world):
-		for button: Button in touch_buttons.values():
-			if is_instance_valid(button): button.button_up.emit()
-		touch_buttons.clear()
-		_reset_input()
+		release_controls()
 		world._command(["pause",true])
 	elif what == NOTIFICATION_APPLICATION_RESUMED and is_instance_valid(world):
 		world._command(["pause",false])
@@ -2076,6 +2109,7 @@ func _room_buttons() -> void:
 	var skills: Dictionary = indoor_data.get("skills",{})
 	var waiting := float(indoor_data.get("skillCd",0.)) > 0. or float(indoor_data.get("prep",0.)) > 0.
 	shoot_button.disabled = not attack
+	autolock_button.disabled = not fight
 	autofire_button.disabled = not fight
 	heal_button.disabled = not fight or current_hp >= current_max_hp or pmeter.power < SkillPower.HEAL_COST
 	var actions := {"laser":laser_button,"spark":spark_button,"ice":ice_button,"moon":moon_button,"wind":wind_button,"rainbow":rainbow_button,"potion":potion_button}
@@ -2135,7 +2169,7 @@ func interior_mode(active: bool) -> void:
 	_refresh_stats()
 	for button in outdoor_menu: button.disabled = false
 	camera(first_person)
-	for button: Button in [shoot_button,mount_button,jump_button,autofire_button,run_button]:
+	for button: Button in [shoot_button,mount_button,jump_button,autofire_button,autolock_button,run_button]:
 		button.disabled = false
 	for button: Button in [shoot_button,mount_button,jump_button,run_button,ice_button,moon_button,wind_button,rainbow_button,laser_button,spark_button]:
 		_seal(button,0.)

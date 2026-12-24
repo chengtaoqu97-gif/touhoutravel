@@ -14,7 +14,7 @@ func check(ok: bool, name: String) -> void:
 func run() -> void:
 	var b := Budget.new()
 	check(b.configure("auto",false,false)==1 and b.best_allowed==0,"desktop auto starts without expensive features")
-	check(b.configure("auto",true,false)==0 and b.best_allowed==0,"portable auto starts at full resolution and can recover")
+	check(b.configure("auto",true,false)==1 and b.best_allowed==0,"portable auto starts balanced and can promote after startup")
 	check(b.configure("high",false,false)==0 and not b.locked,"high opts into all effects with fallbacks")
 	for _i in 100: b.advance(1./60.,0)
 	b.advance(.72,0)

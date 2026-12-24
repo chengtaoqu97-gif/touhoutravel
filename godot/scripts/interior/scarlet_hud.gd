@@ -86,12 +86,14 @@ func refresh(visit: CanvasLayer, dt := 0.) -> void:
 	var total: int = battle.max_health * 6 if fight else 1
 	var left: int = battle.health + (6 - phase) * battle.max_health if fight else 0
 	var grazes: int = encounter.grazes if fight else 0
-	var stamp := [mode, metadata, user.hp, floori(user.power + 0.00001), user.auto_fire, phase, total, left, grazes]
+	var stamp := [mode, metadata, user.hp, floori(user.power + 0.00001), user.auto_fire, user.auto_lock, phase, total, left, grazes]
 	if stamp == _last: return
 	_last = stamp
 	_api.indoorHud(mode, JSON.stringify(metadata))
+	if OS.has_feature("web") or _api.has_method("lockState"):
+		_api.lockState(user.auto_lock,1 if fight else 0,1 if fight else 0)
 	_api.combatState(user.power, 0., wait, wait, "idle", mode in ["reading","fight"], user.hp,
-		user.MAX_HP, user.auto_fire, BOSS if fight else "", 0., skills.wind, wait, -1., skills.rainbow, wait)
+		user.MAX_HP, user.auto_fire, BOSS if fight and user.auto_lock else "", 0., skills.wind, wait, -1., skills.rainbow, wait)
 	_api.bossState(fight, left, total, phase, user.hp, grazes,
 		battle.TITLES[phase-1] if fight and prep <= 0. else "", skills.ice, wait, BOSS, skills.moon, wait)
 

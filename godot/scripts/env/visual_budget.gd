@@ -24,10 +24,10 @@ var repeated_stalls := 0
 var promotion_age := INF
 var promotion_wait := 5.5
 
-func configure(name: String, portable: bool, emergency: bool, fixed := -1) -> int:
+func configure(name: String, _portable: bool, emergency: bool, fixed := -1) -> int:
 	profile = name if name in PROFILES else "auto"
 	best_allowed = 0
-	var start := 0 if portable else 1
+	var start := 1  # Avoid allocating full-resolution buffers during world construction.
 	promotion_age = INF
 	promotion_wait = 5.5
 	repeated_stalls = 0
