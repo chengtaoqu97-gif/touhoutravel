@@ -1,0 +1,52 @@
+/* The loading frame is shared by the engine download and world construction. */
+#game #loading{background:#081322;overflow:hidden;isolation:isolate}
+#loading .travel-still,#loading::after{position:absolute;inset:0;content:"";pointer-events:none}
+#loading .travel-still{background:center/cover no-repeat;transition:opacity .4s;opacity:0;animation:dawn-drift 12s ease-in-out infinite alternate}
+#loading::after{background:linear-gradient(transparent 30%,#04101df7),linear-gradient(90deg,#081a283d,transparent 64%)}
+#game #loading .loading-box{position:absolute;z-index:1;left:6%;bottom:max(8dvh,calc(var(--credits-height,32px) + max(7px,env(safe-area-inset-bottom)) + 12px));width:88%;text-align:left;max-height:calc(94dvh - var(--credits-height,32px) - 24px);overflow:auto;text-shadow:0 1px 4px #06121f}
+#loading .loading-box :is(img,h2){display:none}
+#loading .travel-note{display:grid;gap:1dvh;transition:opacity .4s;opacity:0;font:clamp(13px,2.85dvh,21px)/1.6 var(--serif);color:#fffae9;letter-spacing:.02em}
+#loading .travel-note small{font:500 clamp(10px,2.2dvh,16px)/1.5 system-ui;letter-spacing:.32em;color:#ffda87}
+#loading .travel-note strong{font:700 clamp(24px,5.8dvh,49px)/1.4 var(--serif);letter-spacing:.14em}
+#loading.show-note :is(.travel-still,.travel-note){opacity:1}
+#loading #loadText{text-align:right;color:#fff4d7;font-size:clamp(12px,2.45dvh,18px);margin:1.3dvh 0}
+#game #loading #progress{width:100%;height:4px;margin:0;border:0;background:#ffffff3d;accent-color:#ffda87}
+#game #loading #progress::-webkit-progress-bar{background:transparent}
+#game #loading #progress::-webkit-progress-value{background:#ffda87}
+#game #loading #progress:indeterminate{background:linear-gradient(90deg,transparent,#ffda87,transparent) -50% 0 / 40% 100% no-repeat #ffffff3d;animation:dawn-wait 1.9s linear infinite}
+#loading button{margin:10px 8px 0 0;background:#112839;color:#fff6dd;border:1px solid #ffda8770;border-radius:6px}
+@keyframes dawn-wait{to{background-position:170% 0}}
+@keyframes dawn-drift{to{transform:scale(1.06)}}
+@media(prefers-reduced-motion:reduce){#loading .travel-still,#game #loading #progress:indeterminate{animation:none}}
+#confirmExit{width:min(350px,90vw);padding:1.5rem;background:#102933;border:1px solid #ffda87;color:#fff6dd;text-align:center;font-family:var(--serif)}
+#confirmExit::backdrop{background:#03111cbd}
+#confirmExit h2{margin:0 0 1.25rem;font-size:22px}
+#confirmExit button{display:block;width:100%;margin:.6rem 0 0;font:inherit;font-size:18px;color:#fff6dd;background:#09222c;border:1px solid #ffda8766;padding:.65rem;border-radius:7px}
+#confirmExit button:first-of-type{background:#ffda87;color:#102933}
+#rotateHint{display:none}
+@media (orientation:portrait) and (pointer:coarse){
+ #rotateHint{display:block;position:fixed;z-index:99;top:calc(env(safe-area-inset-top) + 6px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#0a1c2dd9;color:#ffebba;border:1px solid #ffda8777;border-radius:24px;padding:7px 12px;font-size:12px}
+}
+#game #combatHUD .combat-heal-btn{right:calc(100% + 14px + var(--key) * 2)}
+#game #combatHUD :is(.lock-toggle,.lock-cycle){
+ --key:clamp(40px,8.8dvh,58px);width:var(--key);height:var(--key);padding:0;border:0;
+ position:absolute;top:50%;transform:translateY(-54%);right:calc(100% + 10px + var(--key));
+ border-radius:50%;background:transparent;pointer-events:auto;overflow:visible;touch-action:manipulation;color:white;
+}
+#game #combatHUD .lock-cycle{top:calc(50% - var(--key) - 9px);right:calc(100% + 6px)}
+#game #combatHUD :is(.lock-toggle,.lock-cycle) svg{width:100%;height:100%;stroke:white;stroke-width:4.5;stroke-linecap:round;filter:drop-shadow(0 1px 2px #09102b);pointer-events:none}
+#game #combatHUD .lock-toggle[aria-pressed=true]{color:var(--gold)}
+#game #combatHUD .lock-toggle[aria-pressed=true] svg{stroke:var(--gold)}
+#game #combatHUD :is(.lock-toggle,.lock-cycle)::after{
+ content:attr(data-label);position:absolute;bottom:-3px;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 10px/1.2 system-ui;text-shadow:var(--shadow)
+}
+#game #combatHUD :is(.lock-toggle,.lock-cycle):active{scale:.91}
+@media(orientation:portrait){
+ #game #combatHUD :is(.lock-toggle,.lock-cycle){--key:42px}
+ #game #combatHUD .combat-heal-btn{right:auto;left:calc(100% + 5px)}
+}
+body:not(:has(#game:is([data-screen=loading],[data-screen=title]))) #rotateHint{display:none}
+
+@media(max-height:480px){
+ #shell:has(>#game:is([data-screen="title"],[data-screen="loading"]))>#releaseCredits{padding:1px 5px;font-size:10px;line-height:1.24;bottom:max(3px,env(safe-area-inset-bottom))}
+}
