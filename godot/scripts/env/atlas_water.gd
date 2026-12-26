@@ -24,6 +24,7 @@ func configure(camera: Camera3D, _geography: RefCounted, low: bool, center: Vect
 	mat.set_shader_parameter("cloud_noise", CLOUD_NOISE)
 	mat.set_shader_parameter("main_water", main_lake)
 	mat.set_shader_parameter("depth_field", preload("res://water_depth.png"))
+	mat.set_shader_parameter("shore_probes", preload("res://lake_probes.png"))
 	mat.set_shader_parameter("ridge_skyline", preload("res://water_skyline.png"))
 	if low:
 		mat.render_priority = -8

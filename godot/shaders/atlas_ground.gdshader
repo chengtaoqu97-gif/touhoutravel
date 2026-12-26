@@ -28,7 +28,8 @@ uniform vec3 scarlet_terrace = vec3(370., -1880., 22.75);
 uniform vec4 scarlet_deck_dimensions = vec4(58.9,27.125,50.375,4.34);
 uniform vec3 scarlet_grade_profile = vec3(4.,32.,.075);
 uniform vec4 scarlet_trail_region = vec4(-149.,72.,155.,125.);
-uniform sampler2D scarlet_trail_mask : filter_linear_mipmap, repeat_disable;
+#include "res://shaders/ridge_light.gdshaderinc"
+varying vec2 terrain_shadow;
 uniform bool diving = false;
 uniform bool low_cost = false;
 uniform float relief_strength : hint_range(0.0, 2.0) = 1.15;
@@ -180,6 +181,7 @@ void vertex() {
 	NORMAL = normal;
 	world_point = vec3(p.x, VERTEX.y, p.y);
 	cloud_penumbra=sky_occlusion(world_point);
+	terrain_shadow=ridge_visibility(p);
 	bounce_tint=hemisphere_fill(normal,world_point,genso_daylight,vec3(1.));
 	far_strata=vec3(.5);
 	if ((low_cost || genso_visual_quality < .36) && distance(world_point,CAMERA_POSITION_WORLD)>105.) {
@@ -496,7 +498,8 @@ void fragment() {
 	vec2 grad_x=dFdx(trail_uv);
 	vec2 grad_y=dFdy(trail_uv);
 	if (trail_uv.x>0. && trail_uv.x<1. && trail_uv.y>0. && trail_uv.y<1.) {
-		float track=textureGrad(scarlet_trail_mask,trail_uv,grad_x,grad_y).r;
+		vec2 packed_uv=vec2(.5+clamp(trail_uv.x,.001,.999)*.5,trail_uv.y);
+		float track=textureGrad(sun_paths,packed_uv,grad_x*vec2(.5,1.),grad_y*vec2(.5,1.)).a;
 		float gate_proximity=1.-smoothstep(2.,13.,abs(q_gate.y-gate_z));
 		float bay=gate_proximity*(1.-smoothstep(1.79,2.46,abs(q_gate.x)));
 		track=max(track,bay);
@@ -532,7 +535,7 @@ void fragment() {
 		cover = mix(cover,leaf,clamp(litter*3.5,0.,.91));
 		cover *= 1.+min(litter,0.)*1.19;
 	}
-	cover *= mix(vec3(1.),vec3(.65,.75,.85),underleaf);
+	cover *= mix(vec3(1.),vec3(.73,.81,.88),underleaf);
 	// Keep distant slopes clean, and fade high-frequency normals by pixel
 	// coverage, not just world distance (prevents sparkle in a fast pan).
 	float grain_distance = (1.-smoothstep(near_mobile ? 19. : (compact ? 11. : 24.),
@@ -614,12 +617,12 @@ void fragment() {
 	// faces distinguishable through long-distance haze.
 	float peak=smoothstep(102.,640.,wp.y)*(1.-biome.z);
 	float range_ink=smoothstep(74.,690.,eye_dist)*peak;
-	cover*=mix(vec3(1.),vec3(.58,.67,.72),range_ink);
+	cover*=mix(vec3(1.),vec3(.64,.73,.81),range_ink);
 	cover=mix(cover,vec3(dot(cover,vec3(.24,.66,.1))),.085+.15*peak);
 	ALBEDO = max(vec3(.001),cover*(.946+.102*regions.r));
 	ALBEDO *= 1.-rider_contact(wp);
-	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
-	EMISSION=bounce_tint*ALBEDO*(.68+.22*underleaf)+vec3(.12,.28,.24)*pool_light;
+	ALBEDO=sky_shade(ALBEDO,cloud_penumbra)*ridge_tint(terrain_shadow);
+	EMISSION=bounce_tint*ALBEDO*(.78+.27*underleaf+.42*terrain_shadow.x)+vec3(.12,.28,.24)*pool_light;
 	EMISSION+=vec3(1.16,.53,.14)*(ALBEDO+.12)*lamp_floor*(1.-smoothstep(.12,.87,genso_daylight));
 	ROUGHNESS = mix(.98,.26+.18*wash.b,wet*(1.-off_atlas));
 }
@@ -628,11 +631,18 @@ void light() {
 	float cosine = max(dot(NORMAL,LIGHT),0.);
 	float tones = .44*smoothstep(.04,.31,cosine)+.52*smoothstep(.31,.83,cosine);
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (mix(cosine,tones,.20)/PI);
+	// Scatter nearby sunlit ground into the occluded side of the caster.
+	// The returning light is broader and cooler than the direct beam.
+	if (LIGHT_IS_DIRECTIONAL) {
+		float shade=(1.-ATTENUATION)*(.54+.46*cosine);
+		vec3 return_light=mix(vec3(.108,.177,.264),vec3(.219,.180,.172),genso_key_path.w);
+		DIFFUSE_LIGHT += shade*return_light*(.55+.45*genso_daylight);
+	}
 	// A wide, softly clipped highlight makes damp sand satin instead of
 	// mirror-like. No secondary lighting or per-light texture reads.
 	if (ROUGHNESS < .91) {
 		vec3 half_angle = normalize(VIEW + LIGHT);
 		float sheen = smoothstep(.86,.994,max(0.,dot(NORMAL, half_angle)));
-		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sheen*cosine*(.98-ROUGHNESS)*.16;
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sheen*cosine*(.98-ROUGHNESS)*.26;
 	}
 }

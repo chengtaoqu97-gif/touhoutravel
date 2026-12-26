@@ -55,7 +55,7 @@ func configure(camera: Camera3D, geography: Geography, low: bool) -> void:
 	_material.set_shader_parameter("scarlet_grade_profile", Vector3(site.SHOULDER,site.TERRACE_MARGIN,site.GRADE_DROP))
 	var route := Geography.Scarlet.TRAIL_RECT
 	_material.set_shader_parameter("scarlet_trail_region", Vector4(route.position.x,route.position.y,route.size.x,route.size.y))
-	_material.set_shader_parameter("scarlet_trail_mask", preload("res://architecture/scarlet/scarlet_trail_mask.png"))
+	_material.set_shader_parameter("sun_paths", preload("res://sun_paths.png"))
 	_material.set_shader_parameter("low_cost", low)
 	var divisions := 16 if low else 24
 	for depth in range(MAX_DEPTH + 1):

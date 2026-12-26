@@ -5,6 +5,7 @@ uniform sampler2D ripple_data : filter_linear_mipmap, repeat_enable;
 uniform sampler2D mirror_color : filter_linear, repeat_disable;
 uniform mat4 mirror_projection;
 uniform float mirror_strength : hint_range(0.0, 1.0) = 0.0;
+uniform sampler2D shore_probes : filter_linear, repeat_disable;
 uniform sampler2D ridge_skyline : filter_linear, repeat_disable;
 uniform sampler2D depth_field : filter_linear, repeat_disable;
 uniform vec2 center = vec2(0.0);
@@ -187,6 +188,63 @@ vec3 water_wake_color(vec3 color, float foam) {
 	return mix(color, spray, foam * .92);
 }
 
+// Ray against the lake's 2.5D relief. Red is horizontal free distance,
+// GB are ground and canopy heights. The conservative advance skips empty
+// water, then integrates soft coverage at the silhouette. No screen UVs.
+vec3 shore_reflection(vec3 sky, vec3 ray, vec2 origin, inout float aperture) {
+	if (genso_visual_quality<.4 || ray.y>.60 || ray.y<-.08) {return sky;}
+	vec2 dir=normalize(ray.xz);
+	float slope=max(.002,ray.y)/length(ray.xz);
+	float t=1.35;
+	float reach=mix(235.,560.,genso_visual_quality);
+	float cover=0.;
+	vec3 hit=vec3(0.);
+	float gap=0.;
+	float range_m=0.;
+	for(int i=0;i<8;i++) {
+		if (i>=5 && genso_visual_quality<.75) {break;}
+		vec2 uv=(origin+dir*t+vec2(1024.,2048.))/vec2(2048.,3072.);
+		if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.)))) {break;}
+		vec3 probe=textureLod(shore_probes,uv,0.).rgb;
+		float h=t*slope+.15;
+		float free_run=probe.r*512.;
+		float margin=probe.b*64.-4.-h;
+		float footprint=.48+.006*t;
+		float solid=smoothstep(-footprint,footprint,margin)*smoothstep(0.,.95,probe.b*64.-4.);
+		if (solid>cover) {
+			cover=solid;
+			hit=probe;
+			gap=margin;
+			range_m=t;
+		}
+		if (cover>.98) {break;}
+		t+=max(free_run-1.8,3.7+t*.033);
+		if (t>reach || t*slope>60.) {break;}
+	}
+	if (cover<.001) {return sky;}
+	float leaf=smoothstep(1.,4.,(hit.b-hit.g)*64.);
+	float tip=1.-smoothstep(.0,8.,gap);
+	// Keep the bank visible underneath the crown. A height envelope
+	// otherwise paints an opaque tree right down to the waterline.
+	float light_gap=range_m*slope+.15-(hit.g*64.-4.);
+	float opening=smoothstep(.0,3.5,light_gap);
+	float back=smoothstep(-.5,.76,dot(dir,genso_sun_direction.xz));
+	vec3 rock=mix(vec3(.24,.273,.268),vec3(.41,.42,.37),tip);
+	vec3 canopy=mix(vec3(.067,.144,.138),vec3(.30,.414,.219),tip);
+	vec3 shade=mix(rock,canopy,leaf*mix(.31,1.,opening));
+	shade*=mix(vec3(.29,.43,.73),vec3(.81,.93,1.),genso_daylight);
+	shade+=vec3(.19,.119,.045)*tip*back*genso_sun_visibility;
+	// Apply the same low-sun veil as the visible bank. Fade incomplete
+	// traces to the ridge palette instead of leaving a dark hard line.
+	float amber=back*genso_daylight*(1.-smoothstep(.05,.54,genso_sun_direction.y));
+	vec3 mist=mix(vec3(.54,.69,.81),vec3(1.,.78,.52),amber);
+	shade=mix(shade,mist*(.28+.72*genso_daylight),min(.64,range_m*(.0018+.0013*amber)));
+	cover*=mix(1.,.36,smoothstep(72.,315.,range_m));
+	cover*=(1.-smoothstep(reach*.70,reach,range_m))*(1.-smoothstep(.42,.60,ray.y))*smoothstep(-.08,-.01,ray.y);
+	aperture*=1.-cover;
+	return mix(sky,shade,cover);
+}
+
 // Use the same artistic sky palette and mountain hues as Sky, then
 // mask it with the baked nearby/far ridge envelopes when no mirror is drawn.
 vec3 water_sky_reflection(vec3 ray, vec2 p, float seconds, out float clear_horizon) {
@@ -211,7 +269,7 @@ vec3 water_sky_reflection(vec3 ray, vec2 p, float seconds, out float clear_horiz
 		mountain = mix(mountain, mountain * vec3(1.32,.91,1.02), genso_dusk * .72);
 		mountain *= .82 + .28 * horizon.a;
 		clear_horizon = 1.0 - ridge;
-		return mix(sky, mountain, ridge);
+		return shore_reflection(mix(sky, mountain, ridge),ray,p,clear_horizon);
 	}
 	return sky;
 }
@@ -249,8 +307,8 @@ vec3 water_transmission(float depth, vec3 refracted_ray) {
 
 vec3 water_volume(vec2 p, float depth) {
 	float variation = .5 + .5 * sin(p.x * .032 + p.y * .022 + sin(p.y * .010) * 1.71);
-	vec3 pale = vec3(.20,.55,.528);
-	vec3 deep = vec3(.049,.245,.318);
+	vec3 pale = vec3(.176,.586,.545);
+	vec3 deep = vec3(.032,.213,.318);
 	vec3 volume = mix(pale, deep, smoothstep(.23,8.7,depth));
 	volume *= mix(.93,1.08,variation);
 	volume *= mix(vec3(.43,.52,.72), vec3(1.03,1.,.94), genso_daylight);
@@ -278,7 +336,7 @@ float water_fresnel(vec3 eye, vec3 normal, float depth) {
 	const float f0=.02037; // ((1.333 - 1) / (1.333 + 1))^2
 	float q=oblique*oblique;
 	float sheen=f0+(1.-f0)*q*q*oblique;
-	sheen += (1.-sheen)*smoothstep(.12,.79,oblique)*.097;
+	sheen += (1.-sheen)*smoothstep(.10,.79,oblique)*.187;
 	return sheen*mix(.63,1.0,smoothstep(.01,.34,depth));
 }
 
@@ -300,9 +358,9 @@ vec3 water_glints(vec3 ray, vec2 p, float metres_per_pixel, float open_sky) {
 	float grazing=1.-smoothstep(.07,.66,abs(ray.y));
 	lens*=.76+.48*grazing;
 	glitter*=.85+.28*grazing;
-	vec3 lights = warm * (lens*.19 + glitter*1.8) * genso_sun_visibility
-		+ vec3(.59,.80,1.0) * silver * .57 * genso_moon_visibility * (1.0 - .74*genso_daylight);
-	return lights * mix(.52,1.0,open_sky);
+	vec3 lights = warm * (lens*.285 + glitter*2.04) * genso_sun_visibility
+		+ vec3(.59,.80,1.0) * silver * .82 * genso_moon_visibility * (1.0 - .74*genso_daylight);
+	return lights * mix(.13,1.0,open_sky);
 }
 
 float water_wash(vec2 p, float depth, float footprint) {

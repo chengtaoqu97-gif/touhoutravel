@@ -202,10 +202,19 @@ void fragment() {
 		warmth+=vec3(.063,.058,.085)*(base+.08)*overhead*max(genso_dusk,night);
 		if (night>.001) {
 			float halo=hakurei_footlight(p);
+			// The stone slabs reflect the nearest pair of lanterns. Evaluate
+			// in world space, so the highlights follow the eye along the road.
+			if (surface==2 && halo>.001 && root_normal.y>.6) {
+				float zi=hakurei_nearest_lamp(p.z);
+				vec3 light_dir=normalize(vec3(sign(p.x)*2.97,1.43,zi)-p);
+				vec3 reflected=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+				float gleam=smoothstep(.60,.995,dot(light_dir,reflected));
+				warmth+=vec3(.69,.30,.075)*night*halo*gleam*(1.-rough);
+			}
 			vec3 d=vec3(abs(p.x)-3.53,p.y-2.68,p.z-1.12);
 			float eaves=max(0.,1.-dot(d,d)*.123);
 			float cap=1.-smoothstep(1.45,1.78,p.y);
-			warmth+=vec3(1.13,.49,.09)*(base+.12)*night*(halo*cap+eaves*eaves*1.17);
+			warmth+=vec3(1.36,.63,.153)*(base+.19)*night*(halo*cap+eaves*eaves*1.37);
 		}
 	}
 	ALBEDO=max(base*.965*occlusion,vec3(.003));
@@ -220,7 +229,7 @@ void fragment() {
 		NORMAL=normalize(NORMAL-slope*(1.23*detail_weight)/(1.+length(slope)*1.5));
 	}
 	if (surface==8) {
-		warmth+=vec3(1.04,.54,.24)*(.037+1.23*night);
+		warmth+=vec3(1.15,.59,.22)*(.037+1.71*night);
 	}
 	ROUGHNESS=rough;
 	vec3 n=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
@@ -237,11 +246,11 @@ void light() {
 	float diffuse=mix(ndl,painted,.31);
 	float fill=surface==2 ? .27 : .105;
 	DIFFUSE_LIGHT+=LIGHT_COLOR*mix(fill,1.,ATTENUATION)*(diffuse/PI);
-	if(surface==1 || surface==3 || surface==6) {
+	if(surface==1 || surface==2 || surface==3 || surface==6) {
 		float gloss=clamp(1.-ROUGHNESS,0.,1.);
 		float h=max(dot(NORMAL,normalize(VIEW+LIGHT)),0.);
 		float shine=pow(h,mix(12.,78.,gloss))*ndl*gloss;
-		vec3 glint=surface==6 ? vec3(1.,.75,.37)*.49 : vec3(.20,.236,.29);
-		SPECULAR_LIGHT+=LIGHT_COLOR*ATTENUATION*shine*glint;
+		vec3 glint=surface==6 ? vec3(1.,.75,.37)*.49 : vec3(.29,.345,.40);
+		SPECULAR_LIGHT+=LIGHT_COLOR*ATTENUATION*shine*glint*(surface==2 ? .34 : 1.);
 	}
 }

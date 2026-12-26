@@ -2,6 +2,8 @@ shader_type canvas_item;
 render_mode unshaded, blend_disabled;
 uniform sampler2D resolved : hint_screen_texture, filter_linear, repeat_disable;
 uniform bool edge_filter = false;
+uniform vec4 solar_screen = vec4(0.);
+global uniform float genso_indoor;
 uniform float warmth : hint_range(0.0,1.0) = 0.0;
 global uniform float genso_visual_quality;
 
@@ -23,6 +25,28 @@ vec3 smooth_edge(vec2 uv, vec2 px, vec3 center) {
 
 float bayer2(ivec2 v) { return float(((v.x ^ v.y) << 1) + v.y); }
 
+// Screen-space single scattering. Only run inside the projected solar
+// cone on high desktop. An occluded sample extinguishes light further
+// along that ray. No additional framebuffer or mip chain.
+vec3 sun_scatter(vec2 uv,vec3 color,float noise) {
+	vec2 ray=solar_screen.xy-uv;
+	vec2 delta=vec2(ray.x*solar_screen.z,ray.y);
+	float envelope=1.-smoothstep(.004,.412,dot(delta,delta));
+	if (envelope<=.0) {return color;}
+	float radiance=0.;
+	float transmittance=1.;
+	for (int i=0;i<8;i++) {
+		vec2 p=uv+ray*(.995-(float(i)+.12+.67*noise)*.122);
+		vec3 sample_rgb=textureLod(resolved,p,0.).rgb;
+		float lit=smoothstep(.47,.91,luma(sample_rgb));
+		transmittance*=.59+.41*lit;
+		radiance+=lit*transmittance;
+	}
+	vec3 sunlight=mix(vec3(1.,.87,.62),vec3(1.,.59,.31),warmth);
+	float amount=solar_screen.w*envelope*radiance*.028;
+	return color+sunlight*amount*(1.-color);
+}
+
 void fragment() {
 	vec2 uv=SCREEN_UV;
 	vec3 color=texture(resolved,uv).rgb;
@@ -31,6 +55,9 @@ void fragment() {
 	float corner=smoothstep(.30,1.92,dot(field,field));
 	ivec2 pixel=ivec2(FRAGCOORD.xy);
 	float threshold=(4.0*bayer2(pixel & ivec2(1))+bayer2((pixel >> ivec2(1)) & ivec2(1))+.5)/16.0;
+	if (solar_screen.w>.001 && genso_indoor<.5) {
+		color=sun_scatter(uv,color,threshold);
+	}
 	// Subtle split-tone in the existing post pass, washed out toward white.
 	// Avoid adding a second copy of the screen or affecting the canvas HUD.
 	float y=luma(color);

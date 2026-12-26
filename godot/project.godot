@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/version="0.44.0"
+config/version="0.45.0"
 config/quit_on_go_back=false
 config/name="幻想乡巡游"
 config/icon.android="res://scripts/mobile/app_icon.svg"
@@ -35,6 +35,7 @@ environment/defaults/default_clear_color=Color(0.47,0.72,0.80,1)
 driver/enable_input=false
 
 [shader_globals]
+genso_key_path={"type":"vec4","value":Vector4(2, 1, 1, 0)}
 genso_visual_quality={"type":"float","value":0.65}
 genso_cloud_flow={"type":"vec4","value":Vector4(0, 0, 0, 0)}
 genso_cloud_cover={"type":"float","value":0.35}

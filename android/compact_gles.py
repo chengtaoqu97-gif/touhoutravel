@@ -1,7 +1,7 @@
 """Specialize the MIT Godot 4.6.3 Android template's embedded GLSL text.
 
 Legacy ES 3.0 drivers can count std140 fields against the fragment uniform
-limit. This game uses 20 global slots and no Canvas lights. Bound the GLSL
+limit. This game uses 32 global slots and no Canvas lights. Bound the GLSL
 arrays, without changing native code, binding points, strides or offsets.
 Run only on an unsigned export before zipalign and signing.
 """

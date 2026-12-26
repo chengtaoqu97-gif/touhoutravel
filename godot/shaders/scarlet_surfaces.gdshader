@@ -98,7 +98,7 @@ void fragment() {
 			paint+=vec3(.09,.105,.119)*(.58+clay*.7);
 		}
 		rough=finish==1 ? .49+.24*mortar : .72+.18*mortar;
-		EMISSION=(paint+.108)*vec3(.133,.137,.166)*(.4+.60*sun);
+		EMISSION=(paint+.108)*vec3(.159,.185,.242)*(.46+.54*sun);
 	} else if (finish==7) {
 		// Darker hedge roots under irregular, green-gold tips.
 		float canopy=smoothstep(.02,.63,face.y+.24*tone.r);
@@ -130,10 +130,17 @@ void fragment() {
 		float sky_band=smoothstep(-.16,.28,ray.y);
 		vec3 glass_sky=mix(vec3(.041,.068,.081),vec3(.16,.29,.435),sky_band);
 		float sun_glint=smoothstep(.95,.999,dot(ray,genso_sun_direction));
-		vec3 reflection=(glass_sky+vec3(.58,.37,.16)*sun_glint)*sun*(.39+rim)*(.45+.55*glint);
+		// A sharp solar return inside the broad sky reflection, held back by
+		// the lead lines. Below the horizon the glass sees the rose gardens.
+		float solar=dot(ray,genso_sun_direction);
+		float disc=smoothstep(.992,.9999,solar)*smoothstep(.0,.12,genso_sun_direction.y);
+		glass_sky=mix(vec3(.029,.054,.048),glass_sky*1.27,sky_band);
+		glass_sky=mix(glass_sky,glass_sky*vec3(1.5,.86,.68),genso_dusk);
+		vec3 reflection=glass_sky*sun*(.51+rim)*(.35+.65*glint);
+		reflection+=vec3(1.,.72,.38)*sun*glint*(.45*sun_glint+1.47*disc);
 		paint*=vec3(.78,.74,.92);
 		vec3 stained=mix(tex,vec3(dot(tex,vec3(.54,.33,.13)))*vec3(1.,.55,.21),.28);
-		EMISSION=stained*(vec3(.24,.25,.34)+dusk_lamp*1.06)+reflection;
+		EMISSION=stained*(vec3(.24,.25,.34)+dusk_lamp*1.44)+reflection;
 		METALLIC=.09;
 		rough=.24+.16*(1.-glint);
 	} else {
@@ -171,7 +178,7 @@ void fragment() {
 		vec3 to_lamp=vec3(abs(q.x)-7.9,y-4.81,q.y-22.46);
 		float pool=max(0.,1.-dot(to_lamp,to_lamp)*.017);
 		float dusk=max(1.-sun,genso_dusk*.78);
-		EMISSION+=vec3(1.,.50,.155)*(.22+paint)*pool*pool*.71*dusk;
+		EMISSION+=vec3(1.,.50,.155)*(.26+paint)*pool*pool*.97*dusk;
 	}
 	ALBEDO=max(paint,vec3(.002));
 	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);

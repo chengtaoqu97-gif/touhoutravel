@@ -65,6 +65,7 @@ func configure(view: Camera3D, geography: Geography, low: bool) -> void:
 	for level in 3:
 		var material := ShaderMaterial.new()
 		material.shader = MAT
+		material.set_shader_parameter("sun_paths", preload("res://sun_paths.png"))
 		material.set_shader_parameter("range_m", ranges[level])
 		material.set_shader_parameter("detail_level", level)
 		material.set_shader_parameter("compact_profile", compact)

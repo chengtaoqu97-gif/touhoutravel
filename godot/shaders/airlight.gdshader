@@ -25,13 +25,13 @@ void vertex() {
 	low_angle=1.-smoothstep(.13,.62,abs(light_axis.y));
 	vec3 axis=shaft ? light_axis : vec3(0.,1.,0.);
 	vec3 right=normalize(cross(axis,eye)+vec3(.0001));
-	float taper=shaft ? mix(1.62,.20,UV.y) : 1.;
+	float taper=shaft ? mix(1.18,.78,UV.y) : 1.;
 	vec3 world=origin+right*((UV.x-.5)*span.x*taper)+axis*((UV.y-.5)*span.y);
 	float range=length(eye_delta);
 	distance_fade=(shaft ? smoothstep(1.,9.,range)*(1.-smoothstep(76.,161.,range))
 		: smoothstep(7.,32.,range)*(1.-smoothstep(80.,380.,abs(eye_delta.y))));
 	float forward=max(0.,dot(-eye,light_axis));
-	scattering=.48+.52*pow(forward,2.5);
+	scattering=shaft ? .39+1.16*pow(forward,2.5) : .48+.52*pow(forward,2.5);
 	POSITION=PROJECTION_MATRIX*VIEW_MATRIX*vec4(world,1.);
 }
 
@@ -46,14 +46,15 @@ void fragment() {
 	float opacity=.285;
 	if (shaft) {
 		float dappling=.73+.27*sin(seed+UV.y*6.7+TIME*.31+sin(UV.x*13.));
-		float strands=.43+.57*smoothstep(-.55,.84,sin(UV.x*13.+seed+UV.y*4.3+TIME*.26));
+		float ribbon=sin(UV.x*26.+seed+UV.y*.64+TIME*.16);
+		float strands=.31+.69*smoothstep(-.55,.84,sin(UV.x*15.+seed+TIME*.24)+.49*ribbon);
 		feather=longitudinal*pow(max(0.,1.-p.y*p.y),1.9)*strands*dappling;
-		opacity=(.21*genso_sun_visibility*genso_daylight
+		opacity=(.39*genso_sun_visibility*genso_daylight
 			+.073*genso_moon_visibility*genso_night)*(1.+.3*genso_dusk);
 	} else {
 		opacity*=.36+.64*max(genso_dawn,max(.50*genso_dusk,.50*genso_night));
 	}
-	vec3 lit=shaft ? vec3(.94,.88,.73) : vec3(.81,.85,.87);
+	vec3 lit=shaft ? vec3(1.,.88,.63) : vec3(.81,.85,.87);
 	vec3 blue=shaft ? vec3(.63,.69,.82) : vec3(.44,.49,.62);
 	vec3 color=mix(blue,lit,genso_daylight);
 	color=mix(color,vec3(.80,.85,.90),genso_dawn*.63);

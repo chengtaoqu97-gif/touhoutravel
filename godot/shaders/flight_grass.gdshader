@@ -105,6 +105,6 @@ void fragment() {
 void light() {
 	float bilateral = abs(dot(NORMAL, LIGHT));
 	float tone = .30 + .34 * smoothstep(.10, .55, bilateral) + .21 * smoothstep(.45, .90, bilateral);
-	float glow = .065 * smoothstep(.52, .91, UV.y) * (.30+.70*smoothstep(-.1,.8,dot(-LIGHT,VIEW)));
+	float glow = .16 * smoothstep(.52, .91, UV.y) * (.30+.70*smoothstep(-.1,.8,dot(-LIGHT,VIEW)));
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (tone + glow) * .31831;
 }

@@ -1,5 +1,13 @@
 # AI_CONTEXT
 
+## v0.45.0 · 光渡山湖（Godot 4.6.3 Compatibility）
+
+- [更新记录和实机对比](docs/release-v0.45.0.md)基于 main de08e91。仅调整室外光影，不改地图、碰撞、战斗、操作、音频、UI 或存档。保留 v0.44.0 的星轨读谱。
+- 完成 Godot 资源导入后在仓库根运行 `python3 tools/bake_light.py` 可重烘焙，需要 PATH 内的 godot 4.6.3、NumPy、SciPy 和 Pillow。读取 atlas_height 和额外的博丽丘陵。sun_paths.png 左半 RGB 为东、东南、南地平线高度角正弦，A 为 24 方位余弦加权遮挡，右半 RGB 为西南、西、北，A 原样复用 scarlet_trail_mask。不要开 alpha 边界修复，保持线性无损与 mipmap。地貌、路径遮罩或树木布局改变后重烘。
+- tools/shore_probes.gd 在独立用户目录内读取便携端场景固定树木和区域格点。lake_probes.png 是 4 m 栅格，记录水平空程、地面和树冠顶高。water_optics 在主湖区按反射线查询，精致最多 8 步、均衡最多 5 步、流畅直接跳过。原生电脑精致档优先保留平面镜像。
+- day_lighting.key_path 与 ridge_light 配合。按 project.godot 实际声明，全局参数从 31 个到 **32/32**，已达 compact_gles.py 限额。不要再直接增加槽位。桌面精致档在 film_finish 中按投影太阳位置做亮度遮挡采样，手机不启用这层屏幕拷贝或 HDR 辉光。
+- 回归含 tests/light_transport.gd、visual_budget、v36_surfaces、v39_shore_flight、danmaku_readability 和 Chromium WebGL。手机截屏使用桌面 Compatibility 的便携渲染路径，Android 真机未测。Web 用 v26.0 引擎、v45.0 清单，复用 v44.0 清单中的 24 个包分块。Android Parallel 450，导出时继续从已验证的上版包保留红美铃运行时模型、执行 compact_gles.py、16 KB 对齐和原并行版签名。
+
 ## v0.44.0 · 星轨读谱（Godot 4.6.3 Compatibility）
 
 - [更新记录](docs/release-v0.44.0.md)基于 main 1420720（完整保留 v0.43.0 动态晨曦标题、四组加载卡、独立自动锁定与切锁、安卓横屏/返回确认与低内存保护），合入完整 3D 东方弹幕「星轨读谱」系统与星光特效精修。

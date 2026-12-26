@@ -10,7 +10,7 @@ vec3 woodland_transmission(float facing, float back_view, float rim) {
 	float edge = smoothstep(.05, .63, rim);
 	float glow = through * (.36+.64*edge) * smoothstep(-.24, .72, back_view);
 	float silver = smoothstep(.62,.95,rim)*smoothstep(.12,.92,back_view);
-	return vec3(.91, 1.03, .43) * glow * .46 + vec3(.29,.24,.10)*silver;
+	return vec3(1.18, 1.00, .35) * glow * .76 + vec3(.53,.41,.16)*silver;
 }
 
 // Follow the height of the spray, not the viewer. Darker inner layers stay
