@@ -84,13 +84,15 @@ void fragment() {
 			bed=mix(volume,texture(scene_color,bed_uv).rgb,bed_visibility);
 		}
 		vec3 transmission = water_transmission(depth, refracted_ray);
-		float caustic = water_caustic(p, depth, footprint) * genso_daylight;
+		vec2 shore_sh = water_shore_canopy(p);
+		float caustic = water_caustic(p, depth, footprint) * genso_daylight * shore_sh.x;
 		vec3 dry_edge=bed;
-		bed += vec3(.16,.18,.15) * caustic;
+		bed = bed * mix(0.45, 1.0, shore_sh.x) + vec3(.16,.18,.15) * caustic;
 		vec3 body = bed * transmission + volume * (1.0 - transmission);
+		body = mix(body, body * vec3(0.58, 0.88, 0.78), (1.0 - shore_sh.x) * 0.42 + shore_sh.y * 0.18);
 		vec3 color = mix(body, reflection, water_fresnel(eye, normal, depth));
 		color=wave_faces(color,p,slope,eye,depth,footprint);
-		color += water_glints(ray, p, footprint, open_sky);
+		color += water_glints(ray, p, footprint, open_sky * mix(0.18, 1.0, shore_sh.x));
 		float wash = water_wash(p, depth, footprint);
 		vec3 shore_silver = mix(vec3(.46,.60,.73),vec3(.94,.96,.94),genso_daylight);
 		color = mix(color,shore_silver,wash*.77);

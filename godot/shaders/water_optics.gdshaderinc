@@ -188,61 +188,101 @@ vec3 water_wake_color(vec3 color, float foam) {
 	return mix(color, spray, foam * .92);
 }
 
-// Ray against the lake's 2.5D relief. Red is horizontal free distance,
-// GB are ground and canopy heights. The conservative advance skips empty
-// water, then integrates soft coverage at the silhouette. No screen UVs.
+#include "res://shaders/canopy_raytrace.gdshaderinc"
+
+// Ray against the lake's 2.5D relief (RGBA: reach, bed, canopy/structure top, material tag).
+// Material tag A: ~0.15 bank/rock, ~0.45 tree canopy, ~0.78 Scarlet Mansion brick, ~0.96 Mansion roof/spire.
+// Performs up to 16 adaptive sphere-trace steps up to 2.75 km + 1 secondary sun-shadow probe.
 vec3 shore_reflection(vec3 sky, vec3 ray, vec2 origin, inout float aperture) {
-	if (genso_visual_quality<.4 || ray.y>.60 || ray.y<-.08) {return sky;}
+	if (genso_visual_quality<.15 || ray.y>.66 || ray.y<-.08) {return sky;}
 	vec2 dir=normalize(ray.xz);
 	float slope=max(.002,ray.y)/length(ray.xz);
 	float t=1.35;
-	float reach=mix(235.,560.,genso_visual_quality);
+	float reach=mix(1250.,2750.,clamp(genso_visual_quality,0.25,1.0));
+	int max_steps = (genso_visual_quality > 0.75) ? 16 : ((genso_visual_quality > 0.45) ? 12 : 8);
 	float cover=0.;
-	vec3 hit=vec3(0.);
+	vec4 hit=vec4(0.);
 	float gap=0.;
 	float range_m=0.;
-	for(int i=0;i<8;i++) {
-		if (i>=5 && genso_visual_quality<.75) {break;}
-		vec2 uv=(origin+dir*t+vec2(1024.,2048.))/vec2(2048.,3072.);
+	vec2 hit_pos=origin;
+	for(int i=0;i<16;i++) {
+		if (i>=max_steps) {break;}
+		vec2 sample_xz=origin+dir*t;
+		vec2 uv=(sample_xz+vec2(1024.,2048.))/vec2(2048.,3072.);
 		if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.)))) {break;}
-		vec3 probe=textureLod(shore_probes,uv,0.).rgb;
+		vec4 probe=textureLod(shore_probes,uv,0.);
 		float h=t*slope+.15;
 		float free_run=probe.r*512.;
 		float margin=probe.b*64.-4.-h;
-		float footprint=.48+.006*t;
+		float footprint=.42+.0055*t;
 		float solid=smoothstep(-footprint,footprint,margin)*smoothstep(0.,.95,probe.b*64.-4.);
 		if (solid>cover) {
 			cover=solid;
 			hit=probe;
 			gap=margin;
 			range_m=t;
+			hit_pos=sample_xz;
 		}
 		if (cover>.98) {break;}
-		t+=max(free_run-1.8,3.7+t*.033);
-		if (t>reach || t*slope>60.) {break;}
+		t+=max(free_run-2.0,3.2+t*.026);
+		if (t>reach || t*slope>96.) {break;}
 	}
 	if (cover<.001) {return sky;}
-	float leaf=smoothstep(1.,4.,(hit.b-hit.g)*64.);
+	// Secondary 1-tap ray-traced sun-shadow probe toward the sun at the reflected hit point!
+	float sun_lit=1.0;
+	if (genso_sun_visibility > 0.02 && genso_visual_quality > 0.30) {
+		vec2 s_uv=(hit_pos + genso_sun_direction.xz * 14.0 + vec2(1024.,2048.))/vec2(2048.,3072.);
+		if (all(greaterThan(s_uv,vec2(0.))) && all(lessThan(s_uv,vec2(1.)))) {
+			vec4 s_probe=textureLod(shore_probes,s_uv,0.);
+			float hit_h=range_m*slope+.15;
+			float blocker_h=s_probe.b*64.-4.;
+			float shadow_ray_h=hit_h + genso_sun_direction.y * 14.0;
+			sun_lit=1.0 - 0.52 * smoothstep(-1.5, 4.5, blocker_h - shadow_ray_h);
+		}
+	}
+	float mat_tag=hit.a;
+	float hit_h=range_m*slope+.15;
+	float rel_ground=hit_h-(hit.g*64.-4.);
 	float tip=1.-smoothstep(.0,8.,gap);
-	// Keep the bank visible underneath the crown. A height envelope
-	// otherwise paints an opaque tree right down to the waterline.
-	float light_gap=range_m*slope+.15-(hit.g*64.-4.);
-	float opening=smoothstep(.0,3.5,light_gap);
-	float back=smoothstep(-.5,.76,dot(dir,genso_sun_direction.xz));
-	vec3 rock=mix(vec3(.24,.273,.268),vec3(.41,.42,.37),tip);
-	vec3 canopy=mix(vec3(.067,.144,.138),vec3(.30,.414,.219),tip);
-	vec3 shade=mix(rock,canopy,leaf*mix(.31,1.,opening));
-	shade*=mix(vec3(.29,.43,.73),vec3(.81,.93,1.),genso_daylight);
-	shade+=vec3(.19,.119,.045)*tip*back*genso_sun_visibility;
-	// Apply the same low-sun veil as the visible bank. Fade incomplete
-	// traces to the ridge palette instead of leaving a dark hard line.
+	float back=smoothstep(-.5,.78,dot(dir,genso_sun_direction.xz));
+	vec3 shade;
+	if (mat_tag > 0.65) {
+		// Reflected Scarlet Devil Mansion: rich ox-blood crimson brick, cobalt-slate spire roofs & warm dusk/night windows!
+		float is_roof=smoothstep(0.84, 0.94, mat_tag);
+		vec3 brick=mix(vec3(.28,.065,.075), vec3(.64,.13,.12), 0.32 + 0.68 * tip);
+		vec3 roof=mix(vec3(.09,.13,.26), vec3(.22,.28,.48), 0.28 + 0.72 * tip);
+		shade=mix(brick, roof, is_roof);
+		float win_band=step(0.58, fract(rel_ground * 0.24)) * step(0.45, fract((hit_pos.x + hit_pos.y) * 0.14));
+		float night_win=clamp(genso_dusk * 0.9 + (1.0 - genso_daylight), 0.0, 1.0);
+		shade += vec3(1.22, 0.52, 0.18) * win_band * (1.0 - is_roof) * night_win * 0.92;
+	} else {
+		float leaf=smoothstep(1.,4.,(hit.b-hit.g)*64.);
+		float opening=smoothstep(.0,3.5,rel_ground);
+		vec3 rock=mix(vec3(.14,.19,.22),vec3(.34,.36,.32),tip);
+		vec3 canopy=mix(vec3(.036,.126,.138),vec3(.28,.42,.18),tip);
+		shade=mix(rock,canopy,leaf*mix(.31,1.,opening));
+	}
+	shade*=mix(vec3(.26,.41,.74),vec3(.88,.97,1.02),genso_daylight) * mix(0.58, 1.16, sun_lit);
+	shade+=vec3(.26,.15,.050)*tip*back*genso_sun_visibility*sun_lit;
 	float amber=back*genso_daylight*(1.-smoothstep(.05,.54,genso_sun_direction.y));
-	vec3 mist=mix(vec3(.54,.69,.81),vec3(1.,.78,.52),amber);
-	shade=mix(shade,mist*(.28+.72*genso_daylight),min(.64,range_m*(.0018+.0013*amber)));
-	cover*=mix(1.,.36,smoothstep(72.,315.,range_m));
-	cover*=(1.-smoothstep(reach*.70,reach,range_m))*(1.-smoothstep(.42,.60,ray.y))*smoothstep(-.08,-.01,ray.y);
+	vec3 mist=mix(vec3(.44,.64,.82),vec3(1.,.78,.50),amber);
+	shade=mix(shade,mist*(.28+.72*genso_daylight),min(.46,range_m*(.00028+.00038*amber)));
+	cover*=mix(.96,.56,smoothstep(180.,2100.,range_m));
+	cover*=(1.-smoothstep(reach*.80,reach,range_m))*(1.-smoothstep(.46,.66,ray.y))*smoothstep(-.08,-.01,ray.y);
 	aperture*=1.-cover;
 	return mix(sky,shade,cover);
+}
+
+// Overhanging shoreline canopy shadow & leaf-bounce tint over shallow water.
+vec2 water_shore_canopy(vec2 p) {
+	if (genso_sun_visibility <= 0.02 || genso_visual_quality <= 0.05) {
+		return vec2(1.0, 0.0);
+	}
+	if (canopy_gi_local(p).w >= 34.0) {
+		return vec2(1.0, 0.0);
+	}
+	vec3 rt = trace_canopy_ray(p, genso_sun_direction, 0.45, 0.5);
+	return vec2(rt.x, rt.y);
 }
 
 // Use the same artistic sky palette and mountain hues as Sky, then

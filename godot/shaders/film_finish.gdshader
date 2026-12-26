@@ -31,19 +31,19 @@ float bayer2(ivec2 v) { return float(((v.x ^ v.y) << 1) + v.y); }
 vec3 sun_scatter(vec2 uv,vec3 color,float noise) {
 	vec2 ray=solar_screen.xy-uv;
 	vec2 delta=vec2(ray.x*solar_screen.z,ray.y);
-	float envelope=1.-smoothstep(.004,.412,dot(delta,delta));
+	float envelope=1.-smoothstep(.003,.48,dot(delta,delta));
 	if (envelope<=.0) {return color;}
 	float radiance=0.;
 	float transmittance=1.;
-	for (int i=0;i<8;i++) {
-		vec2 p=uv+ray*(.995-(float(i)+.12+.67*noise)*.122);
-		vec3 sample_rgb=textureLod(resolved,p,0.).rgb;
-		float lit=smoothstep(.47,.91,luma(sample_rgb));
-		transmittance*=.59+.41*lit;
+	for (int i=0;i<12;i++) {
+		vec2 p=uv+ray*(.995-(float(i)+.12+.72*noise)*.082);
+		vec3 sample_rgb=textureLod(resolved,clamp(p,vec2(.001),vec2(.999)),0.).rgb;
+		float lit=smoothstep(.45,.90,luma(sample_rgb));
+		transmittance*=.66+.34*lit;
 		radiance+=lit*transmittance;
 	}
-	vec3 sunlight=mix(vec3(1.,.87,.62),vec3(1.,.59,.31),warmth);
-	float amount=solar_screen.w*envelope*radiance*.028;
+	vec3 sunlight=mix(vec3(1.06,.89,.60),vec3(1.08,.59,.29),warmth);
+	float amount=solar_screen.w*envelope*radiance*.026;
 	return color+sunlight*amount*(1.-color);
 }
 
@@ -58,19 +58,16 @@ void fragment() {
 	if (solar_screen.w>.001 && genso_indoor<.5) {
 		color=sun_scatter(uv,color,threshold);
 	}
-	// Subtle split-tone in the existing post pass, washed out toward white.
-	// Avoid adding a second copy of the screen or affecting the canvas HUD.
+	// Crisp Endfield S-curve split-tone: deep cool-teal shadows, rich golden sunlit peaks.
 	float y=luma(color);
-	// Shape the shoulder in display space. Keep the bright core of the sun
-	// and separate adjacent values in white clouds, hair and painted fabric.
-	float key=smoothstep(.08,.93,y);
-	vec3 stock=mix(vec3(y),color,.90+.08*key);
-	stock=stock*(.964+.089*key)+vec3(.003,.008,.016)*(1.-key);
-	stock-=max(stock-.74,vec3(0.))*.14;
+	float key=smoothstep(.06,.92,y);
+	vec3 stock=mix(vec3(y),color,.98+.09*key);
+	stock=stock*(.945+.118*key)+vec3(.002,.008,.018)*(1.-key);
+	stock-=max(stock-.78,vec3(0.))*.11;
 	color=mix(color,stock,genso_visual_quality);
-	float shadow_grade=(1.0-smoothstep(.10,.56,y))*smoothstep(.015,.12,y);
-	float highlight_grade=smoothstep(.44,.84,y)*(1.0-smoothstep(.91,1.0,y));
-	color+=genso_visual_quality*(shadow_grade*vec3(-.011,.006,.020)
-		+highlight_grade*warmth*vec3(.026,.010,-.012));
-	COLOR=vec4(clamp(color*(1.-.066*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
+	float shadow_grade=(1.0-smoothstep(.09,.54,y))*smoothstep(.012,.11,y);
+	float highlight_grade=smoothstep(.44,.86,y)*(1.0-smoothstep(.93,1.0,y));
+	color+=genso_visual_quality*(shadow_grade*vec3(-.016,.006,.028)
+		+highlight_grade*mix(vec3(.018,.012,-.008),vec3(.036,.014,-.014),warmth));
+	COLOR=vec4(clamp(color*(1.-.072*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
 }

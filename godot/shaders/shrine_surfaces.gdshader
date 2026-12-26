@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, ambient_light_disabled;
 
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/hakurei_lamps.gdshaderinc"
@@ -242,15 +242,20 @@ void fragment() {
 
 void light() {
 	float ndl=clamp(dot(NORMAL,LIGHT),0.,1.);
-	float painted=.72*smoothstep(.015,.53,ndl)+.24*smoothstep(.62,.95,ndl);
-	float diffuse=mix(ndl,painted,.31);
-	float fill=surface==2 ? .27 : .105;
+	float painted=.70*smoothstep(.015,.52,ndl)+.28*smoothstep(.60,.94,ndl);
+	float diffuse=mix(ndl,painted,.30);
+	float fill=surface==2 ? .26 : .105;
 	DIFFUSE_LIGHT+=LIGHT_COLOR*mix(fill,1.,ATTENUATION)*(diffuse/PI);
+	if (LIGHT_IS_DIRECTIONAL && (1.0 - ATTENUATION) > 0.01) {
+		DIFFUSE_LIGHT += (1.0 - ATTENUATION) * vec3(0.075, 0.138, 0.258) * (0.45 + 0.55 * genso_daylight) * 0.34;
+	}
 	if(surface==1 || surface==2 || surface==3 || surface==6) {
 		float gloss=clamp(1.-ROUGHNESS,0.,1.);
-		float h=max(dot(NORMAL,normalize(VIEW+LIGHT)),0.);
-		float shine=pow(h,mix(12.,78.,gloss))*ndl*gloss;
-		vec3 glint=surface==6 ? vec3(1.,.75,.37)*.49 : vec3(.29,.345,.40);
-		SPECULAR_LIGHT+=LIGHT_COLOR*ATTENUATION*shine*glint*(surface==2 ? .34 : 1.);
+		vec3 hv=normalize(VIEW+LIGHT);
+		float h=max(dot(NORMAL,hv),0.);
+		float fresnel=0.04+0.96*pow(1.0-max(0.0,dot(hv,VIEW)),5.0);
+		float shine=pow(h,mix(12.,84.,gloss))*ndl*gloss*(0.62+1.45*fresnel);
+		vec3 glint=surface==6 ? vec3(1.,.78,.39)*.72 : (surface==1 ? vec3(1.0,.86,.74)*.48 : vec3(.40,.48,.56));
+		SPECULAR_LIGHT+=LIGHT_COLOR*ATTENUATION*shine*glint*(surface==2 ? .46 : 1.);
 	}
 }

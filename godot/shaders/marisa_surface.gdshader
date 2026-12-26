@@ -127,10 +127,10 @@ void fragment() {
 			bounce += color * vec3(.17,.17,.158) * (.57+.43*genso_daylight);
 		}
 	} else if (finish == HAIR) {
-		// A soft band of reflected sky remains visible below the brim.
+		// A crisp angel-ring band of reflected sky remains visible below the brim.
 		float arc = abs(dot(strand_axis, VIEW) - .14);
-		bounce += color * vec3(.31,.265,.18) + vec3(.14,.109,.073) *
-				(1. - smoothstep(.026,.17,arc)) * (.35+.65*genso_daylight);
+		bounce += color * vec3(.28,.24,.16) + vec3(.24,.185,.115) *
+				(1. - smoothstep(.020,.14,arc)) * (.35+.65*genso_daylight);
 	} else if (finish == PAINT) {
 		bounce += color * .36;
 	} else if (finish == BRASS) {
@@ -139,23 +139,23 @@ void fragment() {
 		vec3 fill = mix(vec3(.36,.29,.28),vec3(.29,.25,.21), smoothstep(.2,.6,value));
 		bounce += color * fill * (.72+.28*genso_daylight);
 	}
-	EMISSION = bounce + rim * (edge * edge * smoothstep(.48,.96,edge) * rim_strength * (1. - stitch));
+	EMISSION = bounce + rim * (edge * edge * smoothstep(.42,.95,edge) * rim_strength * 1.40 * (1. - stitch));
 }
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float bend = finish == SKIN ? .10 : 0.;
-	float lit = smoothstep(-.18,.21,ndl + bend);
-	float broad = smoothstep(.39, .72, ndl);
-	float terminator = 1. - smoothstep(.025, .16, abs(ndl + bend + .045));
-	vec3 shade = mix(vec3(.14, .16, .225), vec3(.67, .66, .65), lit);
-	shade += vec3(.27, .27, .255) * broad + vec3(.115, .044, .029) * terminator;
+	float lit = smoothstep(-.12,.16,ndl + bend);
+	float broad = smoothstep(.34, .66, ndl);
+	float terminator = 1. - smoothstep(.018, .135, abs(ndl + bend + .035));
+	vec3 shade = mix(vec3(.095, .14, .24), vec3(.72, .70, .67), lit);
+	shade += vec3(.31, .29, .265) * broad + vec3(.185, .062, .036) * terminator;
 	float lambert=clamp(.78*ndl+.21,0.,1.);
-	shade=mix(shade,mix(vec3(.12,.17,.24),vec3(.98,.96,.93),lambert),finish==SKIN?.20:.37);
+	shade=mix(shade,mix(vec3(.09,.15,.25),vec3(1.0,.97,.93),lambert),finish==SKIN?.18:.30);
 	vec3 incident = LIGHT_COLOR * ATTENUATION / PI;
-	if ((finish==CLOTH || finish==SKIRT) && genso_visual_quality>.4) {
-		float sheen=smoothstep(.53,.97,1.-abs(dot(NORMAL,VIEW)))*smoothstep(.01,.57,ndl);
-		SPECULAR_LIGHT += incident*vec3(.082,.105,.143)*sheen;
+	if ((finish==CLOTH || finish==SKIRT) && genso_visual_quality>.40) {
+		float sheen=smoothstep(.48,.96,1.-abs(dot(NORMAL,VIEW)))*smoothstep(-.02,.55,ndl);
+		SPECULAR_LIGHT += incident*vec3(.125,.155,.215)*sheen;
 	}
 	// Roll off strong keys on pale material before GLES clips the
 	// lace, apron folds and cheek. Keep shadow attenuation linear.
@@ -167,10 +167,10 @@ void light() {
 	if (finish != BROOM) {
 		float cloth = (finish == SKIRT || finish == CLOTH) ? 1. : 0.;
 		float roll = smoothstep(.13, .71, dot(ALBEDO,vec3(.25,.60,.15)));
-		shoulder *= mix(.92, .24 + .04 * cloth, roll);
+		shoulder *= mix(.94, .26 + .04 * cloth, roll);
 		if (finish == SKIN) {
-			shade = mix(vec3(.47,.31,.34), vec3(.95,.88,.86), smoothstep(-.36,.33,ndl));
-			shoulder *= under_brim ? .38 : .82;
+			shade = mix(vec3(.45,.30,.36), vec3(.98,.90,.87), smoothstep(-.34,.31,ndl));
+			shoulder *= under_brim ? .40 : .84;
 		}
 	}
 	DIFFUSE_LIGHT += incident * shade * shoulder;
@@ -181,18 +181,17 @@ void light() {
 		float front = smoothstep(-.05, .50, ndl);
 		vec3 gloss;
 		if (finish == HAIR) {
-			// Broad satin ribbon plus a softer, displaced reflection. The low
-			// tier only needs the primary ribbon, without a pow() per light.
+			// Crisp Endfield angel-ring satin ribbon plus secondary displaced sheen.
 			float tilt = dot(strand_axis, h);
-			float ribbon = 1. - smoothstep(.045, .16, abs(tilt - .14));
+			float ribbon = 1. - smoothstep(.038, .135, abs(tilt - .14));
 			float echo = 0.;
 			if (genso_visual_quality > .0) {
-				echo = (1. - smoothstep(.02, .12, abs(tilt + .16))) * genso_visual_quality;
+				echo = (1. - smoothstep(.018, .105, abs(tilt + .16))) * genso_visual_quality;
 			}
-			gloss = vec3(.20, .154, .106) * ribbon + vec3(.088, .072, .053) * echo;
+			gloss = vec3(.28, .215, .142) * ribbon + vec3(.125, .102, .072) * echo;
 		} else {
-			float peak = smoothstep(.88, .995, max(0., dot(NORMAL, h)));
-			gloss = (finish == BRASS ? vec3(.56,.44,.21) : vec3(.19,.145,.096)) * peak * peak * (1. - ROUGHNESS) * genso_visual_quality;
+			float peak = smoothstep(.85, .994, max(0., dot(NORMAL, h)));
+			gloss = (finish == BRASS ? vec3(.78,.60,.26) : vec3(.26,.20,.13)) * peak * peak * (1. - ROUGHNESS) * max(0.35, genso_visual_quality);
 		}
 		SPECULAR_LIGHT += incident * gloss * front;
 	}

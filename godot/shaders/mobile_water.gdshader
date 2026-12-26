@@ -68,12 +68,14 @@ void fragment() {
 			bed = mix(bed, detail, 1.0 - smoothstep(4.1,5.7,depth));
 			caustic = water_caustic(p,depth,footprint) * genso_daylight;
 		}
-		bed *= mix(vec3(.39,.55,.72),vec3(1.05,.98,.91),genso_daylight);
-		bed += vec3(.16,.18,.15) * caustic;
+		vec2 shore_sh = water_shore_canopy(p);
+		bed *= mix(vec3(.39,.55,.72),vec3(1.05,.98,.91),genso_daylight) * mix(0.42, 1.0, shore_sh.x);
+		bed += vec3(.16,.18,.15) * caustic * shore_sh.x;
 		vec3 body = bed * transmission + water_volume(p,depth)*(1.0-transmission);
+		body = mix(body, body * vec3(0.58, 0.88, 0.78), (1.0 - shore_sh.x) * 0.45 + shore_sh.y * 0.20);
 		vec3 color = mix(body,reflection,water_fresnel(eye,normal,depth));
 		color=wave_faces(color,p,slope,eye,depth,footprint);
-		color += water_glints(ray,p,footprint,open_sky);
+		color += water_glints(ray,p,footprint,open_sky * mix(0.18, 1.0, shore_sh.x));
 		float wash = water_wash(p,depth,footprint);
 		color = mix(color,mix(vec3(.46,.59,.69),vec3(.94,.96,.94),genso_daylight),wash*.77);
 		float crest=smoothstep(.068,.164,gravity_wave.z)*smoothstep(.78,1.31,sea_state.y);

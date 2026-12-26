@@ -9,7 +9,7 @@ const PrologueManga = preload("res://scripts/mobile/prologue_manga.gd")
 const GalgameDialogue = preload("res://scripts/mobile/galgame_dialogue.gd")
 @onready var voyage: Node = get_node("/root/Voyage")
 const UI_PATH := "user://ui.cfg"
-const REGIONS := {"forest":"魔法森林","lake":"雾之湖","shrine":"博丽神社","ridge":"妖怪之山"}
+const REGIONS:= {"forest": "魔法森林", "lake": "雾之湖", "shrine": "博丽神社", "village": "人间之里", "ridge": "妖怪之山"}
 const THEMES := ["stg","note","wa","classic"]
 const THEME_NAMES := {"stg":"原作","note":"手账","wa":"和风","classic":"经典"}
 const ROUTE_FONT := preload("res://scripts/mobile/Routes.otf")
@@ -1708,7 +1708,7 @@ func _toggle_starts() -> void:
 	_reset_panel()
 	bag_rows.add_child(_panel_label("选择起点", 28, true))
 	bag_rows.add_child(_panel_label("露米娅　白天在湖南岸看湖，夜里在森林入口前方上空。", 16))
-	for id in ["forest","lake","shrine"]:
+	for id in ["forest", "lake", "shrine", "village"]:
 		_button(bag_rows,REGIONS[id],_choose_start.bind(id),false)
 	_button(bag_rows,"关闭",bag.hide,false)
 

@@ -66,6 +66,7 @@ func configure(view: Camera3D, geography: Geography, low: bool) -> void:
 		var material := ShaderMaterial.new()
 		material.shader = MAT
 		material.set_shader_parameter("sun_paths", preload("res://sun_paths.png"))
+		material.set_shader_parameter("canopy_probes", preload("res://canopy_probes.png"))
 		material.set_shader_parameter("range_m", ranges[level])
 		material.set_shader_parameter("detail_level", level)
 		material.set_shader_parameter("compact_profile", compact)
@@ -222,6 +223,8 @@ func _tree(ix: int, iz: int, far_tree: bool) -> TreePlacement:
 		# A distant mesh describes several adjoining crowns in a stand.
 		width = spacing * lerpf(.63, 1.03, s)
 	if Geography.Scarlet.excludes_tree(p,width*(.52 if far_tree else .53)):
+		return null
+	if Geography.Village.excludes_tree(p, width * (0.52 if far_tree else 0.53)):
 		return null
 	# Far clusters are wider than ordinary trunks. Keep their overlapping
 	# canopies back from the existing route/clearing, not just their roots.

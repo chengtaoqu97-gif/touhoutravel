@@ -8,7 +8,10 @@ void vertex() {
 void fragment() {
 	vec2 r=UV*2.-1.;
 	float d=dot(r,r);
+	if (d >= 1.0) { discard; }
 	float soft=max(0.,1.-d);
-	ALBEDO=vec3(.075,.087,.105);
-	ALPHA=soft*soft*(.22+.15*soft)*near_weight;
+	float core=exp(-d*5.2);
+	// Deep cool-indigo contact core + broader soft ambient penumbra grounding trunks & mushrooms
+	ALBEDO=mix(vec3(.055,.078,.118),vec3(.028,.042,.072),core);
+	ALPHA=clamp((soft*soft*.24+core*.34)*near_weight,0.0,0.62);
 }

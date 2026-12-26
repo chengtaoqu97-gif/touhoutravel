@@ -123,7 +123,7 @@ func _tile(key: Vector2i) -> Array:
 		if kind<0 or not _clear(p,key): continue
 		var heavy := kind in [K.LOG,K.DRIFT,K.STUMP,K.BOULDER]
 		if geo.road_clearance(p)<(4.7 if heavy else 3.15): continue
-		if not forest and geo.Scarlet.excludes_tree(p,1.): continue
+		if not forest and (geo.Scarlet.excludes_tree(p, 1.0) or geo.Village.excludes_tree(p, 1.0)): continue
 		var scale := _rng.randf_range(.65,1.32)
 		if kind==K.BERRIES or kind==K.FERN: scale *= 1.25
 		if kind==K.BOULDER: scale *= lerpf(.71,1.63,patch)

@@ -5,8 +5,10 @@ const MIN_BOUND := Vector2(-8500,-5700)
 const MAX_BOUND := Vector2(3500,4300)
 const FOREST := Vector2(-3200,1100)
 const SHRINE := Vector2(2040,630)
+const VILLAGE:= Vector2(-2520, -900)
 const SAMPLES := 2049
 const Scarlet = preload("res://scripts/env/scarlet_site.gd")
+const Village = preload("res://scripts/env/village_site.gd")
 const ShrineHills = preload("res://scripts/env/shrine_hills.gd")
 const Approach = preload("res://scripts/env/shrine_approach.gd")
 const HEIGHT_STEP := 2048.0 / 65535.0
@@ -81,7 +83,7 @@ func shrine_weight(p:Vector2)->float:
 func height(p:Vector2)->float:
 	var base:=atlas_height(p)
 	var w:=shrine_weight(p)
-	if w<=0:return Scarlet.height(p,base)+hills.height(p)
+	if w <= 0: return Village.height(p, Scarlet.height(p, base)) + hills.height(p)
 	var v:=p-SHRINE
 	var stair_mask:=(1.-smoothstep(4.,10.,absf(v.x)))*(1.-smoothstep(54.,81.,v.y))
 	var floor_y:=temple_floor-clampf(v.y-30,0,24)*.4*stair_mask-.085
@@ -111,6 +113,7 @@ func coast(p:Vector2)->float:
 
 func area(p:Vector2)->String:
 	if p.distance_squared_to(SHRINE)<260.*260.:return "shrine"
+	if p.distance_squared_to(VILLAGE) < 235.0 * 235.0 or p.distance_squared_to(Village.izakaya_world()) < 68.0 * 68.0 or Village.on_bridge(p): return "village"
 	if forest_weight(p)>.22:return "forest"
 	if coast(p)<270 and p.x>-1040 and p.y>-2200 and p.y<1240:return "lake"
 	if p.y< -2000 or atlas_height(p)>650:return "ridge"

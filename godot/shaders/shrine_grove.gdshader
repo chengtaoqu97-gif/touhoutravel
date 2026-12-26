@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled, ambient_light_disabled;
 
 #include "res://shaders/foliage_lighting.gdshaderinc"
 global uniform float genso_daylight;
@@ -80,7 +80,12 @@ void light() {
 	float amount=max(0.,(facing+wrap)/(1.+wrap));
 	vec3 diffuse=vec3(amount);
 	if(kind>.5 && kind<2.5) {
-		diffuse+=woodland_transmission(facing,dot(-LIGHT,VIEW),1.-abs(dot(NORMAL,VIEW)))*.39;
+		diffuse+=woodland_transmission(facing,dot(-LIGHT,VIEW),1.-abs(dot(NORMAL,VIEW)))*.52;
+		if (facing > 0.02 && genso_visual_quality > 0.42) {
+			vec3 h = normalize(VIEW + LIGHT);
+			float spec = pow(max(0.0, dot(NORMAL, h)), 20.0) * facing * 0.20;
+			SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(1.0, 0.96, 0.80) * spec;
+		}
 	}
-	DIFFUSE_LIGHT+=LIGHT_COLOR*mix(.23,1.,ATTENUATION)*(diffuse/PI);
+	DIFFUSE_LIGHT+=LIGHT_COLOR*mix(.21,1.,ATTENUATION)*(diffuse/PI);
 }

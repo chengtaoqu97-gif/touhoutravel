@@ -313,7 +313,8 @@ func _evaluate_bullet(pos: Vector3, vel: Vector3, radius: float, turn_y: float, 
 	return threat
 
 func update_guide(camera: Camera3D, waist: Vector3, threat_origin: Vector3, mounted: bool,
-		focus: float, battle_active: bool, dt: float, sources: Array, beams: Array = []) -> void:
+		focus: float, battle_active: bool, dt: float, sources: Array, beams: Array = [],
+		always_show_plane:= true) -> void:
 	active = battle_active
 	focus_weight = clampf(focus, 0.0, 1.0)
 	_vis = move_toward(_vis, 1.0 if battle_active else 0.0, dt * (7.5 if battle_active else 5.0))
@@ -395,6 +396,12 @@ func update_guide(camera: Camera3D, waist: Vector3, threat_origin: Vector3, moun
 			for i in n:
 				var s = list[i]
 				_evaluate_bullet(s.p, s.v, s.radius, s.turn, -s.gravity, s.tint, waist, mounted, corridor_max, camera, vp_size)
+
+
+	if not always_show_plane and _cand_count == 0 and beams.is_empty():
+		if _batch: _batch.visible_instance_count = 0
+		hide()
+		return
 
 	# Build MultiMesh instance buffer.
 	var idx := 0

@@ -130,6 +130,11 @@ func configure(world: Node, caster: Node) -> void:
 	for circle: Dictionary in stage.shrines.circles:
 		_safe_points.append(circle.pos)
 		_safe_radii.append(12.0)
+	_safe_points.append(Vector3(Geography.VILLAGE.x, Geography.Village.DECK, Geography.VILLAGE.y))
+	_safe_radii.append(160.0)
+	var iza:= Geography.Village.izakaya_world()
+	_safe_points.append(Vector3(iza.x, Geography.Village.IZAKAYA_DECK, iza.y))
+	_safe_radii.append(42.0)
 	reset()
 
 func reset() -> void:

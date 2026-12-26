@@ -5,8 +5,8 @@ const QUALITY := preload("res://scripts/env/visual_budget.gd")
 const Clock = preload("res://scripts/env/day_cycle.gd")
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
 const CLOUD_NOISE := preload("res://summer_cloud_noise.png")
-const SOLAR_DAY := Color("#ffefda")
-const SOLAR_LOW := Color("#ffc586")
+const SOLAR_DAY:= Color("#fff2de")
+const SOLAR_LOW:= Color("#ffc17a")
 const SOLAR_EVENING := Color("#ffad77")
 const MOONLIGHT := Color("#b6ccf5")
 const RIM_DAY := Color("#8cb6ed")
@@ -16,7 +16,7 @@ const CLEAR_AMBIENT := Color("#a4c5ef")
 const NIGHT_AMBIENT := Color("#8faae0")
 const DAWN_AMBIENT := Color("#cdc7de")
 const DUSK_AMBIENT := Color("#c8b2de")
-const CLEAR_HAZE := Color("#8eafc9")
+const CLEAR_HAZE:= Color("#6e98c2")
 const NIGHT_HAZE := Color("#56698b")
 const DAWN_HAZE := Color("#ffdbb6")
 const DUSK_HAZE := Color("#c6a4b3")
@@ -57,17 +57,17 @@ func _ready() -> void:
 	# GLES3 performs ACES and grading after its downsampled glow chain.
 	atmosphere.tonemap_mode = Environment.TONE_MAPPER_ACES
 	atmosphere.tonemap_exposure = 1.05
-	atmosphere.tonemap_white = 4.2
+	atmosphere.tonemap_white = 5.2
 	atmosphere.adjustment_enabled = true
-	atmosphere.adjustment_saturation = .94
-	atmosphere.adjustment_contrast = 1.018
+	atmosphere.adjustment_saturation = 1.068
+	atmosphere.adjustment_contrast = 1.088
 	atmosphere.adjustment_color_correction = preload("res://shaders/paint_curve.tres")
 	atmosphere.glow_enabled = true
-	atmosphere.glow_bloom = 0.022
-	atmosphere.glow_intensity = 0.54
-	atmosphere.glow_hdr_threshold = 1.20
-	atmosphere.glow_hdr_scale = 0.85
-	atmosphere.glow_hdr_luminance_cap = 4.2
+	atmosphere.glow_bloom = 0.024
+	atmosphere.glow_intensity = 0.58
+	atmosphere.glow_hdr_threshold = 1.15
+	atmosphere.glow_hdr_scale = 0.88
+	atmosphere.glow_hdr_luminance_cap = 5.2
 	atmosphere.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	atmosphere.fog_height = 27.0
 	atmosphere.fog_enabled=true
@@ -98,10 +98,10 @@ func _ready() -> void:
 
 func _attach_light(light:DirectionalLight3D, label:String) -> void:
 	light.name=label
-	light.shadow_bias=.024
-	light.shadow_normal_bias=.38
+	light.shadow_bias = 0.022
+	light.shadow_normal_bias = 0.28
 	light.directional_shadow_blend_splits=true
-	light.directional_shadow_fade_start=.74
+	light.directional_shadow_fade_start = 0.8
 	light.light_angular_distance=.52 if light==sun else .70
 	add_child(light)
 
@@ -122,7 +122,7 @@ func set_perf_tier(tier: int) -> void:
 	_uniform_tick = 1.0
 	var is_android := OS.has_feature("android")
 	var mobile_gpu := portable or is_android
-	var quality_strength: float = [0.82, 0.50, 0.0][_perf_tier] if is_android else QUALITY.STRENGTH[_perf_tier]
+	var quality_strength: float = [0.92, 0.65, 0.3][_perf_tier] if is_android else QUALITY.STRENGTH[_perf_tier]
 	RenderingServer.global_shader_parameter_set("genso_visual_quality", quality_strength)
 	# Avoid full-screen hint_screen_texture backbuffer copy + RGBA16F HDR glow mipmap chain
 	# on mobile GLES3 GPUs where switching to High can OOM or crash the shader driver.
@@ -139,8 +139,8 @@ func set_perf_tier(tier: int) -> void:
 			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 		for light in [sun, moon]:
 			light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		sun.directional_shadow_max_distance = [58.0, 52.0, 46.0][_perf_tier]
-		moon.directional_shadow_max_distance = [45.0, 42.0, 38.0][_perf_tier]
+		sun.directional_shadow_max_distance = [68.0, 58.0, 46.0][_perf_tier]
+		moon.directional_shadow_max_distance = [54.0, 46.0, 38.0][_perf_tier]
 		return
 	# The handheld budget keeps the same atlas and a single caster pass
 	# across all tiers. Near architecture carries its own soft contact tint.
@@ -149,8 +149,8 @@ func set_perf_tier(tier: int) -> void:
 		_apply_shadow_settings(1024, q)
 		for light in [sun, moon]:
 			light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		sun.directional_shadow_max_distance = 48. if _perf_tier == 2 else 58.
-		moon.directional_shadow_max_distance = 40. if _perf_tier == 2 else 45.
+		sun.directional_shadow_max_distance = 50.0 if _perf_tier == 2 else 76.0
+		moon.directional_shadow_max_distance = 42.0 if _perf_tier == 2 else 54.0
 		return
 	match _perf_tier:
 		0:
@@ -160,21 +160,21 @@ func set_perf_tier(tier: int) -> void:
 				light.directional_shadow_split_1 = .085
 				light.directional_shadow_split_2 = .235
 				light.directional_shadow_split_3 = .49
-			sun.directional_shadow_max_distance = 153.0
-			moon.directional_shadow_max_distance = 105.0
+			sun.directional_shadow_max_distance = 175.0
+			moon.directional_shadow_max_distance = 120.0
 		1:
 			_apply_shadow_settings(1024, RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 			for light in [sun, moon]:
 				light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 				light.directional_shadow_split_1 = .22
-			sun.directional_shadow_max_distance = 78.0
-			moon.directional_shadow_max_distance = 60.0
+			sun.directional_shadow_max_distance = 96.0
+			moon.directional_shadow_max_distance = 68.0
 		2:
 			_apply_shadow_settings(1024, RenderingServer.SHADOW_QUALITY_HARD)
 			for light in [sun, moon]:
 				light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-			sun.directional_shadow_max_distance = 48.0
-			moon.directional_shadow_max_distance = 40.0
+			sun.directional_shadow_max_distance = 52.0
+			moon.directional_shadow_max_distance = 42.0
 
 # The flat, tightly spaced stone and wooden courses at the two landmarks
 # show diagonal self-shadow bands in the portable shadow atlas. Fade the
@@ -189,8 +189,8 @@ func _masonry_shadows() -> void:
 	if is_equal_approx(_stone_weight,weight): return
 	_stone_weight=weight
 	for light: DirectionalLight3D in [sun,moon]:
-		light.shadow_bias=lerpf(.024,.087,weight)
-		light.shadow_normal_bias=lerpf(.38,1.15,weight)
+		light.shadow_bias = lerpf(0.022, 0.087, weight)
+		light.shadow_normal_bias = lerpf(0.28, 1.15, weight)
 
 # Six baked azimuths. The southern arc of the sun has double the resolution.
 # Keep all angles continuous at due west and at the east wrap.
@@ -243,7 +243,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	# directional warmth without making the authored skin and foliage fluorescent.
 	# Keep the narrow golden hour bright without lifting the whole sky.
 	var raking := 1.-smoothstep(.13,.61,solar.y)
-	var sun_energy:=(1.39+.23*raking)*smoothstep(-.066,.151,solar.y)*lerpf(.49,1.,daylight)
+	var sun_energy:= (1.66 + 0.26 * raking) * smoothstep( - 0.066, 0.151, solar.y) * lerpf(0.52, 1.0, daylight)
 	var moon_energy:=.86*night*smoothstep(-.085,.29,lunar.y)
 	var sun_color:=SOLAR_LOW.lerp(SOLAR_DAY,smoothstep(.055,.51,solar.y)).lerp(SOLAR_EVENING,dusk*.83)
 	var sun_shadows:=.97*smoothstep(.016,.32,sun_energy)
@@ -270,13 +270,13 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	var twilight := (1.-smoothstep(.015,.28,solar.y))*maxf(dawn,dusk)
 	atmosphere.ambient_light_energy=lerpf(.43,.408,daylight)+.04*dawn+.047*dusk+.063*twilight-.023*canopy
 	atmosphere.fog_light_color=NIGHT_HAZE.lerp(CLEAR_HAZE,daylight).lerp(DAWN_HAZE,dawn*.83).lerp(DUSK_HAZE,dusk*.86)
-	atmosphere.fog_light_energy=lerpf(.72,.93,daylight)
+	atmosphere.fog_light_energy = lerpf(0.68, 0.8, daylight)
 	var altitude_thinning := lerpf(1., .34, smoothstep(100., 1500., clearance))
 	var valley_haze := lerpf(.00030, .000209, daylight) * altitude_thinning
 	atmosphere.fog_density = lerpf(valley_haze, .00172, canopy) * (1. + .34*dawn + .19*dusk)
 	atmosphere.fog_height_density = .00176 + .0028*dawn + .0014*dusk
 	atmosphere.fog_sun_scatter = .13 + daylight*(.29+.34*raking) + .16*(dawn+dusk)
-	atmosphere.tonemap_exposure=lerpf(1.01,.854,daylight)+.024*dawn+.046*twilight-.11*dusk_arena
+	atmosphere.tonemap_exposure = lerpf(1.01, 0.82, daylight) + 0.024 * dawn + 0.046 * twilight - 0.11 * dusk_arena
 	# Water absorbs red first. Reuse the existing depth fog instead of a
 	# screen copy or a second viewport on mobile. Reset explicitly on exit.
 	atmosphere.fog_sky_affect = .23

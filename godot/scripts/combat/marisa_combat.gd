@@ -988,7 +988,6 @@ func advance(dt: float) -> void:
 			var target_yaw := atan2(-flat.x, -flat.y)
 			stage.pilot.yaw = lerp_angle(stage.pilot.yaw, target_yaw, 1.0 - exp(-dt * 3.4))
 	var core_pos := encounter.core()
-	_waist_markers.update_marker(stage.cam, core_pos, battle_on, boss.field.nearby_fire or wild.field.nearby_fire, dt, focus_weight)
 	var sources: Array = []
 	if boss.active:
 		sources.append(boss.field)
@@ -999,7 +998,10 @@ func advance(dt: float) -> void:
 		threat_origin = target_point(boss.actor)
 	elif locked_target != null and is_instance_valid(locked_target):
 		threat_origin = target_point(locked_target)
-	danmaku_guide.update_guide(stage.cam, core_pos, threat_origin, stage.pilot.mounted, focus_weight, battle_on and _enabled, dt, sources, _active_guide_beams())
+	var always_show_plane: bool = bool(boss.active) or focus_now
+	danmaku_guide.update_guide(stage.cam, core_pos, threat_origin, stage.pilot.mounted, focus_weight, battle_on and _enabled, dt, sources, _active_guide_beams(), always_show_plane)
+	var show_markers: bool = always_show_plane or danmaku_guide.reticle_count > 0
+	_waist_markers.update_marker(stage.cam, core_pos, show_markers, boss.field.nearby_fire or wild.field.nearby_fire, dt, focus_weight)
 	var overlay_on: bool = battle_on and _enabled and not stage.dialogue_active and not stage.overview and stage.cinematic <= 0.0
 	danmaku_overlay.sync(overlay_on, not stage.paused and not stage.suspended, focus_now, focus_weight, danmaku_guide, dt)
 	for target in targets:

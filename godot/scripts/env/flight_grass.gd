@@ -27,6 +27,7 @@ func setup(geo: Geography, lite: bool, knee_height: float) -> void:
 	knee = knee_height
 	name = "DynamicGrass"
 	material.shader = GRASS_SHADER
+	material.set_shader_parameter("canopy_probes", preload("res://canopy_probes.png"))
 	var fade := Vector2(24.0, 38.0) if compact else Vector2(40.0, 56.0)
 	material.set_shader_parameter("fade_distance", fade)
 	reach = fade.y
@@ -51,9 +52,26 @@ func setup(geo: Geography, lite: bool, knee_height: float) -> void:
 			420 if compact else 760, fade.y, true)
 
 
+func _meadow_weight(pos: Vector2, point: Vector3) -> float:
+	if point.y < 0.62 or point.y > 480.0:
+		return 0.0
+	if absf(pos.x - 2043.0) < 51.0 and absf(pos.y - 623.0) < 58.0:
+		return 0.0
+	if absf(pos.x - 370.0) < 61.0 and absf(pos.y - (-1852.9)) < 53.0:
+		return 0.0
+	if Geography.Village.excludes_grass(pos):
+		return 0.0
+	var h_dx:= float(geography.height(pos + Vector2(1.5, 0.0))) - point.y
+	var h_dz:= float(geography.height(pos + Vector2(0.0, 1.5))) - point.y
+	var grad:= sqrt(h_dx * h_dx + h_dz * h_dz) / 1.5
+	var flat:= 1.0 - smoothstep(0.24, 0.44, grad)
+	if flat <= 0.001:
+		return 0.0
+	return flat * (0.55 + 0.45 * float(geography.forest_weight(pos)))
+
 func prime(at: Vector3) -> void:
 	stream(at)
-	while live.size()<9 and not queue.is_empty():
+	while live.size() < 16 and not queue.is_empty():
 		_grow_tile(queue.pop_back())
 
 func stream(player: Vector3) -> void:
@@ -67,14 +85,14 @@ func stream(player: Vector3) -> void:
 			if Vector2(home-tile).length()*TILE > reach+TILE*2.:
 				live[tile].queue_free()
 				live.erase(tile)
-		if geography.forest_weight(xz)>.001:
+		if float(geography.height(xz)) > -2.0 and player.y - float(geography.height(xz)) <= reach + 10.0:
 			for z in range(-rings,rings+1):
 				for x in range(-rings,rings+1):
 					var tile := home+Vector2i(x,z)
 					if not live.has(tile) and Vector2(x,z).length()*TILE < reach+TILE*1.5:
 						queue.append(tile)
 			queue.sort_custom(func(a: Vector2i,b: Vector2i)->bool: return a.distance_squared_to(home)>b.distance_squared_to(home))
-	if queue.is_empty() or player.y-geography.height(xz)>reach+8.: return
+	if queue.is_empty() or player.y - geography.height(xz) > reach + 10.0: return
 	# Keep work bounded on teleport. Build the tile underfoot before its neighbours.
 	var until := Time.get_ticks_usec() + (1550 if compact else 2350)
 	while not queue.is_empty() and Time.get_ticks_usec()<until:
@@ -93,9 +111,10 @@ func _grow_tile(tile: Vector2i) -> void:
 	add_child(root)
 	live[tile] = root
 	var data := layout(tile)
-	if data.flowers.is_empty(): return
+	if data.grass.is_empty(): return
 	_batch(root,mesh,data.grass,data.tint,data.bounds,data.origin,reach+15.,"ForestGrassPatch")
-	_batch(root,blooms,data.flowers,data.petals,data.bounds,data.origin,reach+15.,"ForestFlowers")
+	if not data.flowers.is_empty():
+		_batch(root, blooms, data.flowers, data.petals, data.bounds, data.origin, reach + 15.0, "ForestFlowers")
 
 func layout(tile: Vector2i) -> Layout:
 	var data := Layout.new()
@@ -109,21 +128,21 @@ func layout(tile: Vector2i) -> Layout:
 	var max_y := mesh.get_aabb().end.y
 	for i in grid*grid:
 		var pos := corner + (Vector2(i%grid,floori(float(i)/grid))+Vector2(rng.randf_range(.09,.91),rng.randf_range(.09,.91)))*TILE/grid
-		var forest := geography.forest_weight(pos)
-		if forest<.12: continue
+		var point:= geography.point(pos)
+		var meadow_w:= _meadow_weight(pos, point)
+		if meadow_w < 0.12: continue
 		var path := geography.road_clearance(pos)
-		if path<4.35 or rng.randf()>smoothstep(4.35,5.65,path): continue
-		var point := geography.point(pos)
-		if point.y<.16: continue
+		if path < 3.05 or rng.randf() > smoothstep(3.05, 4.85, path) * meadow_w: continue
+		var forest:= float(geography.forest_weight(pos))
 		var uv := pos / 209.0 + Vector2(.27,.38)
 		var sample := brush.get_pixel(int(fposmod(uv.x,1.)*brush.get_width()),int(fposmod(uv.y,1.)*brush.get_height()))
 		var pigment := Color(rng.randf(),rng.randf(),sample.r*.48+sample.g*.52,forest)
 		var axes := Basis(Vector3.UP,rng.randf_range(0.,TAU))
 		var step := total%5
-		var height := (knee+.014)/max_y if step%2==1 else rng.randf_range(.69,1.06)
-		var scale_xz := rng.randf_range(.83,1.17)
+		var height:= (knee + 0.014) / max_y if step % 2 == 1 else rng.randf_range(0.76, 1.16)
+		var scale_xz:= rng.randf_range(0.88, 1.24)
 		if step==4:
-			height = rng.randf_range(1.1,1.56)
+			height = rng.randf_range(1.12, 1.58)
 			pigment.r = fposmod(.5+.24*sin(pos.x*1.7)+.24*sin(pos.y*1.3)+.13*pigment.r,1.)
 		var at := point-origin-Vector3.UP*.014
 		var t := Transform3D(axes.scaled(Vector3(scale_xz,height,scale_xz)),at)
@@ -135,9 +154,6 @@ func layout(tile: Vector2i) -> Layout:
 			data.grass.append(t)
 			data.tint.append(pigment)
 		total += 1
-	# Trim the last incomplete group so every occupied tile is exactly 2:2:1.
-	data.grass.resize(data.flowers.size()*4)
-	data.tint.resize(data.grass.size())
 	return data
 
 static func _patch(parent: Node3D, geography: Geography, mesh: ArrayMesh, blooms: ArrayMesh,
@@ -217,11 +233,11 @@ static func _blade_tuft(count: int) -> ArrayMesh:
 		var angle := float(index) * 2.39996
 		var forward := Vector3(cos(angle), 0.0, sin(angle))
 		var across := Vector3(-forward.z, 0.0, forward.x)
-		var root := forward * (.033 + .025 * float(index % 3))
-		var height := .115 + .028 * float((index * 3) % 5)
-		var lean := .16 + .042 * float(index % 4)
-		var base := across * .022
-		var middle := across * (.026 + float(index % 3) * .004)
+		var root:= forward * (0.036 + 0.028 * float(index % 3))
+		var height:= 0.21 + 0.052 * float((index * 3) % 5)
+		var lean:= 0.19 + 0.048 * float(index % 4)
+		var base:= across * 0.025
+		var middle:= across * (0.03 + float(index % 3) * 0.005)
 		var knee := root + Vector3.UP * height * .87 + forward * lean * .43
 		# A bent, diagonally clipped tip makes a rounded silhouette at low angles.
 		var tip := root + Vector3.UP * height * .93 + forward * lean

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_back, ambient_light_disabled;
 #include "res://shaders/rider_contact.gdshaderinc"
 
 // Existing, consolidated courtyard and facade surfaces only. No new geometry
@@ -183,4 +183,30 @@ void fragment() {
 	ALBEDO=max(paint,vec3(.002));
 	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
 	ROUGHNESS=rough;
+}
+
+void light() {
+	float ndl = max(dot(NORMAL, LIGHT), 0.0);
+	float painted = 0.68 * smoothstep(0.02, 0.52, ndl) + 0.30 * smoothstep(0.58, 0.94, ndl);
+	float diff = mix(ndl, painted, 0.28);
+	// Crisp cool cobalt-indigo sky bounce inside shadowed eaves and arches (3.5:1 contrast).
+	float fill = (finish == 5) ? 0.24 : (finish == 1 ? 0.14 : 0.11);
+	DIFFUSE_LIGHT += LIGHT_COLOR * mix(fill, 1.0, ATTENUATION) * (diff / PI);
+	if (LIGHT_IS_DIRECTIONAL && (1.0 - ATTENUATION) > 0.01) {
+		DIFFUSE_LIGHT += (1.0 - ATTENUATION) * vec3(0.085, 0.148, 0.275) * (0.45 + 0.55 * genso_daylight) * 0.46;
+	}
+	// GGX microfacet specular & Schlick Fresnel on slate roof tiles, stained glass, ashlar & courtyard pavers.
+	if (ndl > 0.002 && (finish == 1 || finish == 2 || finish == 4 || finish == 5 || finish == 8)) {
+		vec3 h = normalize(VIEW + LIGHT);
+		float ndh = max(0.0, dot(NORMAL, h));
+		float r = clamp(ROUGHNESS, 0.18, 0.90);
+		float a2 = r * r;
+		a2 = a2 * a2;
+		float denom = ndh * ndh * (a2 - 1.0) + 1.0;
+		float d_ggx = a2 / max(0.001, PI * denom * denom);
+		float f0 = (finish == 5) ? 0.09 : (finish == 1 ? 0.06 : 0.042);
+		float f = f0 + (1.0 - f0) * pow(1.0 - max(0.0, dot(h, VIEW)), 5.0);
+		vec3 tint = (finish == 5) ? vec3(1.18, 0.86, 0.72) : (finish == 1 ? vec3(0.76, 0.90, 1.12) : vec3(0.98, 0.95, 0.90));
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * tint * min(d_ggx * f * 0.65, 1.25) * ndl;
+	}
 }

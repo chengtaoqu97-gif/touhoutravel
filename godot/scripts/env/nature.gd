@@ -33,16 +33,21 @@ func _material(key: String) -> Material:
 	if _materials.has(key):
 		return _materials[key]
 	var shader := Shader.new()
-	var code := """
+	var use_spec:= key in ["sprig", "willow", "plant", "wood", "stone"]
+	var spec_mode:= "" if use_spec else ", specular_disabled"
+	var code:= """
 shader_type spatial;
-render_mode cull_disabled, diffuse_toon, specular_disabled;
+render_mode cull_disabled, diffuse_toon, ambient_light_disabled""" + spec_mode + """;
 #include "res://shaders/hemisphere.gdshaderinc"
+#include "res://shaders/canopy_raytrace.gdshaderinc"
 global uniform float genso_daylight;
+global uniform float genso_visual_quality;
 varying vec3 wp;
 varying vec3 local_pos;
 varying vec3 bounce_tint;
 varying vec3 face_world;
 varying flat float distance_alpha;
+varying flat float root_ao;
 uniform sampler2D strokes : filter_linear_mipmap, repeat_enable;
 // Screen-space surface gradient from the pigment already sampled below.
 vec3 brushed_normal(vec3 n, vec3 point, float height) {
@@ -75,6 +80,10 @@ void vertex() {
 		}
 	}
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+	root_ao = 1.0;
+	if (genso_visual_quality > 0.05) {
+		root_ao = canopy_gi_local(MODEL_MATRIX[3].xz).y;
+	}
 	@SWAY@
 	@CROWN_NORMAL@
 	bounce_tint=hemisphere_fill(face_world,wp,genso_daylight,vec3(1.));
@@ -92,12 +101,15 @@ void fragment() {
 	vec3 pigment=COLOR.rgb;
 	@BRUSH@
 	ALBEDO=pigment;
-	EMISSION+=bounce_tint*pigment;
-	ROUGHNESS=.91;
+	float crown_occ=@CROWN_OCC@;
+	EMISSION+=bounce_tint*pigment*mix(0.35, 0.90, root_ao)*crown_occ;
+	ROUGHNESS=@ROUGH@;
 }
 """
 	var lens := "*leaf_visibility(wp,CAMERA_POSITION_WORLD)" if key in ["sprig","willow","plant"] else ""
 	code = code.replace("@LENS@", lens)
+	code = code.replace("@CROWN_OCC@", "mix(0.44, 1.0, smoothstep(0.15, 0.85, local_pos.y))" if key in ["sprig", "willow"] else "1.0")
+	code = code.replace("@ROUGH@", "0.48" if key in ["sprig", "willow", "plant"] else ("0.68" if key == "stone" else "0.86"))
 	var movement := ""
 	var brush := ""
 	match key:
@@ -204,18 +216,32 @@ void fragment() {
 		var foliage := key in ["sprig","willow","plant"]
 		if foliage:
 			code=code.replace("varying vec3 wp;", '#include "res://shaders/foliage_lighting.gdshaderinc"\nvarying vec3 wp;')
-			code+="""
+			code += """
 void light(){
 	float side=dot(NORMAL,LIGHT);
 	float rim=1.0-abs(dot(NORMAL,VIEW));
 	vec3 glow=woodland_transmission(side,dot(-LIGHT,VIEW),rim);
 	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*(vec3(woodland_diffuse(side))+glow)/3.14159;
+	if (side > 0.02 && genso_visual_quality > 0.25) {
+		vec3 h = normalize(VIEW + LIGHT);
+		float ndh = max(0.0, dot(NORMAL, h));
+		float spec = pow(ndh, 22.0) * side * 0.24;
+		float f = 0.04 + 0.28 * pow(1.0 - max(0.0, dot(h, VIEW)), 4.0);
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(1.0, 0.96, 0.80) * (spec * f * 2.5);
+	}
 }"""
 		else:
-			code+="""void light(){
+			code += """void light(){
 	float sun=dot(NORMAL,LIGHT);
-	float band=.13+.52*smoothstep(-.11,.22,sun)+.26*smoothstep(.46,.72,sun);
+	float band=.11+.54*smoothstep(-.11,.22,sun)+.28*smoothstep(.46,.72,sun);
 	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*band/3.14159;
+	if (sun > 0.02 && genso_visual_quality > 0.25) {
+		vec3 h = normalize(VIEW + LIGHT);
+		float ndh = max(0.0, dot(NORMAL, h));
+		float p = ROUGHNESS < 0.75 ? 24.0 : 12.0;
+		float g = ROUGHNESS < 0.75 ? 0.20 : 0.09;
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(0.96, 0.95, 0.90) * (pow(ndh, p) * sun * g);
+	}
 }"""
 	var crown_transfer := ""
 	if key in ["sprig","willow"]:
@@ -226,6 +252,7 @@ void light(){
 	shader.code = code.replace("@SWAY@",movement).replace("@BRUSH@",brush)
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
+	mat.set_shader_parameter("canopy_probes", preload("res://canopy_probes.png"))
 	if key in ["wood","stone"]:
 		mat.set_shader_parameter("strokes",preload("res://atlas_brush.png"))
 	if key=="wood" or key=="stone":

@@ -20,6 +20,7 @@ const Terrain = preload("res://scripts/env/atlas_terrain.gd")
 const RegionalForest = preload("res://scripts/env/regional_forest.gd")
 const ScarletVisit = preload("res://scripts/interior/scarlet_visit.gd")
 const ScarletEstate = preload("res://scripts/env/scarlet_exterior.gd")
+const HumanVillage = preload("res://scripts/env/human_village.gd")
 const Water = preload("res://scripts/env/atlas_water.gd")
 const FlightAtmosphere = preload("res://scripts/env/flight_atmosphere.gd")
 const FlightGrass = preload("res://scripts/env/flight_grass.gd")
@@ -78,6 +79,7 @@ var land: Node3D
 var nature: Nature
 var shrine: Shrine
 var scarlet: ScarletEstate
+var village: HumanVillage
 var mansion_visit: ScarletVisit
 var boot_render_pending := false
 var resume_mansion := false
@@ -143,6 +145,8 @@ var clouds: CloudBanks
 var meadow: FlightGrass
 var habitat: Habitat
 var meadow_state := preload("res://scripts/env/meadow_state.gd").new()
+var _rt_shafts_mm: MultiMesh
+var _rt_shafts_cell:= Vector2i(999999, 999999)
 var _perf_tier := -1
 var _pending_render_scale := -1.0
 var _native_ui := OS.has_feature("android") or "--native-ui" in OS.get_cmdline_user_args()
@@ -226,6 +230,9 @@ func _start_android() -> void:
 	android_stage.emit("正在布置博丽神社")
 	await get_tree().process_frame
 	_shrine()
+	android_stage.emit("正在布置人间之里")
+	await get_tree().process_frame
+	_village()
 	android_stage.emit("正在布置林间小径")
 	await get_tree().process_frame
 	_flight_destinations()
@@ -535,7 +542,7 @@ func _command(args: Array) -> void:
 func _build(id:String) -> void:
 	if not is_instance_valid(land) or low!=last_low:
 		_assemble_world()
-	var origins:={"forest":geo.forest_entry,"lake":geo.lake_spawn,"shrine":Geography.SHRINE+Vector2(29,39)}
+	var origins:= {"forest": geo.forest_entry, "lake": geo.lake_spawn, "shrine": Geography.SHRINE + Vector2(29, 39), "village": Geography.VILLAGE + Vector2(0, 26)}
 	var p:Vector2=origins.get(id,origins.lake)
 	var target:Vector3
 	var seat:=geo.point(p)
@@ -546,6 +553,8 @@ func _build(id:String) -> void:
 		target=geo.point(geo.trail.sample_baked(42))+Vector3.UP*2.0
 	elif id=="shrine":
 		target=shrine.position+Vector3(14.5,2.3,-14.0)
+	elif id == "village":
+		target = Vector3(Geography.VILLAGE.x, Geography.Village.DECK + 4.2, Geography.VILLAGE.y)
 	else:
 		if pilot.mounted:seat.y+=2.
 		target=Vector3(-152,17,seat.z-525)
@@ -553,7 +562,7 @@ func _build(id:String) -> void:
 	cinematic=0
 	pilot.snap(seat,target)
 	_restore_position()
-	if id=="forest": meadow.prime(pilot.position)
+	if id in ["forest", "village"]: meadow.prime(pilot.position)
 	_clear_flight_effects()
 	jump_requested=false
 	running_touch=false
@@ -606,6 +615,7 @@ func _assemble_world() -> void:
 	_lake()
 	_forest()
 	_shrine()
+	_village()
 	_flight_destinations()
 	_trail_flora()
 	shrines.setup(self)
@@ -1021,6 +1031,65 @@ func _hakurei_sacred_grove() -> void:
 			hakurei_woodland.append(at)
 	nature.rng.state=held_seed
 
+func _village() -> void:
+	village = HumanVillage.new()
+	village.name = "HumanVillageExterior"
+	land.add_child(village)
+	if not village.place(cam, low):
+		village.queue_free()
+		village = null
+		push_warning("Human Village exterior asset unavailable")
+		return
+	var held_seed:= nature.rng.state
+	nature.rng.seed = 20480426
+	var vrng:= RandomNumberGenerator.new()
+	vrng.seed = 20481226
+	var orig:= Geography.VILLAGE
+
+	var plaza_trees:= [
+		[Vector2(-19.5, -19.0), Nature.TREE_BLOSSOM, 7.6],
+		[Vector2(19.5, -19.0), Nature.TREE_MAPLE, 7.4],
+		[Vector2(-19.5, 19.0), Nature.TREE_MAPLE, 7.2],
+		[Vector2(19.5, 19.0), Nature.TREE_BLOSSOM, 7.8],
+		[Vector2(-56.5, -15.5), Nature.TREE_BLOSSOM, 7.0],
+		[Vector2(-35.5, -15.5), Nature.TREE_BLOSSOM, 6.8],
+		[Vector2(-18.5, -67.0), 0, 9.2],
+		[Vector2(18.5, -67.0), Nature.TREE_MAPLE, 8.6],
+		[Vector2(-39.5, -88.0), 0, 10.5],
+		[Vector2(39.5, -88.0), 0, 10.2],
+	]
+	for entry: Array in plaza_trees:
+		var uv: Vector2 = orig + (entry[0] as Vector2)
+		nature.add_tree(geo.point(uv), float(entry[2]), int(entry[1]))
+		for j in (6 if low else 12):
+			var a:= vrng.randf() * TAU
+			var r:= vrng.randf_range(1.4, 3.2)
+			var f_uv:= uv + Vector2.from_angle(a) * r
+			nature.add_flower(geo.point(f_uv), vrng.randf_range(0.55, 1.18), Nature.FLOWER_ROSE if j % 2 == 0 else Nature.FLOWER_LILAC)
+
+	for wz: float in [126.0, 166.0, 210.0, 254.0, 290.0]:
+		for sx: float in [-13.5, 13.5]:
+			if low and int(wz) == 210:
+				continue
+			var w_uv:= orig + Vector2(sx, wz)
+			nature.add_tree(geo.point(w_uv), vrng.randf_range(8.8, 11.8), Nature.TREE_WILLOW)
+
+	var iza:= Geography.Village.izakaya_world()
+	for i in (10 if low else 18):
+		var ang:= TAU * float(i) / float(10 if low else 18) + 0.18
+		if cos(ang + 2.35) > 0.72:
+			continue
+		var rad:= vrng.randf_range(21.5, 27.5)
+		var g_uv:= iza + Vector2(cos(ang), sin(ang)) * rad
+		var pal:= Nature.TREE_MAPLE if i % 4 == 0 else (1 if i % 2 == 0 else 0)
+		nature.add_tree(geo.point(g_uv), vrng.randf_range(9.5, 15.2), pal)
+	nature.rng.state = held_seed
+
+	places.append({"action": "village_dragon", "pos": Vector3(orig.x, Geography.Village.DECK + 1.4, orig.y + 4.4), "text": "参拜中央龙神像"})
+	places.append({"action": "village_izakaya", "pos": Vector3(orig.x + 137.0, Geography.Village.IZAKAYA_DECK + 1.3, orig.y - 88.0), "text": "在夜雀食堂点一份炭烤八目鳗"})
+	places.append({"action": "village_suzunaan", "pos": Vector3(orig.x + 25.0, Geography.Village.DECK + 1.4, orig.y + 12.6), "text": "查看铃奈庵借书橱窗"})
+	places.append({"action": "village_notice", "pos": Vector3(orig.x - 13.5, Geography.Village.DECK + 1.4, orig.y + 16.4), "text": "阅读人间之里高札场布告"})
+
 func _instantiate_rider(path:String) -> Node3D:
 	if not ResourceLoader.exists(path):
 		return null
@@ -1318,6 +1387,7 @@ func _airlight() -> void:
 	var shader:=preload("res://shaders/airlight.gdshader")
 	var mist:=ShaderMaterial.new()
 	mist.shader=shader
+	mist.set_shader_parameter("canopy_probes", preload("res://canopy_probes.png"))
 	mist.set_shader_parameter("span",Vector2(310,7.5))
 	var banks:Array[Vector3]=[
 		Vector3(-106,3.7,geo.lake_spawn.y-36.), Vector3(185,4.25,geo.lake_spawn.y-83.),
@@ -1342,6 +1412,7 @@ func _airlight() -> void:
 	var additive := Shader.new()
 	additive.code = shader.code.replace("unshaded,","unshaded, blend_add,")
 	shaft.shader=additive
+	shaft.set_shader_parameter("canopy_probes", preload("res://canopy_probes.png"))
 	shaft.set_shader_parameter("shaft",true)
 	shaft.set_shader_parameter("span",Vector2(5.2,23.))
 	var broad:=shaft.duplicate() as ShaderMaterial
@@ -1357,6 +1428,66 @@ func _airlight() -> void:
 		var ray:=_mesh(quad,broad if i%3==0 else shaft,geo.point(uv)+Vector3(-.5,6.0,0))
 		ray.custom_aabb=AABB(Vector3(-18,-18,-18),Vector3(36,36,36))
 		ray.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+	var scenic_shafts: Array[Vector2] = [
+		Vector2(402.0, 712.0), Vector2(436.0, 694.0), Vector2(368.0, 748.0), Vector2(452.0, 756.0),
+		Vector2(342.0, -1768.0), Vector2(398.0, -1784.0), Vector2(368.0, -1820.0),
+		Vector2(2040.0, 684.0), Vector2(2028.0, 660.0), Vector2(2052.0, 652.0),
+		Vector2(-2502.0, -882.0), Vector2(-2538.0, -916.0), Vector2(-2380.0, -992.0),
+	]
+	for i in scenic_shafts.size():
+		if low and i % 2 == 1 and i >= 4:
+			continue
+		var s_pos:= geo.point(scenic_shafts[i]) + Vector3(0.0, 9.5, 0.0)
+		var s_ray:= _mesh(quad, broad if i % 2 == 0 else shaft, s_pos)
+		s_ray.custom_aabb = AABB(Vector3(-22, -22, -22), Vector3(44, 44, 44))
+		s_ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var rt_mat:= shaft.duplicate() as ShaderMaterial
+	rt_mat.set_shader_parameter("canopy_gated", true)
+	rt_mat.set_shader_parameter("span", Vector2(6.8, 26.0))
+	rt_mat.set_shader_parameter("density", 0.82)
+	var rt_quad:= QuadMesh.new()
+	rt_quad.material = rt_mat
+	var side:= 5 if low else 7
+	_rt_shafts_mm = MultiMesh.new()
+	_rt_shafts_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_rt_shafts_mm.mesh = rt_quad
+	_rt_shafts_mm.instance_count = side * side
+	_rt_shafts_mm.custom_aabb = AABB(Vector3(-8500.0, -64.0, -5700.0), Vector3(12000.0, 1800.0, 10000.0))
+	var rt_batch:= MultiMeshInstance3D.new()
+	rt_batch.name = "RayTracedCanopyShafts"
+	rt_batch.multimesh = _rt_shafts_mm
+	rt_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	land.add_child(rt_batch)
+	_rt_shafts_cell = Vector2i(999999, 999999)
+	_sync_rt_shafts(cam.global_position)
+
+func _sync_rt_shafts(at: Vector3) -> void:
+	if _rt_shafts_mm == null or geo == null:
+		return
+	const STEP:= 14.0
+	var cx:= floori(at.x / STEP)
+	var cz:= floori(at.z / STEP)
+	var cell:= Vector2i(cx, cz)
+	if cell == _rt_shafts_cell:
+		return
+	_rt_shafts_cell = cell
+	var side:= 5 if low else 7
+	var half:= side >> 1
+	var idx:= 0
+	for dz in range( - half, half + 1):
+		for dx in range( - half, half + 1):
+			var gx:= cx + dx
+			var gz:= cz + dz
+			var h1:= fposmod(sin(float(gx) * 127.1 + float(gz) * 311.7) * 43758.5453, 1.0)
+			var h2:= fposmod(sin(float(gx) * 269.5 + float(gz) * 183.3) * 43758.5453, 1.0)
+			var wx:= (float(gx) + 0.5) * STEP + (h1 - 0.5) * 9.0
+			var wz:= (float(gz) + 0.5) * STEP + (h2 - 0.5) * 9.0
+			var wy:= float(geo.height(Vector2(wx, wz)))
+			_rt_shafts_mm.set_instance_transform(idx, Transform3D(Basis.IDENTITY, Vector3(wx, wy, wz)))
+			idx += 1
 
 func _dust() -> void:
 	dust=CPUParticles3D.new()
@@ -1712,6 +1843,28 @@ func _interact() -> void:
 			cam.position=Vector3(2.1,2.9,13.5)
 			cam.look_at(Vector3(0,2.6,0))
 			_spawn_frog(true)
+		"village_dragon":
+			sfx.play("bell")
+			combat.wild.buffs.start_luck()
+			if api:
+				api.sfx("bell")
+				api.message("龙神像的双眸映出晴朗天色 · 龙神庇佑：3 分钟内擦弹回 P +50%！")
+		"village_izakaya":
+			var healed:= combat.heal_player(combat.MAX_HP)
+			combat.add_power(40.0)
+			sfx.play("coin")
+			_sync_journal()
+			if api:
+				api.sfx("coin")
+				var hp_note:= (" · 生命回满（%d/%d）" % [combat.hp, combat.MAX_HP]) if healed > 0 else ""
+				api.message("魔理莎：「夜雀屋台的炭烤八目鳗真香啊，连夜盲都治好啦 DA☆ZE！」" + hp_note + " · 灵力 +40")
+		"village_suzunaan":
+			sfx.play("coin")
+			if api:
+				api.message("铃奈庵橱窗摆着新到的外来书与妖魔绘卷 · 小铃似乎正在里屋整理书架。")
+		"village_notice":
+			if api:
+				api.message("高札场布告：北通稗田邸、西邻寺子屋与火见橹、东接铃奈庵与鲵吞亭，出东北竹林即夜雀食堂，南跨太鼓大桥可往魔法森林。")
 	_nearby()
 
 func _input(e:InputEvent) -> void:
@@ -1747,8 +1900,8 @@ func _input(e:InputEvent) -> void:
 				if not api:
 					lighting_preview=(lighting_preview+2)%5-1
 					_lighting()
-			KEY_1,KEY_2,KEY_3:
-				if not api: _build(["forest","lake","shrine"][e.keycode-KEY_1])
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				if not api: _build(["forest", "lake", "shrine", "village"][e.keycode - KEY_1])
 	if e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			drag = e.pressed
@@ -1790,6 +1943,7 @@ func _water_view() -> void:
 
 func _lighting(dt:float=0.0) -> void:
 	_water_view()
+	_sync_rt_shafts(cam.global_position)
 	var xz:=Vector2(cam.position.x,cam.position.z)
 	var clearance:=cam.position.y-geo.height(xz)
 	lighting.dusk_arena=combat.rumia.level
@@ -1800,6 +1954,8 @@ func _lighting(dt:float=0.0) -> void:
 	for lantern in shrine_lights:
 		lantern.visible=lantern_glow>.003
 		lantern.light_energy=lantern_glow*.86
+	if is_instance_valid(village):
+		village.set_lantern_glow(lantern_glow)
 	if api and displayed_phase!=stage:
 		displayed_phase=stage
 		api.clockPhase(stage)
@@ -1921,7 +2077,7 @@ func _apply_tier(tier: int, force := false) -> void:
 	if _perf_tier == tier and not force: return
 	_perf_tier = tier
 	if is_instance_valid(mansion_visit):
-		var indoor_q: float = [0.82, 0.50, 0.0][tier] if OS.has_feature("android") else Lighting.QUALITY.STRENGTH[tier]
+		var indoor_q: float = [0.92, 0.65, 0.3][tier] if OS.has_feature("android") else Lighting.QUALITY.STRENGTH[tier]
 		RenderingServer.global_shader_parameter_set("genso_visual_quality", indoor_q)
 		_update_render_scale()
 		if not OS.has_feature("android"):
@@ -2049,6 +2205,9 @@ func _tree_hit(a: Vector3,b: Vector3,radius: float) -> Vector4:
 	if is_instance_valid(scarlet):
 		var manor := scarlet.contact(a,b,radius)
 		if manor.w<hit.w: hit=manor
+	if is_instance_valid(village):
+		var town:= village.contact(a, b, radius)
+		if town.w < hit.w: hit = town
 	return hit
 
 func limit_rider_motion(start: Vector3) -> void:
@@ -2158,7 +2317,8 @@ func _toggle_mount() -> void:
 	var floor_y:=_camera_floor(pilot.position)
 	if pilot.mounted:
 		var estate_obstacle := is_instance_valid(scarlet) and scarlet.blocks(Vector3(pilot.position.x,floor_y,pilot.position.z))
-		if pilot.position.y - floor_y > 2.6 or _walk_blocked(pilot.position) or estate_obstacle:
+		var village_obstacle:= is_instance_valid(village) and village.blocks(Vector3(pilot.position.x, floor_y, pilot.position.z))
+		if pilot.position.y - floor_y > 2.6 or _walk_blocked(pilot.position) or estate_obstacle or village_obstacle:
 			if api:api.message("请先贴近地面或水面，再收起扫帚")
 			return
 		var oxygen := pilot.swim.oxygen
@@ -2206,6 +2366,7 @@ func _walk_blocked(pos:Vector3) -> bool:
 
 func _solid_scenery(pos:Vector3) -> bool:
 	if is_instance_valid(scarlet) and scarlet.blocks(pos): return true
+	if is_instance_valid(village) and village.blocks(pos): return true
 	var local:=pos-shrine.position
 	if absf(local.y - Shrine.DRUM.y) < 1.35 and Vector2(local.x - Shrine.DRUM.x,local.z - Shrine.DRUM.z).length_squared() < .95:
 		return true
@@ -2231,6 +2392,10 @@ func _land_floor(pos:Vector3)->float:
 		var gate_edge := Geography.Scarlet.FRONT
 		if absf(p.x)<2.37 and p.y>gate_edge and p.y<gate_edge+1.75:
 			return maxf(floor_y,lerpf(Geography.Scarlet.DECK,floor_y,smoothstep(gate_edge,gate_edge+1.75,p.y)))
+	if is_instance_valid(village):
+		var vh:= village.walk_height(pos)
+		if vh > -900.0:
+			floor_y = maxf(floor_y, vh)
 	var local:=pos-shrine.position
 	if shrine.contains_floor(local.x,local.z):
 		floor_y=maxf(floor_y,shrine.position.y+shrine.ground_height(local.x,local.z))
@@ -2264,6 +2429,7 @@ func _lake_life(dt:float) -> void:
 
 
 func _update_position() -> void:
+	_sync_rt_shafts(cam.global_position)
 	if api:
 		api.position(pilot.position.x,pilot.position.z,pilot.yaw)
 		var remaining:=maxf(0.0,buff_until-elapsed)

@@ -253,6 +253,8 @@ func _valid_region_point(region: String, p: Vector2, existing: Array[Vector2], l
 		return false
 	if geo.path_distance(p) < 3.2:
 		return false
+	if Geography.Village.excludes_tree(p, 6.0):
+		return false
 	for ex: Vector2 in exclusions:
 		if p.distance_squared_to(ex) < 22.0 * 22.0:
 			return false

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_back, ambient_light_disabled;
 #include "res://shaders/meadow_pigment.gdshaderinc"
 
 #include "res://shaders/rider_contact.gdshaderinc"
@@ -29,6 +29,7 @@ uniform vec4 scarlet_deck_dimensions = vec4(58.9,27.125,50.375,4.34);
 uniform vec3 scarlet_grade_profile = vec3(4.,32.,.075);
 uniform vec4 scarlet_trail_region = vec4(-149.,72.,155.,125.);
 #include "res://shaders/ridge_light.gdshaderinc"
+#include "res://shaders/canopy_raytrace.gdshaderinc"
 varying vec2 terrain_shadow;
 uniform bool diving = false;
 uniform bool low_cost = false;
@@ -114,6 +115,58 @@ float scarlet_height(vec2 q, float atlas_h) {
 
 }
 
+float village_edge(vec2 q) {
+	vec2 box = abs(q) - vec2(108.0, 102.0);
+	return max(max(box.x, box.y), (box.x + box.y + 18.0) * 0.70710678);
+}
+
+float village_seg_dist(vec2 p, vec2 a, vec2 b) {
+	vec2 ab = b - a;
+	float t = clamp(dot(p - a, ab) / max(0.0001, dot(ab, ab)), 0.0, 1.0);
+	return length(p - (a + ab * t));
+}
+
+float village_ne_path(vec2 q) {
+	return min(village_seg_dist(q, vec2(78.0, -48.0), vec2(108.0, -56.0)),
+		min(village_seg_dist(q, vec2(108.0, -56.0), vec2(124.0, -73.0)),
+			village_seg_dist(q, vec2(124.0, -73.0), vec2(140.0, -92.0))));
+}
+
+float village_height(vec2 q, float atlas_h) {
+	float y = atlas_h;
+	float d_town = village_edge(q);
+	if (d_town < 44.0) {
+		y = mix(y, 18.35, 1.0 - smoothstep(6.0, 44.0, d_town));
+	}
+	float d_iza = length(q - vec2(140.0, -92.0)) - 20.0;
+	if (d_iza < 24.0) {
+		y = mix(y, 14.75, 1.0 - smoothstep(0.0, 24.0, max(0.0, d_iza)));
+	}
+	if (q.x > 72.0 && q.x < 152.0 && q.y > -104.0 && q.y < -36.0) {
+		float d_lane = village_ne_path(q);
+		if (d_lane < 18.0) {
+			float t_ne = clamp((q.x - 104.0) / 34.0, 0.0, 1.0);
+			float lane_y = mix(18.35, 14.75, smoothstep(0.0, 1.0, t_ne));
+			y = mix(y, lane_y, 1.0 - smoothstep(5.0, 18.0, d_lane));
+		}
+	}
+	if (q.y > 96.0 && q.y < 308.0 && abs(q.x) < 28.0) {
+		float t_ramp = clamp((q.y - 104.0) / 192.0, 0.0, 1.0);
+		float ease_t = t_ramp * t_ramp * (3.0 - 2.0 * t_ramp);
+		float ramp_y = mix(18.35, 3.40, ease_t);
+		float w_x = 1.0 - smoothstep(8.5, 28.0, abs(q.x));
+		float w_z = smoothstep(96.0, 112.0, q.y) * (1.0 - smoothstep(297.0, 308.0, q.y));
+		y = mix(y, ramp_y, w_x * w_z);
+	}
+	if (q.y > 392.0 && q.y < 444.0 && abs(q.x) < 22.0) {
+		float t_sb = clamp((q.y - 404.0) / 36.0, 0.0, 1.0);
+		float sb_y = mix(3.40, 7.20, smoothstep(0.0, 1.0, t_sb));
+		float w_sb = (1.0 - smoothstep(7.5, 22.0, abs(q.x))) * smoothstep(392.0, 401.0, q.y) * (1.0 - smoothstep(414.0, 444.0, q.y));
+		y = mix(y, sb_y, w_sb);
+	}
+	return y;
+}
+
 // Macro strata are band-limited; distant mobile tiles evaluate exactly the
 // same three world projections per vertex and interpolate the result.
 vec3 slate_projections(vec3 p, vec3 n, vec2 offset, float mip) {
@@ -177,6 +230,14 @@ void vertex() {
 		float dz=scarlet_height(manor+vec2(0.,.42),terrain.x-normal.z/normal.y*.42);
 		normal=normalize(vec3(y-dx,.42,y-dz));
 	}
+	vec2 vq = p - vec2(-2520.0, -900.0);
+	if (vq.x > -159.0 && vq.x < 195.0 && vq.y > -153.0 && vq.y < 453.0) {
+		y = village_height(vq, terrain.x);
+		float ny_safe = max(0.035, normal.y);
+		float dx = village_height(vq + vec2(0.42, 0.0), terrain.x - normal.x / ny_safe * 0.42);
+		float dz = village_height(vq + vec2(0.0, 0.42), terrain.x - normal.z / ny_safe * 0.42);
+		normal = normalize(vec3(y - dx, 0.42, y - dz));
+	}
 	VERTEX.y += y;
 	NORMAL = normal;
 	world_point = vec3(p.x, VERTEX.y, p.y);
@@ -225,7 +286,7 @@ void fragment() {
 	float eye_dist = distance(wp, CAMERA_POSITION_WORLD);
 	bool compact = low_cost || genso_visual_quality < .36;
 	bool polished = genso_visual_quality > .57 && !low_cost;
-	bool near_mobile = low_cost && genso_visual_quality > .90;
+	bool near_mobile = low_cost && genso_visual_quality > .70;
 	// Calculate footprints in uniform flow, including for tiles that cross a
 	// material boundary or approach the horizon.
 	vec3 fw = fwidth(wp);
@@ -250,14 +311,14 @@ void fragment() {
 	float high_grass = smoothstep(250.,900.,wp.y)*(1.-alpine);
 	float meadow_tone = dot(brush.rg,vec2(.48,.52));
 	vec3 grass_base = meadow_pigment(meadow_tone,biome.y);
-	vec3 sunbleached = mix(vec3(.434,.427,.325),vec3(.618,.589,.450),crowns);
+	vec3 sunbleached = mix(vec3(.195,.235,.142),vec3(.315,.335,.188),crowns);
 	vec3 upland = mix(grass_base,sunbleached,clamp(meadow*.38+high_grass*.37,0.,1.));
-	vec3 forest_color = mix(vec3(.251,.286,.248),vec3(.370,.401,.321),crowns);
+	vec3 forest_color = mix(vec3(.105,.158,.122),vec3(.195,.248,.162),crowns);
 	vec3 cover = mix(upland,forest_color,tree_cover*(1.-.45*meadow));
 	float heath = 1.-smoothstep(.49,1.18,length((p-vec2(-4310.,-290.))/vec2(2200.,1130.)));
 	heath *= smoothstep(.41,.72,crowns)*(1.-smoothstep(.06,.21,slope));
 	heath *= smoothstep(4.,42.,wp.y)*(1.-smoothstep(350.,680.,wp.y));
-	cover = mix(cover, mix(vec3(.370,.352,.323),vec3(.482,.457,.412),brush.g), heath*.48);
+	cover = mix(cover, mix(vec3(.310,.295,.268),vec3(.415,.392,.352),brush.g), heath*.48);
 	float path = 0.;
 	float lamp_floor=0.;
 	vec2 shrine_route_uv=(p-vec2(2040.,630.)-hakurei_approach_region.xy)/hakurei_approach_region.zw;
@@ -273,8 +334,8 @@ void fragment() {
 	float beach = 1.-smoothstep(.22, 1.35, bank_height);
 	float shore_bank = (1.-smoothstep(3.,58.,wp.y))*eastern_meadow;
 	float wet = (1.-smoothstep(.05, .64, wp.y + (brush.g-.5)*.43))*beach;
-	vec3 sand = mix(vec3(.505,.498,.445),vec3(.695,.674,.592),brush.b);
-	vec3 soil = mix(vec3(.491,.392,.279),vec3(.381,.291,.215),woodland)*(.82+.37*brush.b);
+	vec3 sand = mix(vec3(.310,.300,.245),vec3(.440,.420,.345),brush.b);
+	vec3 soil = mix(vec3(.395,.310,.215),vec3(.305,.232,.168),woodland)*(.82+.37*brush.b);
 	vec2 uv = p * .33 + (brush.rg-.5)*.48;
 	vec2 footprint_x = dFdx(uv);
 	vec2 footprint_y = dFdy(uv);
@@ -298,10 +359,10 @@ void fragment() {
 		marks = textureGrad(surface_marks,mark_uv,mark_dx,mark_dy);
 		float dry = meadow*.18 + shore_bank*.09;
 		float grass_value = marks.r;
-		if (polished) {
+		if (polished || (near_mobile && eye_dist < 48.)) {
 			mat2 tilt = mat2(vec2(.77,-.64),vec2(.64,.77));
 			float broken = textureGrad(surface_marks,tilt*mark_uv*.61+.38,tilt*mark_dx*.61,tilt*mark_dy*.61).r;
-			grass_value=mix(grass_value,broken,.38*patch);
+			grass_value=mix(grass_value,broken,.42*patch);
 		}
 		// A broad soft penumbra under woodland crowns, tied to the solar
 		// track. One near-field tap, no screen-space projection or new light.
@@ -317,10 +378,10 @@ void fragment() {
 			earth_value = dot(earth,vec3(.29,.55,.16));
 		}
 		vec3 grass = grass_base * (.57 + grass_value*.88);
-		grass *= mix(vec3(.68,.82,.98),vec3(1.18,1.09,.88),patch);
-		grass += vec3(.036,.032,.008) * smoothstep(.57,.76,grass_value) * patch;
-		grass += vec3(.053,.044,.016)*dry;
-		grass = mix(grass, vec3(.34,.345,.285)*(.80+earth_value*.42),woodland*.12);
+		grass *= mix(vec3(.68,.82,.98),vec3(1.12,1.06,.86),patch);
+		grass += vec3(.018,.020,.004) * smoothstep(.57,.76,grass_value) * patch;
+		grass += vec3(.024,.022,.008)*dry;
+		grass = mix(grass, vec3(.24,.25,.20)*(.80+earth_value*.42),woodland*.12);
 		if (beach > .002) {
 			float sand_value = dot(texture(sand_tile,uv*1.29).rgb,vec3(.29,.55,.16));
 			sand *= .75+.46*sand_value;
@@ -407,12 +468,12 @@ void fragment() {
 		float mineral = mix(.49,lamina,geology_strength);
 		float veins = smoothstep(.38,.87,strata.g) * .105 * geology_strength;
 		float cool_face = smoothstep(-.30,.49,rock_normal.y*.6-rock_normal.x);
-		vec3 stone = mix(vec3(.309,.340,.382),vec3(.536,.528,.486),mineral+veins);
-		stone = mix(stone,stone*vec3(.918,.968,1.035),cool_face*.82);
+		vec3 stone = mix(vec3(.155,.182,.222),vec3(.345,.348,.328),mineral+veins);
+		stone = mix(stone,stone*vec3(.88,.95,1.06),cool_face*.82);
 		float high_rock = smoothstep(1000.,1510.,wp.y+(strata.r-.5)*215.);
-		vec3 crest = mix(vec3(.400,.427,.476),vec3(.680,.659,.603),mineral);
+		vec3 crest = mix(vec3(.225,.252,.295),vec3(.435,.428,.398),mineral);
 		stone = mix(stone,crest,high_rock*.88);
-		vec3 slate = mix(vec3(.257,.291,.324),vec3(.453,.482,.488),mineral);
+		vec3 slate = mix(vec3(.142,.172,.206),vec3(.312,.338,.352),mineral);
 		stone = mix(stone,slate*(.94+.1*lamina),bluff);
 		float fissure = smoothstep(.48,.76,strata.b);
 		float quartz = smoothstep(.56,.86,strata.g)*(1.-fissure);
@@ -521,6 +582,73 @@ void fragment() {
 		}
 	}
 
+	// Human Village (人间之里): Edo bluestone & granite flagstone boulevards, Dragon God Plaza,
+	// raked courtyard gravel, NE Night Sparrow bamboo lane & warm evening lantern pools.
+	vec2 v_grit_uv = p * 0.42 + vec2(0.13, -0.21);
+	vec2 v_grit_dx = dFdx(v_grit_uv);
+	vec2 v_grit_dy = dFdy(v_grit_uv);
+	vec2 vq_f = p - vec2(-2520.0, -900.0);
+	if (vq_f.x > -156.0 && vq_f.x < 188.0 && vq_f.y > -150.0 && vq_f.y < 446.0) {
+		float v_edge = village_edge(vq_f);
+		float v_town = 1.0 - smoothstep(-1.5, 4.5, v_edge);
+		float v_street = 0.0;
+		float jitter_s = (wash.g - 0.5) * 0.55;
+		if (v_edge < 5.0) {
+			float plaza_d = max(max(abs(vq_f.x), abs(vq_f.y)) - 22.5, (abs(vq_f.x) + abs(vq_f.y) - 32.0) * 0.70710678);
+			v_street = max(v_street, 1.0 - smoothstep(-0.3, 1.8, plaza_d + jitter_s * 0.5));
+			if (vq_f.y >= -84.0 && vq_f.y <= 105.0) {
+				v_street = max(v_street, 1.0 - smoothstep(6.7, 7.9, abs(vq_f.x) + jitter_s));
+			}
+			if (abs(vq_f.x) <= 105.0) {
+				v_street = max(v_street, 1.0 - smoothstep(5.9, 7.1, abs(vq_f.y) + jitter_s));
+			}
+			if (abs(vq_f.x) <= 84.0) {
+				v_street = max(v_street, 1.0 - smoothstep(4.3, 5.4, abs(vq_f.y - 48.0) + jitter_s));
+				v_street = max(v_street, 1.0 - smoothstep(4.3, 5.4, abs(vq_f.y + 48.0) + jitter_s));
+			}
+			if (abs(vq_f.y) <= 80.0) {
+				v_street = max(v_street, 1.0 - smoothstep(3.9, 5.0, abs(abs(vq_f.x) - 78.0) + jitter_s));
+			}
+		}
+		if (vq_f.x > 72.0 && vq_f.x < 164.0 && vq_f.y > -116.0 && vq_f.y < -36.0) {
+			v_street = max(v_street, 1.0 - smoothstep(3.0, 4.6, village_ne_path(vq_f) + jitter_s));
+			v_street = max(v_street, 1.0 - smoothstep(13.0, 17.5, length(vq_f - vec2(140.0, -92.0)) + jitter_s));
+		}
+		if (vq_f.y >= 100.0 && vq_f.y <= 304.0) {
+			v_street = max(v_street, 1.0 - smoothstep(5.6, 7.3, abs(vq_f.x) + jitter_s));
+		}
+		if (vq_f.y >= 398.0 && vq_f.y <= 442.0) {
+			v_street = max(v_street, 1.0 - smoothstep(5.2, 7.0, abs(vq_f.x) + jitter_s));
+		}
+		float v_any = max(v_town, v_street);
+		if (v_any > 0.004) {
+			vec3 v_grit = textureGrad(gravel_tile, v_grit_uv, v_grit_dx, v_grit_dy).rgb;
+			float v_grain = dot(v_grit, vec3(0.26, 0.56, 0.18));
+			// Manicured compound earth, moss gardens & raked courtyard gravel
+			float moss_patch = smoothstep(0.28, 0.72, wash.g * 0.65 + v_grain * 0.35);
+			vec3 yard_moss = mix(vec3(0.155, 0.215, 0.132), vec3(0.285, 0.315, 0.195), moss_patch) * (0.78 + 0.48 * v_grain);
+			vec3 yard_gravel = vec3(0.455, 0.432, 0.388) * (0.62 + 0.78 * v_grain);
+			float hieda_court = (1.0 - smoothstep(42.0, 46.0, abs(vq_f.x))) * smoothstep(-94.0, -90.0, vq_f.y) * (1.0 - smoothstep(-61.0, -57.0, vq_f.y));
+			vec3 compound_ground = mix(yard_moss, yard_gravel, clamp(0.46 + 0.42 * hieda_court + (brush.r - 0.5) * 0.3, 0.0, 1.0));
+			// Cut Edo bluestone & granite flagstones with subtle mortar joints near camera
+			vec2 slab_grid = abs(fract(p * vec2(0.58, 0.46) + vec2(0.5 * step(0.5, fract(p.y * 0.23)), 0.0)) - 0.5);
+			float joint_aa = clamp(max(length(v_grit_dx), length(v_grit_dy)) * 1.6, 0.015, 0.22);
+			float slab_joint = (1.0 - smoothstep(0.44 - joint_aa, 0.48, max(slab_grid.x, slab_grid.y))) * nearby;
+			vec3 flagstone = mix(vec3(0.285, 0.302, 0.322), vec3(0.485, 0.476, 0.452), smoothstep(0.20, 0.78, v_grain));
+			flagstone *= mix(vec3(0.92, 0.95, 1.02), vec3(1.06, 1.02, 0.95), patch);
+			flagstone *= mix(0.76, 1.02, slab_joint);
+			vec3 v_surface = mix(compound_ground, flagstone, v_street);
+			cover = mix(cover, v_surface, v_any * 0.96);
+			trail_weight = max(trail_weight, max(v_street, v_town * 0.62));
+			if (genso_daylight < 0.87) {
+				float d_plz = 1.0 - smoothstep(6.0, 26.0, length(vq_f));
+				float d_iza_l = 1.0 - smoothstep(4.0, 22.0, length(vq_f - vec2(140.0, -92.0)));
+				float d_avenue = v_street * (1.0 - smoothstep(92.0, 145.0, max(abs(vq_f.x), abs(vq_f.y) * 0.75)));
+				lamp_floor = max(lamp_floor, clamp(d_plz * 0.75 + d_iza_l * 1.05 + d_avenue * 0.36, 0.0, 1.15));
+			}
+		}
+	}
+
 	// The green and blue channels are signed stamps. A raised centre and
 	// darker outline read as gravel or a folded leaf even in diffuse shade.
 	if (surface_fade>.001) {
@@ -619,30 +747,74 @@ void fragment() {
 	float range_ink=smoothstep(74.,690.,eye_dist)*peak;
 	cover*=mix(vec3(1.),vec3(.64,.73,.81),range_ink);
 	cover=mix(cover,vec3(dot(cover,vec3(.24,.66,.1))),.085+.15*peak);
-	ALBEDO = max(vec3(.001),cover*(.946+.102*regions.r));
-	ALBEDO *= 1.-rider_contact(wp);
-	ALBEDO=sky_shade(ALBEDO,cloud_penumbra)*ridge_tint(terrain_shadow);
-	EMISSION=bounce_tint*ALBEDO*(.78+.27*underleaf+.42*terrain_shadow.x)+vec3(.12,.28,.24)*pool_light;
-	EMISSION+=vec3(1.16,.53,.14)*(ALBEDO+.12)*lamp_floor*(1.-smoothstep(.12,.87,genso_daylight));
-	ROUGHNESS = mix(.98,.26+.18*wash.b,wet*(1.-off_atlas));
+	// Cone-traced canopy & structure soft shadows, komorebi leaf dappling,
+	// RTAO & chlorophyll multi-bounce GI across 0..520 m with zero screen copies.
+	// Passed from fragment() into light() via BACKLIGHT (never mutating a varying).
+	float rt_shadow = 1.0;
+	float rt_ao = 1.0;
+	float rt_foliage = 0.0;
+	float sun_live = smoothstep(0.02, 0.35, genso_sun_direction.y) * genso_daylight;
+	if (eye_dist < 520.0 && genso_visual_quality > 0.05) {
+		vec2 sun_off = genso_sun_direction.xz / max(0.22, genso_sun_direction.y);
+		float dapple = textureLod(surface_marks, p * 0.055 + sun_off * 0.14 + brush.rg * 0.18, 1.0).a;
+		vec3 rt = trace_canopy_ray(p, genso_sun_direction, genso_visual_quality, dapple);
+		float rt_fade = 1.0 - smoothstep(420.0, 520.0, eye_dist);
+		rt_shadow = mix(1.0, rt.x, rt_fade);
+		rt_ao = mix(1.0, rt.z, rt_fade);
+		rt_foliage = rt.y * rt_fade;
+	}
+	float ao_weight = mix(0.38, 1.0, rt_ao);
+	ALBEDO = max(vec3(.001), cover * (.946 + .102 * regions.r));
+	ALBEDO *= 1. - rider_contact(wp);
+	ALBEDO = sky_shade(ALBEDO, cloud_penumbra) * ridge_tint(terrain_shadow);
+	vec3 chloro_gi = vec3(0.055, 0.135, 0.048) * rt_foliage * sun_live * (1.0 - biome.z);
+	EMISSION = bounce_tint * ALBEDO * (.76 + .24 * underleaf + .36 * terrain_shadow.x) * ao_weight
+		+ chloro_gi * ALBEDO * 1.45
+		+ vec3(.12, .28, .24) * pool_light;
+	EMISSION += vec3(1.16, .53, .14) * (ALBEDO + .12) * lamp_floor * (1. - smoothstep(.12, .87, genso_daylight));
+
+	float tread_m = max(path, max(trail_weight, shrine_track.r));
+	float mineral_m = clamp(max(max(tread_m, biome.z), bare), 0.0, 1.0);
+	float dry_rough = mix(0.84, 0.62, mineral_m);
+	dry_rough = mix(dry_rough, 0.72, clamp(tread_m, 0.0, 1.0));
+	dry_rough = mix(dry_rough, 0.54 + 0.12 * wash.b, clamp(bare, 0.0, 1.0) * (1.0 - biome.z));
+	ROUGHNESS = mix(dry_rough, .22 + .14 * wash.b, wet * (1. - off_atlas));
+	float grass_sheen_mask = (1.0 - clamp(max(mineral_m, beach), 0.0, 1.0)) * (1.0 - off_atlas) * (1.0 - clamp(wet, 0.0, 1.0));
+	BACKLIGHT = vec3(rt_shadow, rt_ao, grass_sheen_mask);
 }
 
 void light() {
-	float cosine = max(dot(NORMAL,LIGHT),0.);
-	float tones = .44*smoothstep(.04,.31,cosine)+.52*smoothstep(.31,.83,cosine);
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (mix(cosine,tones,.20)/PI);
-	// Scatter nearby sunlit ground into the occluded side of the caster.
-	// The returning light is broader and cooler than the direct beam.
+	float rt_shadow = BACKLIGHT.x;
+	float rt_ao = BACKLIGHT.y;
+	float grass_sheen_mask = BACKLIGHT.z;
+	float cosine = max(dot(NORMAL, LIGHT), 0.);
+	float tones = .42 * smoothstep(.03, .29, cosine) + .54 * smoothstep(.30, .82, cosine);
+	float eff_atten = LIGHT_IS_DIRECTIONAL ? min(ATTENUATION, rt_shadow) : ATTENUATION;
+	DIFFUSE_LIGHT += LIGHT_COLOR * eff_atten * (mix(cosine, tones, .24) / PI);
+	// Subtle cool cobalt-emerald sky scatter inside cast shadows (~4:1 Endfield contrast).
 	if (LIGHT_IS_DIRECTIONAL) {
-		float shade=(1.-ATTENUATION)*(.54+.46*cosine);
-		vec3 return_light=mix(vec3(.108,.177,.264),vec3(.219,.180,.172),genso_key_path.w);
-		DIFFUSE_LIGHT += shade*return_light*(.55+.45*genso_daylight);
+		float shade = (1. - eff_atten) * (.52 + .48 * cosine);
+		vec3 return_light = mix(vec3(.078, .165, .285), vec3(.215, .175, .155), genso_key_path.w);
+		DIFFUSE_LIGHT += shade * return_light * (.54 + .46 * genso_daylight) * 0.28 * mix(0.45, 1.0, rt_ao);
 	}
-	// A wide, softly clipped highlight makes damp sand satin instead of
-	// mirror-like. No secondary lighting or per-light texture reads.
-	if (ROUGHNESS < .91) {
-		vec3 half_angle = normalize(VIEW + LIGHT);
-		float sheen = smoothstep(.86,.994,max(0.,dot(NORMAL, half_angle)));
-		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sheen*cosine*(.98-ROUGHNESS)*.26;
+	// GGX microfacet specular across dirt trails, pebbles, rocks, shrine pavers & wet shore.
+	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	vec3 half_angle = normalize(VIEW + LIGHT);
+	float ndh = max(0.0, dot(NORMAL, half_angle));
+	if (ROUGHNESS < .82 && cosine > 0.001) {
+		float a2 = max(0.004, ROUGHNESS * ROUGHNESS);
+		a2 = a2 * a2;
+		float denom = ndh * ndh * (a2 - 1.0) + 1.0;
+		float d_ggx = a2 / max(0.001, PI * denom * denom);
+		float f0 = mix(0.036, 0.062, clamp(1.0 - ROUGHNESS, 0.0, 1.0));
+		float f_schlick = f0 + (1.0 - f0) * pow(1.0 - max(0.0, dot(half_angle, VIEW)), 5.0);
+		float spec_gain = min(d_ggx * f_schlick * 0.24, 0.55) * cosine;
+		SPECULAR_LIGHT += (LIGHT_COLOR / PI) * eff_atten * spec_gain * (1.0 - ROUGHNESS * 0.65);
+	}
+	// Endfield Charlie/Velvet grazing grass forward-scatter sheen on sunlit meadows (1/PI normalized).
+	if (grass_sheen_mask > 0.02 && cosine > 0.01) {
+		float rim = pow(1.0 - ndv, 3.0);
+		float fwd = 0.30 + 0.70 * pow(max(0.0, dot(-VIEW, LIGHT)), 2.4);
+		SPECULAR_LIGHT += (LIGHT_COLOR / PI) * eff_atten * vec3(1.05, 0.98, 0.65) * (rim * fwd * 0.055 * grass_sheen_mask);
 	}
 }
