@@ -113,6 +113,10 @@ func request_exit() -> void:
 	var now := Time.get_ticks_msec()
 	if now-_last_request < 250: return
 	_last_request = now
+	var atlas := get_tree().get_first_node_in_group("travel_atlas")
+	if is_instance_valid(atlas) and atlas.is_visible_in_tree():
+		atlas.dismiss()
+		return
 	if is_instance_valid(_exit_layer):
 		_cancel_exit()
 		return

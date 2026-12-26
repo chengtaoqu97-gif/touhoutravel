@@ -1,5 +1,13 @@
 # AI_CONTEXT
 
+## v0.49.0 · 柳桥人家（Godot 4.6.3 Compatibility）
+
+- [游玩说明及实景](docs/release-v0.49.0.md)。源码基于 83f23de 的 Gemini v0.48.0 同步，网页从 v45.0 升至 v49.0，Android Parallel 版本码 490。包名、签名、存档键和 26 座魔法阵 ID 沿用 480。保留红美铃导入模型及署名，继续使用 compact_gles.py 和 16 KB 对齐。
+- 人间之里中心 (-2520, -900)，地面高度 18.4 米。村区 224 × 208 米，四角各裁 18 米的等腰直角三角形，面积 45,944 平方米，不计村外食堂和太鼓桥。运河街区用 Gensokyo 3D v0.1.0 的 02-Human-Village 外观改造，保留原版城门、外围建筑与外部过河路线，不开放新室内。来源、许可及重建见 [tools/village](tools/village/README.md)。
+- architecture/village/blocks.gd 是建筑占地、高度、碰撞、地图和探针的共同数据。Site.CROSSINGS 为三座桥，龙神像广场沿用 village_plaza，480 存档落入新建筑时放到柳桥南岸。canal0 为主体，canal1 为近景，canal2 为远景。低档在 123 米裁掉细节，235 米外切远景，回程留 25 米缓冲。四组 MultiMesh 行人共 20 条路线，远处和夜间减量，无独立物理和动态灯。
+- 点击小地图或按 M 打开 scripts/ui/travel_atlas.gd，触摸拖动和双指缩放，电脑支持鼠标拖动及滚轮。安卓返回键和网页后退先收地图。网页保留原有导览，Shift+M 收起小地图。更新地名后留意 Atlas.otf 字体子集。
+- 回归命令为 `godot --headless --path godot --script ../tests/village_atlas.gd`，检查面积、通行、交互点和地图坐标。另跑 visual_budget、danmaku_readability、v39_shore_flight。Android 已校验签名和对齐，尚未真机测试。
+
 ## v0.48.0 · Gemini 并行版同步
 
 - 来源为用户提供的并行版 APK（480），SHA-256 为 35be2594d592a1f3087766f49d2671162e3cd57a1f467f01f4a55cd9e8c09c76，签名与 450 一致。以 fcbe204 为基础按差异还原变更脚本、着色器、树冠和湖面探针，保留其他工程源码。重新导出的脚本字节码逐个比对，只有 human_village.gd 因模型路径不同而变化。没有收到原始工程或建模文件。

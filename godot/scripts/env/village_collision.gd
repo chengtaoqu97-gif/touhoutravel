@@ -15,9 +15,7 @@ var envelope: AABB
 
 func configure() -> void:
 	pieces.clear()
-	_build_plaza_and_watchtower()
-	_build_inner_blocks()
-	_build_hieda_compound()
+	_canal_quarter()
 	_build_south_market_and_gates()
 	_build_outer_cottages()
 	_build_izakaya_ne()
@@ -91,76 +89,24 @@ func _house(x: float, z: float, w: float, d: float, wall_h: float, roof_top: flo
 	var rd1:= 0.45 if ridge_along_x else (d * 0.48)
 	_hip(x, z, base_y + wall_h - 0.05, base_y + roof_top, w + 1.1, d + 1.1, rw1, rd1, yaw)
 
-func _build_plaza_and_watchtower() -> void:
-
-	_round(0.0, 0.0, 0.35, 2.75, 2.65, 2.25, 8)
-	_round(0.0, 0.0, 2.7, 6.85, 1.55, 0.85, 8)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			_box(sx * 9.6, sz * 9.6, 1.15, 1.15, 0.0, 2.95)
-
-	_box(-13.5, 15.0, 4.2, 1.7, 0.0, 3.55)
-	_box(13.5, 15.0, 2.2, 1.8, 0.0, 1.15)
-	_hip(13.5, 15.0, 2.65, 3.85, 4.3, 3.7, 1.6, 0.4)
-
-
-	for lx: float in [-1.0, 1.0]:
-		for lz: float in [-1.0, 1.0]:
-			_box(-21.5 + lx * 2.55, 29.5 + lz * 2.55, 0.85, 0.85, 0.0, 11.2)
-	_hip(-21.5, 29.5, 11.0, 18.4, 5.2, 5.2, 3.9, 3.9)
-	_box(-21.5, 29.5, 4.8, 4.8, 18.2, 19.6)
-	_hip(-21.5, 29.5, 21.0, 24.6, 6.0, 6.0, 0.5, 0.5)
-
-func _build_inner_blocks() -> void:
-
-	_house(25.0, 21.0, 18.0, 14.0, 6.8, 11.2, true)
-	_house(46.5, 18.5, 13.5, 11.5, 5.4, 8.8, true)
-	_house(62.5, 19.0, 12.5, 12.0, 5.8, 9.4, false)
-	_house(44.0, 34.5, 15.0, 10.5, 4.8, 8.0, true)
-	_house(62.0, 34.5, 13.0, 10.5, 5.2, 8.5, true)
-
-
-	_house(27.5, -21.5, 20.0, 15.0, 7.2, 11.8, true)
-	_box(15.8, -16.5, 2.4, 3.6, 0.0, 2.3)
-	_house(49.5, -18.0, 14.0, 11.0, 4.9, 8.1, true)
-	_house(64.5, -18.5, 11.5, 11.5, 5.5, 8.9, false)
-	_house(48.0, -34.0, 15.5, 10.5, 5.6, 9.0, true)
-	_house(64.0, -34.0, 11.5, 10.5, 4.8, 7.9, true)
-
-
-	_house(-27.5, 16.5, 13.5, 10.0, 4.4, 7.6, true)
-	_box(-16.8, 16.0, 2.2, 1.5, 0.0, 0.65)
-	_box(-16.8, 22.0, 2.2, 1.5, 0.0, 0.65)
-	_house(-46.5, 18.5, 14.5, 11.5, 5.0, 8.4, true)
-	_house(-63.0, 18.5, 12.5, 11.5, 5.6, 9.1, false)
-	_house(-44.0, 34.5, 15.0, 10.5, 4.7, 7.8, true)
-	_house(-62.0, 34.5, 13.5, 10.5, 5.1, 8.3, true)
-
-
-	_house(-46.0, -26.5, 26.0, 14.5, 5.6, 10.2, true)
-	_house(-24.5, -24.0, 11.0, 13.0, 5.0, 8.4, false)
-	_along(Vector2(-64.0, -11.8), Vector2(-49.2, -11.8), 0.65, 0.0, 2.45)
-	_along(Vector2(-42.8, -11.8), Vector2(-18.0, -11.8), 0.65, 0.0, 2.45)
-
-func _build_hieda_compound() -> void:
-
-	_box(-7.8, -58.0, 8.8, 6.2, 0.0, 5.4)
-	_box(7.8, -58.0, 8.8, 6.2, 0.0, 5.4)
-	_box(0.0, -58.0, 24.0, 6.4, 4.35, 5.6)
-	_hip(0.0, -58.0, 5.5, 9.2, 25.4, 7.6, 12.0, 0.5)
-
-	_along(Vector2(-46.0, -58.0), Vector2(-12.2, -58.0), 0.8, 0.0, 3.15)
-	_along(Vector2(12.2, -58.0), Vector2(46.0, -58.0), 0.8, 0.0, 3.15)
-	_along(Vector2(-46.0, -58.0), Vector2(-46.0, -94.0), 0.8, 0.0, 3.15)
-	_along(Vector2(46.0, -58.0), Vector2(46.0, -94.0), 0.8, 0.0, 3.15)
-	_along(Vector2(-46.0, -94.0), Vector2(46.0, -94.0), 0.8, 0.0, 3.15)
-
-	_house(0.0, -81.0, 34.0, 16.0, 6.8, 12.6, true)
-	_house(32.0, -76.0, 11.5, 13.5, 7.0, 10.8, false)
-	_house(-32.0, -76.0, 11.5, 13.5, 7.0, 10.8, false)
-
-	_house(58.0, -74.0, 14.0, 12.0, 5.2, 8.6, true)
-	_house(-58.0, -74.0, 14.0, 12.0, 5.2, 8.6, true)
+func _canal_quarter() -> void:
+	for block: Array in Site.Blocks.HOUSES:
+		_house(block[0],block[1],block[2],block[3],block[4],block[5],block[2]>=block[3])
+	for x: float in [-58.,58.]:
+		_house(x,-74.,14.,12.,5.2,8.6)
+	_round(-25.65,2.88,-.25,3.85,1.72,.85)
+	_box(-8.5,2.7,3.1,.65,-.25,2.25)
+	_box(19.9,34.2,3.25,3.25,-.25,15.5)
+	# Foot traffic crosses on the three bridge decks. The channel is shallow and
+	# entirely above lake level, with no connection to the underwater controller.
+	var edge := Site.CHANNEL.position.x
+	for x: float in Site.CROSSINGS:
+		var span := 1.95 if x==3.84 else 1.52
+		_box((edge+x-span)*.5,14.08,x-span-edge,11.4,-1.,.26)
+		for side in [-1,1]:
+			_box(x+side*span,14.08,.20,11.78,-.4,1.43)
+		edge = x+span
+	_box((edge+69.)*.5,14.08,69.-edge,11.4,-1.,.26)
 
 func _build_south_market_and_gates() -> void:
 
@@ -228,14 +174,11 @@ func walk_height(world_pos: Vector3) -> float:
 		var zc:= clampf(q.y, Site.BRIDGE_NORTH_Z, Site.BRIDGE_SOUTH_Z)
 		return Site.bridge_deck_height(zc)
 
-	var oct:= maxf(maxf(absf(q.x), absf(q.y)), (absf(q.x) + absf(q.y)) * 0.70710678)
-	if oct < 7.35:
-		if oct < 5.85:
-			return Site.DECK + 0.36
-		return Site.DECK + 0.18
-
-	if q.x >= -58.8 and q.x <= -33.2 and q.y >= -19.3 and q.y <= -17.3:
-		return Site.DECK + 0.44
+	for x: float in Site.CROSSINGS:
+		if absf(q.x-x)<2.28 and absf(q.y-14.08)<6.55:
+			var u := (q.y-14.08)/6.55
+			return Site.DECK+(.56 if x==3.84 else .30)*(1.-u*u)
+	if Site.on_deck(q+Site.ORIGIN): return Site.DECK
 	return -1000.0
 
 func contains(local_point: Vector3) -> bool:

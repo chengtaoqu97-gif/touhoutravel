@@ -4,11 +4,14 @@ extends RefCounted
 
 
 
+const Blocks = preload("res://architecture/village/blocks.gd")
+const CHANNEL := Rect2(-69.,8.35,138.,11.46)
+const CROSSINGS := [-28.16,3.84,40.96]
 const ORIGIN:= Vector2(-2520.0, -900.0)
 const DECK:= 18.4
 
-const HALF_WIDTH:= 108.0
-const HALF_DEPTH:= 102.0
+const HALF_WIDTH:= 112.0
+const HALF_DEPTH:= 104.0
 const REAR:= - HALF_DEPTH
 const FRONT:= HALF_DEPTH
 const CUT:= 18.0

@@ -31,7 +31,7 @@ const DEFINITIONS := [
 	{"id": "meadow_west", "name": "河谷原野 · 西谷小径", "short": "西谷小径", "xz": Vector2(-1280, 630)},
 	{"id": "meadow_east", "name": "河谷原野 · 东谷参道", "short": "东谷参道", "xz": Vector2(1260, 760)},
 	{"id": "meadow_north", "name": "河谷原野 · 北谷登山路", "short": "北谷登山路", "xz": Vector2(-3550, -1030)},
-	{"id": "village_plaza", "name": "人间之里 · 龙神像广场", "short": "龙神像广场", "xz": Vector2(-2520, -862)},
+	{"id": "village_plaza", "name": "人间之里 · 龙神像广场", "short": "龙神像广场", "xz": Vector2(-2542, -894)},
 	{"id": "village_izakaya", "name": "人间之里 · 夜雀食堂", "short": "夜雀食堂", "xz": Vector2(-2400, -974)},
 	{"id": "village_bridge", "name": "人间之里 · 南门太鼓桥", "short": "南门太鼓桥", "xz": Vector2(-2520, -478)},
 ]

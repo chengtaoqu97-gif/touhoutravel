@@ -12,6 +12,7 @@ const UI_PATH := "user://ui.cfg"
 const REGIONS:= {"forest": "魔法森林", "lake": "雾之湖", "shrine": "博丽神社", "village": "人间之里", "ridge": "妖怪之山"}
 const THEMES := ["stg","note","wa","classic"]
 const THEME_NAMES := {"stg":"原作","note":"手账","wa":"和风","classic":"经典"}
+const ATLAS_FONT := preload("res://scripts/ui/Atlas.otf")
 const ROUTE_FONT := preload("res://scripts/mobile/Routes.otf")
 const BODY_FONT := preload("res://scripts/mobile/NativeHud.otf")
 const MANOR_FONT := preload("res://scripts/interior/scarlet_ui.otf")
@@ -375,7 +376,7 @@ func _title_font() -> Font:
 func _route_font(base: Font) -> Font:
 	var result := FontVariation.new()
 	result.base_font = base
-	result.fallbacks = [ROUTE_FONT]
+	result.fallbacks = [ROUTE_FONT,ATLAS_FONT]
 	return result
 
 func _text_font() -> Font:
@@ -473,6 +474,14 @@ func _build_compass() -> void:
 	minimap.custom_minimum_size = Vector2.ONE*MiniMap.RADIUS*2.
 	minimap.visible = not minimap_collapsed
 	top.add_child(minimap)
+	var open_map := Button.new()
+	open_map.flat = true
+	open_map.focus_mode = Control.FOCUS_NONE
+	open_map.accessibility_name = "打开幻想乡地图"
+	minimap.add_child(open_map)
+	open_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_register(open_map,func():
+		if indoor_mode=="outside" and not bag.visible and not menu_panel.visible: world._command(["atlas"]))
 	var north := _hud_text(minimap,13)
 	north.text = "N"
 	north.position = Vector2(MiniMap.RADIUS-5.,-4.)
@@ -593,7 +602,7 @@ func _build() -> void:
 	indoor_title.fallbacks = [LIBRARY_FONT, MANOR_FONT, ROUTE_FONT, preload("res://scripts/ui/JourneyUI.otf")]
 	hud_font = FontVariation.new()
 	hud_font.base_font = BODY_FONT
-	hud_font.fallbacks = [indoor_title,ROUTE_FONT]
+	hud_font.fallbacks = [indoor_title,ROUTE_FONT,ATLAS_FONT]
 	_safe_area.call_deferred()
 
 	_build_compass()
@@ -853,7 +862,8 @@ func _build() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	menu_rows.add_child(grid)
 	outdoor_menu.clear()
-	outdoor_menu.append(_menu_item(grid,"地图","map",_toggle_starts))
+	outdoor_menu.append(_menu_item(grid,"地图","map",func(): world._command(["atlas"])))
+	outdoor_menu.append(_menu_item(grid,"选择起点","map",_toggle_starts))
 	outdoor_menu.append(_menu_item(grid,"留影","photo",func(): world._command(["photo",0])))
 	outdoor_menu.append(_menu_item(grid,"昼夜","clock",_clock_preview))
 	camera_button = _menu_item(grid,"第一人称" if first_person else "第三人称","camera",func(): world._command(["camera",not (world.mansion_visit.first_person if indoor_mode != "outside" and is_instance_valid(world.mansion_visit) else world.pilot.first_person)]))
@@ -1338,11 +1348,11 @@ func hint(value: String) -> void:
 	var gate := value.contains("红美铃")
 	var regular := _title_font() if ui_theme in ["wa","note"] else BODY_FONT
 	var indoors := indoor_mode != "outside"
-	interact_button.add_theme_font_override("font", indoor_title if indoors else (MANOR_FONT if value.contains("红魔馆") else (GATE_FONT if gate else regular)))
+	interact_button.add_theme_font_override("font", indoor_title if indoors else (MANOR_FONT if value.contains("红魔馆") else (GATE_FONT if gate else _route_font(regular))))
 	interact_button.text = ("采 · " + value) if not indoors and not gate and ui_theme != "classic" and not value.is_empty() else value
 	interact_button.visible = not value.is_empty()
 func message(value: String) -> void:
-	toast.add_theme_font_override("font", GATE_FONT if value.contains("华彩乱战") else (_title_font() if ui_theme=="wa" else _text_font()))
+	toast.add_theme_font_override("font", GATE_FONT if value.contains("华彩乱战") else _route_font(_title_font() if ui_theme=="wa" else _text_font()))
 	toast.text = value
 	_animate_show(toast_box)
 	toast_timer.start(2.9)

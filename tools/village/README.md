@@ -1,0 +1,30 @@
+# 重建人间之里外观
+
+游戏已包含转换后的资源，日常导出无需安装 Blender。模型来自 Chaotic Pendulum 的 [Gensokyo 3D v0.1.0](https://github.com/Chaotic-Pendulum/Gensokyo-3D/releases/tag/v0.1.0) 发行包 [02-Human-Village.zip](https://github.com/Chaotic-Pendulum/Gensokyo-3D/releases/download/v0.1.0/02-Human-Village.zip)，SHA-256 为 `7c103c6d20dd5622b21b91290300ecd93a979879f567a3166a8e8174ce8d5c4e`。
+
+采用公开发行页与[版权声明](https://github.com/Chaotic-Pendulum/Gensokyo-3D/blob/0f4b4c13c4bd850d8136ff0e98b4234c78c7b6a1/NOTICE.md)中针对团队原创内容的 MIT 许可。包内 NOTICE.txt 另有私有审阅字样。只抽取本项目所需的建筑外观几何，使用本项目的材质、光照、植被表现和碰撞。保留 [MIT 及字体许可](../../godot/architecture/village/LICENSE.txt)，不在仓库中另发原始工程。
+
+## 操作
+
+使用 Python、bpy 5.2.1、NumPy、SciPy、Pillow 和 Godot 4.6.3。先解压原工程，设置环境变量 `BLEND` 为 .blend 文件的绝对路径。在仓库根目录执行下列命令。最后三步写入工作区，运行前注意保存本地美术改动。
+
+```bash
+set -eu
+repo="$PWD"
+scratch="$(mktemp -d)"
+for f in human_village.scn human_village_far.scn; do
+    git show "83f23de:godot/architecture/village/$f" > "$scratch/$f"
+done
+(
+    cd "$scratch"
+    python3 "$repo/tools/village/extract.py" "$BLEND"
+    python3 "$repo/tools/village/bake.py"
+)
+godot --headless --path godot --script ../tools/village/pack.gd -- "$scratch"
+cp "$scratch/blocks.gd" godot/architecture/village/
+python3 tools/village_probes.py
+```
+
+提取阶段关闭工程脚本执行。烘焙阶段把 Blender 的 Z 轴转换成 Godot 的 Y 轴，按店面墙体范围重建轻量墙面及外圈民居，合并屋顶、窗格、桥梁、招牌和垂柳。顶点色 RGB 表示色板，A 存放材质编号除以 10，配套着色器是 canal.gdshader。打包阶段从 480 原始场景保留外围，避免和运河商铺重叠。每次从 83f23de 的两份场景开始，勿将已经裁过的文件再次作为原件。
+
+线路及法阵改动后运行 `godot --headless --path godot --script ../tests/village_atlas.gd` 检查通行和地图定位。当前测试覆盖 20 条路线、关键互动点、面积和坐标变换。

@@ -128,6 +128,8 @@ var pack := Inventory.new()
 var progress_loaded := false
 var resume_pose := {}
 var journey_overlay: CanvasLayer
+const TravelAtlas = preload("res://scripts/ui/travel_atlas.gd")
+var atlas: TravelAtlas
 var journal_snapshot := {}
 var boss_chats := {}
 var overview := false
@@ -324,6 +326,14 @@ func _close_rhythm() -> void:
 
 func _command(args: Array) -> void:
 	if args.is_empty(): return
+	if args[0] == "atlas_close":
+		if is_instance_valid(atlas): atlas.dismiss()
+		return
+	if args[0] == "atlas":
+		if not (paused or suspended or dialogue_active or is_instance_valid(mansion_visit)):
+			_open_journey_panel("atlas")
+		return
+	if is_instance_valid(atlas) and args[0] == "pause" and not args[1]: return
 	if args[0] == "exit_save":
 		if progress_loaded: _sync_journal()
 		return
@@ -542,7 +552,7 @@ func _command(args: Array) -> void:
 func _build(id:String) -> void:
 	if not is_instance_valid(land) or low!=last_low:
 		_assemble_world()
-	var origins:= {"forest": geo.forest_entry, "lake": geo.lake_spawn, "shrine": Geography.SHRINE + Vector2(29, 39), "village": Geography.VILLAGE + Vector2(0, 26)}
+	var origins:= {"forest": geo.forest_entry, "lake": geo.lake_spawn, "shrine": Geography.SHRINE + Vector2(29, 39), "village": Geography.VILLAGE + Vector2(3.84, 24.2)}
 	var p:Vector2=origins.get(id,origins.lake)
 	var target:Vector3
 	var seat:=geo.point(p)
@@ -554,7 +564,7 @@ func _build(id:String) -> void:
 	elif id=="shrine":
 		target=shrine.position+Vector3(14.5,2.3,-14.0)
 	elif id == "village":
-		target = Vector3(Geography.VILLAGE.x, Geography.Village.DECK + 4.2, Geography.VILLAGE.y)
+		target = Vector3(Geography.VILLAGE.x, Geography.Village.DECK + 2.9, Geography.VILLAGE.y)
 	else:
 		if pilot.mounted:seat.y+=2.
 		target=Vector3(-152,17,seat.z-525)
@@ -599,6 +609,10 @@ func _restore_position() -> void:
 	if not bounds.has_point(Vector2(p.x,p.z)): return
 	var flying: bool = data.get("mounted",false)==true
 	var base := _camera_floor(p) if flying else _land_floor(p)
+	if is_instance_valid(village) and Geography.Village.on_deck(Vector2(p.x,p.z)) and village.blocks(Vector3(p.x,maxf(base,p.y) if flying else base,p.z)):
+		# A 480 save can land inside a newly placed shop.
+		p = village.position + Vector3(3.84,0.,24.2)
+		base = village.position.y
 	if not flying and _walk_blocked(Vector3(p.x,base,p.z)): return
 	p.y = clampf(p.y,base+MODEL_CLEARANCE,6200.) if flying else base
 	pilot.set_mounted(flying)
@@ -1047,16 +1061,16 @@ func _village() -> void:
 	var orig:= Geography.VILLAGE
 
 	var plaza_trees:= [
-		[Vector2(-19.5, -19.0), Nature.TREE_BLOSSOM, 7.6],
-		[Vector2(19.5, -19.0), Nature.TREE_MAPLE, 7.4],
-		[Vector2(-19.5, 19.0), Nature.TREE_MAPLE, 7.2],
-		[Vector2(19.5, 19.0), Nature.TREE_BLOSSOM, 7.8],
-		[Vector2(-56.5, -15.5), Nature.TREE_BLOSSOM, 7.0],
-		[Vector2(-35.5, -15.5), Nature.TREE_BLOSSOM, 6.8],
-		[Vector2(-18.5, -67.0), 0, 9.2],
-		[Vector2(18.5, -67.0), Nature.TREE_MAPLE, 8.6],
-		[Vector2(-39.5, -88.0), 0, 10.5],
-		[Vector2(39.5, -88.0), 0, 10.2],
+		[Vector2(-73., -19.), Nature.TREE_BLOSSOM, 8.6],
+		[Vector2(72., -19.), Nature.TREE_MAPLE, 7.4],
+		[Vector2(-73., 34.), Nature.TREE_MAPLE, 7.2],
+		[Vector2(72., 34.), Nature.TREE_BLOSSOM, 7.8],
+		[Vector2(-75., -74.), Nature.TREE_BLOSSOM, 8.],
+		[Vector2(75., -74.), 0, 8.6],
+		[Vector2(-46., -72.), 0, 9.2],
+		[Vector2(46., -72.), Nature.TREE_MAPLE, 8.6],
+		[Vector2(-84., -88.), 0, 10.5],
+		[Vector2(84., -88.), 0, 10.2],
 	]
 	for entry: Array in plaza_trees:
 		var uv: Vector2 = orig + (entry[0] as Vector2)
@@ -1085,10 +1099,10 @@ func _village() -> void:
 		nature.add_tree(geo.point(g_uv), vrng.randf_range(9.5, 15.2), pal)
 	nature.rng.state = held_seed
 
-	places.append({"action": "village_dragon", "pos": Vector3(orig.x, Geography.Village.DECK + 1.4, orig.y + 4.4), "text": "参拜中央龙神像"})
+	places.append({"action": "village_dragon", "pos": Vector3(orig.x-25.65, Geography.Village.DECK + 1.4, orig.y + 4.8), "text": "参拜龙神像"})
 	places.append({"action": "village_izakaya", "pos": Vector3(orig.x + 137.0, Geography.Village.IZAKAYA_DECK + 1.3, orig.y - 88.0), "text": "在夜雀食堂点一份炭烤八目鳗"})
-	places.append({"action": "village_suzunaan", "pos": Vector3(orig.x + 25.0, Geography.Village.DECK + 1.4, orig.y + 12.6), "text": "查看铃奈庵借书橱窗"})
-	places.append({"action": "village_notice", "pos": Vector3(orig.x - 13.5, Geography.Village.DECK + 1.4, orig.y + 16.4), "text": "阅读人间之里高札场布告"})
+	places.append({"action": "village_suzunaan", "pos": Vector3(orig.x, Geography.Village.DECK + 1.4, orig.y + 1.95), "text": "查看铃奈庵借书橱窗"})
+	places.append({"action": "village_notice", "pos": Vector3(orig.x - 8.5, Geography.Village.DECK + 1.4, orig.y + 3.35), "text": "阅读人间之里高札场布告"})
 
 func _instantiate_rider(path:String) -> Node3D:
 	if not ResourceLoader.exists(path):
@@ -1864,11 +1878,16 @@ func _interact() -> void:
 				api.message("铃奈庵橱窗摆着新到的外来书与妖魔绘卷 · 小铃似乎正在里屋整理书架。")
 		"village_notice":
 			if api:
-				api.message("高札场布告：北通稗田邸、西邻寺子屋与火见橹、东接铃奈庵与鲵吞亭，出东北竹林即夜雀食堂，南跨太鼓大桥可往魔法森林。")
+				api.message("高札场布告：北通稗田邸与寺子屋，柳桥北岸是铃奈庵，南岸是鲵吞亭与火见橹，出东北竹林即夜雀食堂，南跨太鼓大桥可往魔法森林。")
 	_nearby()
 
 func _input(e:InputEvent) -> void:
 	if paused or suspended or dialogue_active:return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M and not e.shift_pressed:
+		if not _native_ui or (api.root.visible and not api.bag.visible and not api.menu_panel.visible):
+			_command(["atlas"])
+			get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_I,KEY_TAB]:
 		_command(["combat","autolock" if e.keycode == KEY_I else "switch_lock"])
 		get_viewport().set_input_as_handled()
@@ -1981,6 +2000,7 @@ func _process(dt:float) -> void:
 	_advance_world_clock(dt)
 	if is_instance_valid(scarlet): scarlet.set_world_time(world_time)
 	if clouds: clouds.advance(world_time, dt)
+	if is_instance_valid(village): village.residents.step(dt,cam.global_position,world_time>450. or world_time<48.,low)
 	if not pack.rest_seconds.is_empty():
 		var returned := pack.advance_rest(dt)
 		if "rumia" in returned:combat.rumia.revive()
@@ -2508,12 +2528,18 @@ func _open_journey_panel(kind: String, id := "") -> void:
 		if not _social_available(): return
 		var host := _social_host(id)
 		if host == null or not host.can_rematch() or _interaction_score(_social_point(id,host),7.) == INF: return
-	elif not api: return
+	elif not api and kind != "atlas": return
 	if kind == "photo" and (chests.is_locking_player() or pilot.is_summoning()): return
 	_set_tour(false)
 	_command(["pause",true])
-	if api: api.photoMode(true)
-	Input.emulate_mouse_from_touch = true
+	if kind == "atlas":
+		touch_move = Vector2.ZERO
+		touch_rise = 0.
+		if _native_ui: api.release_controls()
+	if api:
+		if kind == "atlas" and OS.has_feature("web"): api.atlasMode(true)
+		else: api.photoMode(true)
+	Input.emulate_mouse_from_touch = kind != "atlas"
 	journey_overlay = CanvasLayer.new()
 	journey_overlay.layer = 50
 	add_child(journey_overlay)
@@ -2533,7 +2559,12 @@ func _open_journey_panel(kind: String, id := "") -> void:
 	surface.tree_exiting.connect(func(): metrics.size_changed.disconnect(fit))
 	metrics.size_changed.connect(fit)
 	fit.call()
-	if kind == "save":
+	if kind == "atlas":
+		atlas = TravelAtlas.new()
+		atlas.setup(self)
+		surface.add_child(atlas)
+		atlas.closed.connect(_close_journey_panel)
+	elif kind == "save":
 		var slots := preload("res://scripts/ui/save_slots.gd").new()
 		slots.writing = true
 		surface.add_child(slots)
@@ -2576,8 +2607,12 @@ func _close_journey_panel() -> void:
 	journey_overlay.queue_free()
 	journey_overlay = null
 	Input.emulate_mouse_from_touch = not _native_ui
-	if api: api.photoMode(false)
+	var was_atlas := is_instance_valid(atlas)
+	atlas = null
 	_command(["pause",false])
+	if api:
+		if was_atlas and OS.has_feature("web"): api.atlasMode(false)
+		else: api.photoMode(false)
 
 func _save_photo() -> bool:
 	await RenderingServer.frame_post_draw

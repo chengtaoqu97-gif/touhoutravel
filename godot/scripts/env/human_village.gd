@@ -24,6 +24,7 @@ const FINISH_MAP:= {
 	"Chochin lantern glow": 7,
 }
 
+var residents := preload("res://scripts/env/villagers.gd").new()
 var _colliders:= Colliders.new()
 var near_view: Node3D
 var far_view: Node3D
@@ -31,6 +32,9 @@ var view: Camera3D
 var mesh_bounds:= AABB()
 var lantern_lights: Array[OmniLight3D] = []
 var _old_far:= false
+var _canal: MeshInstance3D
+var _distant: MeshInstance3D
+var _switch_m := 375.
 var _clock:= 0.0
 
 func place(camera: Camera3D, low_cost: bool = false) -> bool:
@@ -44,7 +48,32 @@ func place(camera: Camera3D, low_cost: bool = false) -> bool:
 		push_error("Human Village model has no measurable meshes")
 		return false
 	far_view = _read(MODEL_FAR, "HumanVillageFar", false)
+	var finish := ShaderMaterial.new()
+	finish.shader = preload("res://shaders/canal.gdshader")
+	finish.set_shader_parameter("brush", PATINA)
+	# Scaled exterior meshes from Chaotic Pendulum, Gensokyo 3D, 02-Human-Village.
+	# Keep the bridge LOD independent of the town. It extends 350 m south.
+	if low_cost:
+		_switch_m = 235.
+	for tier in 3:
+		var quarter := MeshInstance3D.new()
+		quarter.name = ["Canal","CanalDetail","CanalDistant"][tier]
+		quarter.mesh = load("res://architecture/village/canal%d.res" % tier)
+		quarter.material_override = finish
+		quarter.layers |= 4
+		if tier == 0:
+			_canal = quarter
+		elif tier == 2:
+			_distant = quarter
+			_distant.visible = false
+			_distant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			quarter.visibility_range_end = 123. if low_cost else 196.
+			quarter.visibility_range_end_margin = 8.
+			quarter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(quarter)
 	_colliders.configure()
+	add_child(residents)
 	_setup_night_lights(low_cost)
 	_update_lod()
 	set_process(far_view != null)
@@ -117,10 +146,10 @@ func _apply_far_shaders(node: MeshInstance3D) -> void:
 func _setup_night_lights(low_cost: bool) -> void:
 	lantern_lights.clear()
 	var spots:= [
-		Vector3(0.0, 3.6, 1.5),
+		Vector3(3.84, 3.6, 8.0),
 		Vector3(140.0, Site.IZAKAYA_DECK - Site.DECK + 3.2, -92.5),
-		Vector3(24.0, 3.4, -12.5),
-		Vector3(19.0, 3.5, 13.5),
+		Vector3(-25., 3.4, 5.),
+		Vector3(13., 3.5, 26.),
 		Vector3(0.0, 4.6, 98.0),
 		Vector3(0.0, Site.BRIDGE_CROWN_Y - Site.DECK + 3.0, 351.0),
 	]
@@ -176,6 +205,9 @@ func _update_lod() -> void:
 		return
 	var threshold:= SHOW_NEAR if _old_far else SHOW_FAR
 	var d_plaza:= view.global_position.distance_squared_to(global_position + Vector3(0.0, 6.0, 0.0))
+	var canal_threshold := _switch_m - (25. if _distant.visible else 0.)
+	_distant.visible = d_plaza > canal_threshold * canal_threshold
+	_canal.visible = not _distant.visible
 	var d_bridge:= view.global_position.distance_squared_to(global_position + Vector3(0.0, -10.0, 351.0))
 	var d_izakaya:= view.global_position.distance_squared_to(global_position + Vector3(140.0, -2.0, -92.0))
 	var min_d2:= minf(d_plaza, minf(d_bridge, d_izakaya))

@@ -116,7 +116,7 @@ float scarlet_height(vec2 q, float atlas_h) {
 }
 
 float village_edge(vec2 q) {
-	vec2 box = abs(q) - vec2(108.0, 102.0);
+	vec2 box = abs(q) - vec2(112.0, 104.0);
 	return max(max(box.x, box.y), (box.x + box.y + 18.0) * 0.70710678);
 }
 
@@ -594,6 +594,11 @@ void fragment() {
 		float v_street = 0.0;
 		float jitter_s = (wash.g - 0.5) * 0.55;
 		if (v_edge < 5.0) {
+			if(abs(vq_f.x)<72.0){
+				float bank=min(abs(vq_f.y-4.5),abs(vq_f.y-24.5));
+				float cross_st=min(abs(vq_f.y+60.),abs(vq_f.y-60.));
+				v_street=max(v_street,1.-smoothstep(3.6,4.6,min(bank,cross_st)+jitter_s));
+			}
 			float plaza_d = max(max(abs(vq_f.x), abs(vq_f.y)) - 22.5, (abs(vq_f.x) + abs(vq_f.y) - 32.0) * 0.70710678);
 			v_street = max(v_street, 1.0 - smoothstep(-0.3, 1.8, plaza_d + jitter_s * 0.5));
 			if (vq_f.y >= -84.0 && vq_f.y <= 105.0) {
