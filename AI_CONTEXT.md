@@ -1,5 +1,9 @@
 # AI_CONTEXT
 
+## v0.49.1 · Android 安装兼容更新
+
+- 仅安卓并行版升至 491，网页沿用 490。Android Parallel 开启 armeabi-v7a，保留 arm64-v8a、x86_64。另提供只带 arm64-v8a 的小包。沿用原证书，两个包同包名、同版本号。保留红美铃模型和署名，运行 compact_gles.py，在签名前执行 zipalign -P 16，开启 v1、v2、v3。检查旧包升级和新装。
+
 ## v0.49.0 · 柳桥人家（Godot 4.6.3 Compatibility）
 
 - [游玩说明及实景](docs/release-v0.49.0.md)。源码基于 83f23de 的 Gemini v0.48.0 同步，网页从 v45.0 升至 v49.0，Android Parallel 版本码 490。包名、签名、存档键和 26 座魔法阵 ID 沿用 480。保留红美铃导入模型及署名，继续使用 compact_gles.py 和 16 KB 对齐。
