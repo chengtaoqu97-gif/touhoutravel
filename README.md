@@ -4,11 +4,23 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.51.0 · 里巷百景**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=510) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.51.0/TouhouTravel-v0.51.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.51.0/TouhouTravel-v0.51.0-ARM64.apk) · [更新详情](docs/release-v0.51.0.md)
+
+基于开源 `Gensokyo 3D` 深度还原人间之里全地标：35+ 间临街町屋原版招牌书法（含雾雨道具店）、稗田邸金字匾额/池泉/36 座夜光石灯笼、寺子屋竹垣与运松庵、可行走的柳桥纳凉川床、东门外田端稻荷祠与朱红鸟居、西门外茅草顶足洗邸（河童旧仓库）、里中井户、四口道标、木构半钟火见橹、龙神像天气联动双眸以及 6 处新增原作地标交互。
+
+## 往期版本
+
+**v0.50.0 · 柳影灯市**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=500) · [安卓通用包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.50.0/TouhouTravel-v0.50.0-Parallel.apk) · [更新详情](docs/release-v0.50.0.md)
+
+精修人间之里的町屋、运河、南市与四种行人模型，分块流式加载 67 组街道细节。
+
+**v0.49.0 · 柳桥人家**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=490) · [更新详情](docs/release-v0.49.0.md)
+
+人间之里水街、三座柳桥、20 条过路行人路线与可拖动全境地图。
+
 **v0.45.0 · 光渡山湖**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=450) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.45.0/TouhouTravel-v0.45.0-Parallel.apk) · [更新详情](docs/release-v0.45.0.md)
 
 调整山脊遮光和林间透光，雾之湖增加沿波面反射方向追踪的近岸树影。强化神社石灯与红魔馆彩窗的反射。可查看[同机位光影对比](docs/release-v0.45.0.md#同机位对比)。
-
-## 往期版本
 
 **v0.44.0 · 星轨读谱**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=440) · [安卓并行版 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.44.0/TouhouTravel-v0.44.0-Parallel.apk) · [更新详情](docs/release-v0.44.0.md)
 

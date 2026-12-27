@@ -447,9 +447,9 @@ def bake_bank(batches, fronds):
         for poly in uv[mask]:
             draw.polygon(poly.reshape(-1).tolist(), 255)
 
-    stamp(occ, (center[:, 1] < 0.51) & (center[:, 1] > 0.10) & (c[:, 3] != 15) & (c[:, 3] != 9))
-    stamp(canopy, (center[:, 1] > 2.75) & (c[:, 3] == 0))
-    stamp(lamps, c[:, 3] == 7)
+    stamp(occ, (center[:, 1] < 0.51) & (center[:, 1] > 0.10) & (c[:, 3] != 15) & (c[:, 3] != 9) & (c[:, 3] != 21))
+    stamp(canopy, (center[:, 1] > 2.75) & ((c[:, 3] == 0) | (c[:, 3] == 20)))
+    stamp(lamps, (c[:, 3] == 7) | (c[:, 3] == 23))
 
     def blur(tex, r):
         return np.float32(tex.filter(ImageFilter.GaussianBlur(r)))

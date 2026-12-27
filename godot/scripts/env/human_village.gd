@@ -176,6 +176,8 @@ func _setup_night_lights(low_cost: bool) -> void:
 		Vector3(13., 3.5, 26.),
 		Vector3(0.0, 4.6, 98.0),
 		Vector3(0.0, Site.BRIDGE_CROWN_Y - Site.DECK + 3.0, 351.0),
+		Vector3(16.5, 3.3, -18.5),
+		Vector3(-11.5, 3.2, -23.0),
 	]
 	var count:= 3 if low_cost else spots.size()
 	for i in count:

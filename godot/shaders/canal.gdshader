@@ -4,6 +4,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, ambient_light_disabled;
 global uniform float genso_daylight;
 global uniform float genso_night;
 global uniform float genso_dusk;
+global uniform float genso_cloud_cover;
 uniform sampler2D brush : repeat_enable,filter_linear_mipmap;
 uniform sampler2D timber : repeat_enable,filter_linear_mipmap;
 uniform sampler2D granite : repeat_enable,filter_linear_mipmap;
@@ -52,6 +53,25 @@ vec3 canal_water(vec3 v, float lamp, vec2 p) {
 	color+=window*vec3(.88,.425,.118)*(.57+.34*wave);
 	color+=smoothstep(.28,.50,n.y+n.x*.28)*vec3(.43,.66,.66)*(.20+.68*day);
 	return color;
+}
+
+// Serene courtyard koi-pond surface for Hieda Mansion garden (泉水).
+vec3 garden_pond(vec3 v, float lamp, vec2 p) {
+	vec2 f=texture(brush,p*.24+vec2(TIME*.010,-TIME*.012)).rg-.5;
+	vec2 b=texture(brush,p*.51+vec2(-TIME*.016,TIME*.014)+f*.06).br-.5;
+	float ripple=sin(length(p-vec2(23.5,-29.2))*4.2-TIME*1.45+f.x*3.5);
+	vec2 n=.5*f+.5*b+vec2(ripple*.06,ripple*.06);
+	float day=genso_daylight;
+	vec3 sky=mix(vec3(.045,.108,.205),vec3(.56,.75,.85),day);
+	sky=mix(sky,vec3(.92,.53,.28),.62*genso_dusk);
+	vec3 jade=mix(vec3(.036,.155,.162),vec3(.125,.355,.295),.48+.7*n.x+.3*b.y);
+	float rim=1.-smoothstep(2.4,4.4,length(p-vec2(23.5,-29.2)));
+	float fres=pow(1.-clamp(v.y,0.,1.),2.2);
+	vec3 col=mix(jade*(.20+.80*day),sky,.22+fres*.56)*mix(.62,1.,rim);
+	// Warm lantern shimmer from surrounding Hieda garden stone lanterns at dusk/night
+	col+=vec3(.92,.50,.18)*lamp*(.14+.22*smoothstep(.12,.48,n.x+n.y));
+	col+=smoothstep(.30,.52,n.y+n.x*.3)*vec3(.42,.64,.60)*(.18+.62*day);
+	return col;
 }
 void fragment(){
 	int k=finish_id;
@@ -136,6 +156,30 @@ void fragment(){
 	}else if(k==12){
 		polish=.37;
 		spec=.43;
+	}else if(k==20){
+		// Weathered rural kayabuki straw thatch roof (足洗邸・河童旧仓库)
+		vec2 straw_uv=vec2(uv.x*3.6,uv.y*0.9);
+		float strands=texture(timber,straw_uv+vec2(0.,g.r*.08)).r;
+		float moss_edge=smoothstep(.48,.78,g.y)*(1.-smoothstep(3.2,5.6,y));
+		wash*=.72+.44*strands;
+		wash=mix(wash,vec3(.26,.34,.21),moss_edge*.48);
+		polish=.92;spec=.08;
+	}else if(k==22){
+		// Canon Dragon Statue weather-reactive eyes (clear pearl -> cloudy sapphire -> dusk/storm crimson)
+		vec3 clear_eye=vec3(.96,.92,.72);
+		vec3 cloud_eye=vec3(.38,.74,.98);
+		vec3 dusk_eye=vec3(.98,.46,.24);
+		vec3 eye_col=mix(clear_eye,cloud_eye,smoothstep(.25,.75,genso_cloud_cover));
+		eye_col=mix(eye_col,dusk_eye,clamp(genso_dusk*.85+genso_night*.45,0.,1.));
+		wash=eye_col*.45;
+		light_color=eye_col*(.78+.48*lamp+.12*sin(TIME*1.8));
+		polish=.18;spec=.90;
+	}else if(k==23){
+		// Stone lantern firebox (石灯籠) flickering warm amber at dusk and night
+		float flicker=.93+.07*sin(TIME*4.3+town.x*1.7+town.z*2.1);
+		wash=mix(vec3(.48,.46,.42),vec3(.95,.72,.38),lamp);
+		light_color=vec3(1.38,.78,.32)*lamp*flicker;
+		polish=.72;
 	}
 	// Warm local fill beneath awnings and at street level, even without real-time shadows.
 	float ao=mix(.73,1.,smoothstep(.0,1.18,y));
@@ -146,6 +190,9 @@ void fragment(){
 	light_color+=wash*vec3(.96,.50,.23)*local_light*(1.-smoothstep(1.8,5.2,y));
 	if(k==8){
 		light_color=canal_water(normalize(eye),lamp,town.xz);
+		wash=vec3(.0);spec=.0;
+	}else if(k==21){
+		light_color=garden_pond(normalize(eye),lamp,town.xz);
 		wash=vec3(.0);spec=.0;
 	}
 	ALBEDO=wash;

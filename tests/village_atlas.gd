@@ -65,8 +65,16 @@ func run() -> void:
 			if shape.contains(Vector3(p.x,y+.1,p.y)) or shape.contains(Vector3(p.x,y+1.,p.y)):
 				check(false,"lane %d crosses obstacle %s"%[j,p])
 				break
-	for p in [Vector2(3.84,24.2),Vector2(-22.,6.),Vector2(-22.,8.2),Vector2(0.,1.95),Vector2(-25.65,4.8),Vector2(-8.5,3.35)]:
+	for p in [
+		Vector2(3.84,24.2),Vector2(-22.,6.),Vector2(-22.,8.2),Vector2(0.,1.95),Vector2(-25.65,4.8),Vector2(-8.5,3.35),
+		Vector2(21.6,1.8),Vector2(12.7,27.1),Vector2(16.5,-17.0),Vector2(-11.5,-21.8),Vector2(77.2,20.8),Vector2(-111.7,23.6),
+		Vector2(19.8,12.2),
+	]:
 		check(not shape.contains(Vector3(p.x,.1,p.y)),"blocked "+str(p))
+	var deck_h := shape.walk_height(Vector3(Site.ORIGIN.x+19.8,0.,Site.ORIGIN.y+12.2))
+	check(absf(deck_h-(Site.DECK+0.17))<0.02,"cooling deck walk height")
+	var kappa_h := shape.walk_height(Vector3(Site.ORIGIN.x-111.7,0.,Site.ORIGIN.y+23.6))
+	check(absf(kappa_h-Site.DECK)<0.05,"kappa warehouse terrace height")
 	var atlas := Atlas.new()
 	atlas.trail = PackedVector2Array([Vector2.ZERO,Vector2.ONE])
 	root.add_child(atlas)

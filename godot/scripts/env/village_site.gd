@@ -26,6 +26,12 @@ const IZAKAYA_DECK:= 14.8
 const IZAKAYA_RADIUS:= 20.0
 const IZAKAYA_MARGIN:= 24.0
 
+const KAPPA_LOCAL:= Vector2(-114.5, 31.0)
+const KAPPA_RADIUS:= 12.5
+const KAPPA_MARGIN:= 18.0
+const INARI_LOCAL:= Vector2(81.5, 20.8)
+const WELL_LOCAL:= Vector2(1.8, -16.8)
+
 
 const BRIDGE_NORTH_Z:= 296.0
 const BRIDGE_SPAN_START_Z:= 308.0
@@ -53,6 +59,9 @@ static func on_deck(p: Vector2) -> bool:
 
 static func izakaya_world() -> Vector2:
 	return ORIGIN + IZAKAYA_LOCAL
+
+static func kappa_world() -> Vector2:
+	return ORIGIN + KAPPA_LOCAL
 
 static func bridge_center_world() -> Vector2:
 	return ORIGIN + Vector2(0.0, (BRIDGE_NORTH_Z + BRIDGE_SOUTH_Z) * 0.5)
@@ -95,6 +104,12 @@ static func height(p: Vector2, base: float) -> float:
 	if d_town < TERRACE_MARGIN:
 		var w_town:= 1.0 - smoothstep(SHOULDER, TERRACE_MARGIN, d_town)
 		y = lerpf(y, DECK - GRADE_DROP, w_town)
+
+
+	var d_kappa:= q.distance_to(KAPPA_LOCAL) - KAPPA_RADIUS
+	if d_kappa < KAPPA_MARGIN:
+		var w_kappa:= 1.0 - smoothstep(0.0, KAPPA_MARGIN, maxf(0.0, d_kappa))
+		y = lerpf(y, DECK - GRADE_DROP, w_kappa)
 
 
 	var d_iza:= q.distance_to(IZAKAYA_LOCAL) - IZAKAYA_RADIUS
@@ -153,6 +168,9 @@ static func street_weight(p: Vector2) -> float:
 		w = maxf(w, 1.0 - smoothstep(3.2, 4.8, ne_path_distance(q)))
 		w = maxf(w, 1.0 - smoothstep(13.5, 17.5, q.distance_to(IZAKAYA_LOCAL)))
 
+	if q.distance_to(KAPPA_LOCAL) < KAPPA_RADIUS + 4.0:
+		w = maxf(w, 1.0 - smoothstep(9.0, 14.0, q.distance_to(KAPPA_LOCAL)))
+
 	if q.y >= 100.0 and q.y <= 304.0:
 		w = maxf(w, 1.0 - smoothstep(5.8, 7.5, absf(q.x)))
 	if q.y >= 398.0 and q.y <= 442.0:
@@ -167,6 +185,8 @@ static func excludes_grass(p: Vector2) -> bool:
 		return true
 	if q.distance_to(IZAKAYA_LOCAL) <= IZAKAYA_RADIUS + 1.5:
 		return true
+	if q.distance_to(KAPPA_LOCAL) <= KAPPA_RADIUS + 2.0:
+		return true
 	return street_weight(p) > 0.22
 
 static func excludes_tree(p: Vector2, crown_margin: float) -> bool:
@@ -176,6 +196,12 @@ static func excludes_tree(p: Vector2, crown_margin: float) -> bool:
 	if edge_distance(q) < crown_margin + 3.0:
 		return true
 	if q.distance_to(IZAKAYA_LOCAL) < IZAKAYA_RADIUS + crown_margin * 0.85:
+		return true
+	if q.distance_to(KAPPA_LOCAL) < KAPPA_RADIUS + crown_margin * 0.85:
+		return true
+	if q.distance_to(INARI_LOCAL) < 4.5 + crown_margin * 0.45:
+		return true
+	if q.distance_to(WELL_LOCAL) < 3.0 + crown_margin * 0.4:
 		return true
 	var lane_clear:= clampf(crown_margin * 0.65, 5.5, 13.0)
 	if q.x > 68.0 and q.x < 160.0 and q.y > -112.0 and q.y < -32.0 and ne_path_distance(q) < lane_clear:

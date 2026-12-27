@@ -30,7 +30,13 @@ func save_mesh(mesh: ArrayMesh, name: String) -> void:
 	assert(status==OK)
 
 func _initialize():
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ROOT+"craft"))
+	var craft_dir := ProjectSettings.globalize_path(ROOT + "craft")
+	DirAccess.make_dir_recursive_absolute(craft_dir)
+	var dir := DirAccess.open(craft_dir)
+	if dir:
+		for f in dir.get_files():
+			if f.begins_with("block") and f.ends_with(".res"):
+				dir.remove(f)
 	var extents := PackedVector3Array()
 	var count := FileAccess.get_file_as_string(src_dir+"carvings.txt").to_int()
 	for j in count:

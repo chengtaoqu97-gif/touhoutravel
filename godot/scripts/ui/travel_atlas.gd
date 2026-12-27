@@ -132,11 +132,16 @@ func _town() -> void:
 		draw_line(Vector2(x,-78),Vector2(x,80),tint,5.)
 	draw_line(Vector2(0,43),Vector2(0,99),tint,6.)
 	draw_rect(Geo.Village.CHANNEL,Color("#5bbcc9"))
+	draw_rect(Rect2(19.2,-33.5,8.6,8.6),Color("#4ba8b0"))
+	draw_rect(Rect2(13.9,9.8,11.9,5.6),Color("#b88d5c"))
 	for x: float in Geo.Village.CROSSINGS:
 		draw_line(Vector2(x,8), Vector2(x,20),BRASS,4.)
 	for h: Array in Geo.Village.Blocks.HOUSES:
 		var d := Vector2(h[2],h[3])
 		draw_rect(Rect2(Vector2(h[0],h[1])-d*.5,d),Color("#d9b886"))
+	draw_rect(Rect2(-27.3,-29.2,5.2,11.4),Color("#c9a574"))
+	draw_rect(Rect2(80.1,19.4,2.8,2.8),Color("#d96a4e"))
+	draw_rect(Rect2(-121.3,25.4,13.4,11.2),Color("#bfa275"))
 	draw_polyline(PackedVector2Array(LANE),BRASS,4.,true)
 	draw_polyline(PackedVector2Array(Geo.Village.NE_PATH),BRASS,3.,true)
 	draw_set_transform(Vector2.ZERO)

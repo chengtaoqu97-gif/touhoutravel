@@ -28,8 +28,8 @@ python3 tools/village_probes.py
 
 提取阶段关闭工程脚本执行。烘焙阶段把 Blender 的 Z 轴转换成 Godot 的 Y 轴，按店面墙体范围重建轻量墙面及外圈民居，合并屋顶、窗格、桥梁、招牌和垂柳。顶点色 RGB 表示色板，A 存放材质编号除以 32，配套着色器是 canal.gdshader。打包阶段从 480 原始场景保留外围，避免和运河商铺重叠。每次从 83f23de 的两份场景开始，勿将已经裁过的文件再次作为原件。
 
-如果只更新水街，打包命令末尾可加 `--canal-only`，跳过旧外围场景的裁剪。其余步骤仍需执行。streets.py 生成门窗、灯市、街景陈设、垂柳叶片和两张线性查找贴图。banks.png 的上下两半分别投影两侧立面，street_light.png 的 RGB 分别表示地面遮蔽、灯光分布和屋檐覆盖。willows.res 单独使用现有柳枝贴图及 canal_willow.gdshader。
+如果只更新水街，打包命令末尾可加 `--canal-only`，跳过旧外围场景的裁剪。其余步骤仍需执行。streets.py 生成门窗、灯市、街景陈设、垂柳叶片和两张线性查找贴图。banks.png 的上下两半分别投影两侧立面，street_light.png 的 RGB 分别表示地面遮蔽、灯光分布（含纸灯笼与稗田邸石灯笼）和屋檐覆盖（含瓦顶与茅草顶）。willows.res 单独使用现有柳枝贴图及 canal_willow.gdshader。
 
-细节网格在村庄本地坐标中以 24 米网格分组。打包脚本会将各块的中心 X、半径和中心 Z 存进 canal2.res 的 craft_extents，与 craft/blockNN.res 的序号对应。修改分组时一起更新全部文件，核对 carvings.txt 中的数量和 git diff，避免遗留过期区块。若 blocks.gd 未发生变化，可沿用现有碰撞与探针。
+细节网格在村庄本地坐标中以 24 米网格分组（当前 73 块），并从 `02-Human-Village.blend` 完整还原了全街区 35+ 间临街町屋的 `奉書` 挂牌书法（含雾雨道具店）、铃奈庵窗贴（文文新闻/贷本返还）与青铜店铃、桥南二八荞麦、稗田邸正门匾额/池泉/36 座石灯笼、寺子屋竹垣与匾额、田端稻荷祠与朱红鸟居、柳桥纳凉川床、运松庵石置屋顶、足洗邸（河童旧仓库）与雷木山鼠祠、双荷车、里中井户、四口道标以及带斜撑木梯与半钟的火见橹。打包脚本会自动清理过期 `craft/blockNN.res` 并把各块包围球写入 `canal2.res` 的 `craft_extents`。
 
 线路及法阵改动后运行 `godot --headless --path godot --script ../tests/village_atlas.gd` 检查通行和地图定位。当前测试覆盖 20 条路线、关键互动点、面积、坐标变换以及水街分块的进出与排序。

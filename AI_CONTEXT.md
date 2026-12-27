@@ -1,5 +1,12 @@
 # AI_CONTEXT
 
+## v0.51.0 · 里巷百景（Godot 4.6.3 Compatibility）
+
+- [实景与版本说明](docs/release-v0.51.0.md)。基于 4b203d9，深度挖掘开源 `Chaotic-Pendulum/Gensokyo-3D` `02-Human-Village.blend` 并对照东方 Project 原作设定补全人间之里全地标：35+ 间临街町屋原版 `奉書` 竖挂招牌（含雾雨道具店）、铃奈庵《文文。新闻》/贷本返还窗贴与青铜店铃、桥南二八荞麦、稗田邸金字匾额/池泉水景/36 座夜光石灯笼/稗田文库挂牌、寺子屋 442 根竹垣与运松庵石置屋顶、柳桥北岸可行走纳凉川床、东门外田端稻荷祠与朱红鸟居、西门外足洗邸（河童旧仓库）茅草顶与雷木山鼠祠、里中井户 `(1.8, -16.8)`、双木荷车、四口道标、带四面斜撑木梯与半钟的火见橹，以及龙神像天气联动双眸。保留主村 45,944 m² 面积、86 处占地、20 条行人路线、26 座法阵 ID、Atlas.otf 字体子集和全部存档键。
+- 全部新增几何仍合入单材质 `canal.gdshader`（扩展 `k=20` 茅草、`k=21` 池泉、`k=22` 天气联动龙眼、`k=23` 石灯笼暖芯，零新增全局参数槽位维持 32/32，零片段 `varying` 写入）与 73 个 24 m 空间流式细节块（`craft/block00..72.res`，`pack.gd` 自动清理过期分块）。`canal0.res` 2.9 MB、`canal1.res` 3.8 MB、`canal2.res` 441 KB。刷新 `banks.png`、`street_light.png` 与 `canopy_probes.png`。`world.gd` 新增 6 处地标交互（雾雨道具店、鲵吞亭、稗田邸、寺子屋、田端稻荷祠、足洗邸），龙神像云量改读 `clouds.density` 避免运行时调用编辑器专用接口。
+- Web 用 `app-v51.0.js`、`boot-v51.0.json` 与 `resources-v51.0.json`，复用 `v26.0` 引擎与 `v50.0` 及以前未变分块；保留红美铃运行时 `.scn`/`.import`（不入 `main` 源码库）。Android Parallel 版本码 **510**，导出通用包（ARMv7 + ARM64 + x86_64）与 ARM64 精简包，均保留红美铃导入文件与 `MEILING-CREDITS.txt`、执行 `compact_gles.py`、`zipalign -P 16` 与原并行版证书 v1/v2/v3 签名。
+- 回归覆盖 `tests/village_atlas.gd`（新增 6 处新地标通行、川床可行走高度与足洗邸平地验证）、`light_transport.gd`、`visual_budget.gd`、`danmaku_readability.gd`、`v39_shore_flight.gd`、`v43_lock.gd`、`scarlet_android_hud.gd` 及 OpenGL Compatibility 6 机位实景截图。
+
 ## v0.50.0 · 柳影灯市（Godot 4.6.3 Compatibility）
 
 - [实景与版本说明](docs/release-v0.50.0.md)。基于 5a292dc，范围为人间之里街道、建筑外观、运河和四种行人模型。保留 86 处占地、263 个碰撞体、20 条路线、法阵 ID、地图和存档。建筑来源与生成命令见 [tools/village](tools/village/README.md)。

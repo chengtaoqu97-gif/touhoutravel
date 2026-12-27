@@ -1108,12 +1108,26 @@ func _village() -> void:
 			for j in (4 if low else 8):
 				var flower := spot + Vector2.from_angle(vrng.randf()*TAU)*vrng.randf_range(.58,1.44)
 				nature.add_flower(geo.point(flower),vrng.randf_range(.48,.94),Nature.FLOWER_LILAC if j%3 else Nature.FLOWER_ROSE)
+	# Sacred maple & blossom trees framing the roadside Inari Shrine and Hieda garden
+	for tree_spec in [
+		[Vector2(84.2, 16.8), 7.8, Nature.TREE_MAPLE],
+		[Vector2(84.5, 24.8), 7.2, Nature.TREE_BLOSSOM],
+		[Vector2(29.8, -24.5), 7.6, Nature.TREE_MAPLE],
+		[Vector2(29.2, -33.8), 8.2, Nature.TREE_BLOSSOM],
+	]:
+		nature.add_tree(geo.point(orig + tree_spec[0]), tree_spec[1], tree_spec[2])
 	nature.rng.state = held_seed
 
 	places.append({"action": "village_dragon", "pos": Vector3(orig.x-25.65, Geography.Village.DECK + 1.4, orig.y + 4.8), "text": "参拜龙神像"})
 	places.append({"action": "village_izakaya", "pos": Vector3(orig.x + 137.0, Geography.Village.IZAKAYA_DECK + 1.3, orig.y - 88.0), "text": "在夜雀食堂点一份炭烤八目鳗"})
 	places.append({"action": "village_suzunaan", "pos": Vector3(orig.x, Geography.Village.DECK + 1.4, orig.y + 1.95), "text": "查看铃奈庵借书橱窗"})
 	places.append({"action": "village_notice", "pos": Vector3(orig.x - 8.5, Geography.Village.DECK + 1.4, orig.y + 3.35), "text": "阅读人间之里高札场布告"})
+	places.append({"action": "village_kirisame", "pos": Vector3(orig.x + 21.6, Geography.Village.DECK + 1.4, orig.y + 1.8), "text": "驻足凝望雾雨道具店"})
+	places.append({"action": "village_geidontei", "pos": Vector3(orig.x + 12.7, Geography.Village.DECK + 1.4, orig.y + 27.1), "text": "在鲵吞亭小酌一杯"})
+	places.append({"action": "village_hieda", "pos": Vector3(orig.x + 16.5, Geography.Village.DECK + 1.4, orig.y - 17.0), "text": "拜访稗田邸正门"})
+	places.append({"action": "village_terakoya", "pos": Vector3(orig.x - 11.5, Geography.Village.DECK + 1.4, orig.y - 21.8), "text": "驻足寺子屋竹垣外"})
+	places.append({"action": "village_inari", "pos": Vector3(orig.x + 77.2, Geography.Village.DECK + 1.4, orig.y + 20.8), "text": "参拜田端稻荷祠"})
+	places.append({"action": "village_kappa_store", "pos": Vector3(orig.x - 111.7, Geography.Village.DECK + 1.4, orig.y + 23.6), "text": "探查足洗邸 · 河童旧仓库"})
 
 func _instantiate_rider(path:String) -> Node3D:
 	if not ResourceLoader.exists(path):
@@ -1873,7 +1887,9 @@ func _interact() -> void:
 			combat.wild.buffs.start_luck()
 			if api:
 				api.sfx("bell")
-				api.message("龙神像的双眸映出晴朗天色 · 龙神庇佑：3 分钟内擦弹回 P +50%！")
+				var cover := float(clouds.density) if is_instance_valid(clouds) else 0.35
+				var eye_desc := "赤霞微光，似有暮色异变之兆" if (world_time > 390.0 or world_time < 55.0) else ("碧蓝澄澈，天际浮云流转" if cover > 0.5 else "明珠般晴朗通透")
+				api.message("龙神像的双眸映出" + eye_desc + " · 龙神庇佑：3 分钟内擦弹回 P +50%！")
 		"village_izakaya":
 			var healed:= combat.heal_player(combat.MAX_HP)
 			combat.add_power(40.0)
@@ -1886,10 +1902,44 @@ func _interact() -> void:
 		"village_suzunaan":
 			sfx.play("coin")
 			if api:
-				api.message("铃奈庵橱窗摆着新到的外来书与妖魔绘卷 · 小铃似乎正在里屋整理书架。")
+				api.message("铃奈庵窗畔贴着《文文。新闻》与贷本返还札，店铃轻响 · 橱窗摆满新到的外来书与妖魔绘卷。")
 		"village_notice":
 			if api:
-				api.message("高札场布告：北通稗田邸与寺子屋，柳桥北岸是铃奈庵，南岸是鲵吞亭与火见橹，出东北竹林即夜雀食堂，南跨太鼓大桥可往魔法森林。")
+				api.message("高札场布告：北通稗田邸与寺子屋，柳桥北岸是铃奈庵与雾雨道具店，南岸是鲵吞亭与火见橹，东出稻荷祠，西临河童旧仓库，南跨太鼓大桥可往魔法森林。")
+		"village_kirisame":
+			sfx.play("coin")
+			if api:
+				api.sfx("coin")
+				api.message("魔理莎：「老头子的雾雨道具店啊……挂牌擦得倒是挺亮，可惜店里不卖魔法道具，我就不进去打招呼啦 DA☆ZE！」")
+		"village_geidontei":
+			combat.add_power(25.0)
+			sfx.play("coin")
+			_sync_journal()
+			if api:
+				api.sfx("coin")
+				api.message("鲵吞亭内飘出麦酒与关东煮的香气 · 看板娘美宵递来一杯清冽甘酒：「欢迎光临鲵吞亭，今夜也要喝得尽兴哦！」 · 灵力 +25")
+		"village_hieda":
+			sfx.play("bell")
+			if api:
+				api.sfx("bell")
+				api.message("朱漆匾额题着「稗田邸」，门内池泉倒映石灯笼与红枫 · 阿求或许正在书斋里续写新一卷《幻想乡缘起》。")
+		"village_terakoya":
+			sfx.play("bell")
+			if api:
+				api.sfx("bell")
+				api.message("竹垣内传来孩童朗诵《千字文》的书声 · 上白泽慧音正站在教场前，守护着人间之里绵延的历史。")
+		"village_inari":
+			combat.add_power(15.0)
+			sfx.play("bell")
+			_sync_journal()
+			if api:
+				api.sfx("bell")
+				api.message("穿过田端稻荷祠的朱红鸟居，轻轻拍手祈愿 · 五谷丰登，旅途平安 · 灵力 +15")
+		"village_kappa_store":
+			sfx.play("coin")
+			if api:
+				api.sfx("coin")
+				api.message("茅草屋檐下挂着「立入禁止」木牌，门缝隐约可见河童堆放的铜管给水架与外界显像管……「这儿果然藏着不少稀奇玩意儿 DA☆ZE！」")
 	_nearby()
 
 func _input(e:InputEvent) -> void:

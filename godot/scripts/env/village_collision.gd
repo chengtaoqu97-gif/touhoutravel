@@ -94,15 +94,34 @@ func _canal_quarter() -> void:
 		_house(block[0],block[1],block[2],block[3],block[4],block[5],block[2]>=block[3])
 	for x: float in [-58.,58.]:
 		_house(x,-74.,14.,12.,5.2,8.6)
+	# Restored Gensokyo-3D landmarks: Unshou-an, village well, Inari Shrine + Torii, Kappa Warehouse + Mouse Hokora
+	_house(-24.7,-23.5,5.2,11.4,3.8,5.5,false)
+	_box(1.8,-16.8,2.3,2.3,-.25,3.3)
+	_box(81.5,20.8,2.8,2.8,-.25,3.3)
+	_box(78.2,19.52,0.42,0.42,-.2,3.6)
+	_box(78.2,22.08,0.42,0.42,-.2,3.6)
+	_house(-114.6,31.0,13.4,11.2,3.8,7.6,true)
+	_box(-107.1,25.2,2.2,3.8,-.2,3.6)
 	_round(-25.65,2.88,-.25,3.85,1.72,.85)
 	_box(-8.5,2.7,3.1,.65,-.25,2.25)
 	_box(19.9,34.2,3.25,3.25,-.25,15.5)
-	# Foot traffic crosses on the three bridge decks. The channel is shallow and
-	# entirely above lake level, with no connection to the underwater controller.
+	# Foot traffic crosses on the three bridge decks and steps out onto the Willow Bridge cooling terrace.
 	var edge := Site.CHANNEL.position.x
 	for x: float in Site.CROSSINGS:
 		var span := 1.95 if x==3.84 else 1.52
-		_box((edge+x-span)*.5,14.08,x-span-edge,11.4,-1.,.26)
+		if is_equal_approx(x, 40.96):
+			# Split canal blocker around the walkable riverside cooling deck (X=13.9..25.8, Z=8.35..15.4)
+			_box((edge+13.9)*.5,14.08,13.9-edge,11.4,-1.,.26)
+			_box((13.9+25.8)*.5,17.6,11.9,4.4,-1.,.26)
+			_box((25.8+x-span)*.5,14.08,x-span-25.8,11.4,-1.,.26)
+			# Cooling terrace perimeter railings (keep north entry X=18.5..21.15 open)
+			_box(13.94,11.85,.22,7.1,-.2,1.32)
+			_box(25.74,11.85,.22,7.1,-.2,1.32)
+			_box(19.84,15.38,11.9,.22,-.2,1.32)
+			_box(16.22,8.35,4.55,.22,-.2,1.32)
+			_box(23.45,8.35,4.55,.22,-.2,1.32)
+		else:
+			_box((edge+x-span)*.5,14.08,x-span-edge,11.4,-1.,.26)
 		for side in [-1,1]:
 			_box(x+side*span,14.08,.20,11.78,-.4,1.43)
 		edge = x+span
@@ -174,11 +193,15 @@ func walk_height(world_pos: Vector3) -> float:
 		var zc:= clampf(q.y, Site.BRIDGE_NORTH_Z, Site.BRIDGE_SOUTH_Z)
 		return Site.bridge_deck_height(zc)
 
+	if q.x >= 13.9 and q.x <= 25.8 and q.y >= 8.1 and q.y <= 15.4:
+		return Site.DECK + 0.17
+
 	for x: float in Site.CROSSINGS:
 		if absf(q.x-x)<2.28 and absf(q.y-14.08)<6.55:
 			var u := (q.y-14.08)/6.55
 			return Site.DECK+(.56 if x==3.84 else .30)*(1.-u*u)
-	if Site.on_deck(q+Site.ORIGIN): return Site.DECK
+	if Site.on_deck(q+Site.ORIGIN) or q.distance_to(Site.KAPPA_LOCAL) <= Site.KAPPA_RADIUS + 2.0:
+		return Site.DECK
 	return -1000.0
 
 func contains(local_point: Vector3) -> bool:

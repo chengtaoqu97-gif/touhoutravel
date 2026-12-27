@@ -39,6 +39,10 @@ cols = [
     "d7c59f",
     "9a9a88",
     "516c69",
+    "9c865b",
+    "2f6a64",
+    "f4d786",
+    "ffcb7a",
 ]
 stats = collections.Counter()
 batches = [[], [], []]
@@ -184,41 +188,65 @@ with open("vraw", "rb") as fh:
                 "龍身",
                 "鼻隠し",
                 "破風",
+                "泉水",
+                "門柱",
+                "門扉",
+                "冠木",
             )
         ) or k.startswith(("10 ", "11 ", "13 ", "12 ", "17 ")):
             lod = 0
         # Fine decoration lives in local cells, never decimate strokes or silhouette curves.
-        if typ.startswith(
-            (
-                "桟瓦",
-                "軒丸瓦",
-                "鬼瓦",
-                "出格子",
-                "格子子",
-                "鰭",
-                "鼻隠し",
-                "垂木",
-                "腰 | 縦羽目",
-                "小柱",
-                "竹垣",
-                "蓋",
-                "桶 |",
-                "箍",
-                "壺",
-                "丸紋",
-                "梅鉢",
-                "提灯 ｜",
-                "染抜",
-                "経の巻",
-                "装飾",
-                "茶碗",
-                "急須",
-                "青果",
-                "徳利",
-                "引手",
-                "竹骨",
+        if (
+            typ.startswith(
+                (
+                    "桟瓦",
+                    "軒丸瓦",
+                    "鬼瓦",
+                    "出格子",
+                    "格子子",
+                    "鰭",
+                    "鼻隠し",
+                    "垂木",
+                    "腰 | 縦羽目",
+                    "小柱",
+                    "竹垣",
+                    "蓋",
+                    "桶 |",
+                    "箍",
+                    "壺",
+                    "丸紋",
+                    "梅鉢",
+                    "提灯 ｜",
+                    "染抜",
+                    "経の巻",
+                    "装飾",
+                    "茶碗",
+                    "急須",
+                    "青果",
+                    "徳利",
+                    "引手",
+                    "竹骨",
+                    "石灯籠",
+                    "行灯",
+                    "看板受",
+                    "玄関石",
+                )
             )
-        ) or k.startswith(("03b ", "03c ")):
+            or k.startswith(
+                (
+                    "03b ",
+                    "03c ",
+                    "02BF |",
+                    "19 ｜",
+                    "02SG |",
+                    "02YS |",
+                    "02AW | 08_",
+                    "02AW | 09_",
+                    "02AW | 10b_",
+                )
+            )
+            or (k.startswith(("室 V", "室 K")) and typ.startswith(("筆 ｜", "看板 | 欅", "看板受", "玄関石")))
+        ):
             lod = 2
         if k.startswith("08 "):
             centers = v[t].mean(1)
@@ -248,17 +276,179 @@ with open("vraw", "rb") as fh:
                 tag = 1
             else:
                 continue
+        elif k.startswith("22 ｜"):
+            # Rotate +Z front of Inari Shrine to face -X west through the Torii, then shift +6.0m east clear of Lane 14.
+            dx = v[:, 0] - 75.52
+            dz = v[:, 2] - 20.80
+            v[:, 0] = 81.52 - dz
+            v[:, 2] = 20.80 + dx
+            if typ in ("小祠", "基壇", "緋柱", "野地", "破風", "熨斗瓦"):
+                lod = 1
+            else:
+                lod = 2
+            if typ == "緋柱":
+                tag = 4
+            elif typ in ("基壇", "石"):
+                tag = 3
+            elif typ == "筆 ｜ 稲荷":
+                tag = 10
+                color = "f8d77a"
+        elif k.startswith("19 ｜"):
+            # Park the two wooden handcarts neatly along curbs clear of all villager lanes.
+            if "-" in k:
+                v[:, 0] += 3.4
+            else:
+                v[:, 2] += 3.6
+            if typ in ("車輪", "輻", "轂", "軸", "轅", "荷台", "支柱", "柵") or typ.startswith("箱 |"):
+                tag = 14
+            elif typ == "鉄輪":
+                tag = 1
+                color = "3b3432"
+        elif k.startswith("02SG | 南畦・02_井桁と釣瓶"):
+            # Place the village well in the open stone plaza south of Hieda corridor & east of Terakoya fence (1.8, -16.8).
+            v += [11.2, 0.0, -95.0]
+            if typ.endswith(("濡れ縁石", "井戸・井筒")):
+                tag = 3
+            elif typ.endswith(("井戸端の綱", "引き縄")):
+                tag = 13
+                color = "b69e74"
+            elif typ.endswith(("釣瓶の箍", "滑車・耳", "滑車心")):
+                tag = 5
+            elif typ.endswith("井の笠"):
+                tag = 0
+                color = "5d6870"
+            else:
+                tag = 14
+        elif k.startswith("02YS | 10_道しるべ・四口"):
+            # Relocate the four merged road signposts cleanly beside the four village gates on flat DECK.
+            east_m = v[:, 0] > 100.0
+            west_m = v[:, 0] < -100.0
+            south_m = v[:, 2] > 90.0
+            north_m = v[:, 2] < -80.0
+            v[east_m] += [-38.0, 0.0, -16.0]
+            v[west_m] += [34.0, 0.0, -1.5]
+            v[south_m] += [4.5, 0.0, -9.5]
+            v[north_m] += [10.5, 0.0, 4.0]
+            if "墨書" in typ:
+                tag = 10
+                color = "f2e2b6"
+            elif "植石" in typ or "長石" in typ:
+                tag = 3
+            elif "笠木" in typ:
+                tag = 0
+            elif "金具" in typ:
+                tag = 5
+            else:
+                tag = 1
+                color = "57382b"
+        elif k.startswith("02BY | 30_共用舞台・01_柳橋の涼み床"):
+            # Riverside cooling terrace on the north bank east of Willow Bridge.
+            if any(w in typ for w in ("張り板", "渡り", "桁", "根太", "高欄", "親柱", "岸受", "鼻板", "水切")):
+                lod = 1
+            else:
+                lod = 2
+            tag = 14 if any(w in typ for w in ("張り板", "渡り", "目板", "継ぎ目")) else 1
+            if "杭" in typ or "岸受" in typ:
+                color = "5c4537"
+        elif k.startswith("02BY | 27_運松庵"):
+            if any(w in typ for w in ("杉柱", "下見板", "土壁", "白土", "葺下地", "破風", "棟木", "濡れ縁", "踏石", "路地")):
+                lod = 1
+            else:
+                lod = 2
+            if "墨書" in typ:
+                tag = 10
+                color = "f4e2b4"
+            elif "石置" in typ or "踏石" in typ or "束石" in typ or "青石" in typ:
+                tag = 3
+            elif "白土" in typ or "妻土" in typ:
+                tag = 2
+            elif "榑板" in typ or "葺下地" in typ:
+                tag = 16
+                color = "6c5848"
+            elif "出格子" in typ or "組子" in typ or "引戸" in typ:
+                tag = 1
+                color = "5d3e2e"
+            else:
+                tag = 1
+        elif k.startswith("02AW |"):
+            if k.startswith("02AW | 02_足洗邸"):
+                lod = 1 if any(w in typ for w in ("羽目板", "通し柱", "石場建て", "小屋梁", "枠柱", "明り取り", "油煙板")) else 2
+                if "墨書" in typ:
+                    tag = 10
+                    color = "ebd6a6"
+                elif "石" in typ:
+                    tag = 3
+                elif "明り取り" in typ:
+                    tag = 6
+                else:
+                    tag = 16
+                    color = "634a3b"
+            elif k.startswith("02AW | 03_萱葺"):
+                lod = 1 if any(w in typ for w in ("萱床", "野地", "葺厚", "棟木", "棟押え", "隅棟", "垂木")) else 2
+                tag = 20 if any(w in typ for w in ("切藁", "稲茎", "刈込束", "萱床", "葺厚", "隅莚", "棟縛り")) else 1
+            elif k.startswith("02AW | 08_雷木"):
+                if "社縄" in typ:
+                    tag = 13
+                    color = "d4be8a"
+                elif "鈴" in typ:
+                    tag = 5
+                elif "白垂" in typ:
+                    tag = 2
+                else:
+                    tag = 1
+                    color = "704f3a"
+            elif k.startswith("02AW | 09_割れた古木"):
+                tag = 9 if "苔" in typ else 16
+                color = "4e6c45" if "苔" in typ else "4b3930"
+            elif k.startswith("02AW | 10b_"):
+                tag = 5 if "鎖樋" in typ else 12
+                color = "53665d" if "鎖樋" in typ else "5e473a"
+        elif k.startswith("02BF |"):
+            if "墨書" in typ:
+                tag = 10
+                color = "3b241d" if "文文" in typ or "貸本" in typ else "f7e2b2"
+            elif "鈴" in typ or "真鍮" in typ or "鋲" in typ or "受金" in typ or "六葉" in typ:
+                tag = 5
+            elif "朱印" in typ or "短幕" in typ:
+                tag = 4
+            elif "掲示 | 紙" in typ:
+                tag = 13
+                color = "f2e5c5"
+            elif "袖瓦" in typ or "軒丸" in typ:
+                tag = 0
+            elif "白縁" in typ or "垂れ壁" in typ:
+                tag = 2
+            else:
+                tag = 1
+                color = "5e3e2f"
+        elif typ == "泉水":
+            tag = 21
+            v[:, 1] = np.maximum(v[:, 1], 0.035)
+            lod = 0
+        elif typ == "石灯籠":
+            # Lantern firebox sits near the upper mid-section (Y ~ 1.15..1.55)
+            mid_y = float(v[:, 1].mean())
+            if 1.16 < mid_y < 1.54 and (v[:, 1].max() - v[:, 1].min()) < 0.38:
+                tag = 23
+            else:
+                tag = 3
+        elif typ == "行灯":
+            tag = 7
+            color = "ffd58e"
+        elif typ == "竹垣":
+            tag = 9
+            color = "7f8b52"
         elif typ == "柳 | 古木":
             tag = 16
             color = "684e40"
         elif typ.startswith("龍身"):
             tag = 19
         elif typ.startswith("龍眼"):
-            tag = 10
+            tag = 22
         elif typ in ("火袋", "提灯 | 地紙"):
             tag = 7
             color = "fa9144" if "朱" in paint else "ffce8a"
-        elif typ in ("火袋台", "火袋 | 桟", "提灯 | 口輪", "金輪", "箍", "常夜燈 | 柱"):
+        elif typ in ("火袋台", "火袋 | 桟", "火袋 | 柱", "提灯 | 口輪", "金輪", "箍", "常夜燈 | 柱"):
             tag = 1
             color = "4d3029" if typ not in ("箍", "金輪") else "493937"
         elif typ.startswith(("宝珠", "擬宝珠", "額縁", "沓金")):
@@ -274,18 +464,22 @@ with open("vraw", "rb") as fh:
         elif "欄" in typ:
             tag = 4 if k.startswith(("10 ", "11 ")) else 1
         elif typ.startswith(
-            ("筆 ｜", "庵号", "染抜", "丸紋", "梅鉢", "提灯 ｜", "題簽 ｜", "題名 ｜", "短冊 | 掲示")
+            ("筆 ｜", "庵号", "店号", "染抜", "丸紋", "梅鉢", "提灯 ｜", "題簽 ｜", "題名 ｜", "短冊 | 掲示")
         ):
             tag = 10
             if typ.startswith(("提灯 ｜", "題簽 ｜", "題名 ｜", "短冊 | 掲示")):
                 color = "452822"
+            elif typ.startswith("筆 ｜") and k.startswith(("室 V", "室 K")):
+                color = "f4e7c6"
+            elif typ in ("筆 ｜ 稗田邸", "筆 ｜ 寺子屋"):
+                color = "f8dc8c"
             if typ.startswith(("染抜", "梅鉢", "丸紋")):
                 v[:, 2] += 0.065 if v[:, 2].mean() < 14 else -0.066
         elif typ.startswith(("見本台", "脚", "箱 |", "桶 |", "蓋")):
             tag = 14
         elif typ.startswith(("一字額", "看板 |")):
             tag = 1
-            color = "543328"
+            color = "27405d" if "紺" in paint else "543328"
         elif typ.startswith(
             (
                 "積本 | 表紙",
@@ -338,14 +532,23 @@ with open("vraw", "rb") as fh:
             continue
         if typ.startswith("出格子") and nt > 2500:
             continue
-        if (
-            typ.startswith("柳 | 古木")
-            or typ == "青果"
-            or (nt > 2200 and typ in ("龍身・鱗", "汀", "植込み"))
-        ):
-            grid = 0.135 if typ.startswith("柳") else (0.052 if typ == "青果" else 0.046)
+        # Smart spatial vertex quantization on ultra-dense organic/thatch/rope meshes to keep mobile budgets lean.
+        quant_grid = 0.0
+        if typ.startswith("柳 | 古木"):
+            quant_grid = 0.135
+        elif typ == "青果":
+            quant_grid = 0.052
+        elif nt > 2200 and typ in ("龍身・鱗", "汀", "植込み"):
+            quant_grid = 0.046
+        elif typ in ("02AW | 軒 | 切藁", "02AW | 稲茎", "02AW | 刈込束"):
+            quant_grid = 0.105
+        elif typ in ("02AW | 社縄", "02AW | 鎖樋", "02SG | 井戸端の綱"):
+            quant_grid = 0.045
+        elif typ in ("02BY | 榑板", "02BY | 石置"):
+            quant_grid = 0.075
+        if quant_grid > 0.0:
             _, ix, inv = np.unique(
-                np.rint(v / grid).astype("i"), axis=0, return_index=True, return_inverse=True
+                np.rint(v / quant_grid).astype("i"), axis=0, return_index=True, return_inverse=True
             )
             v = v[ix]
             t = inv.reshape(-1)[t]
@@ -370,12 +573,96 @@ for z in (8.35, 19.81):
     box(0, 0.0, z, 139, 0.15, 0.51, 3)
 for x in (-69, 69):
     box(x, 0, 14.08, 0.65, 0.4, 11.48, 3)
-# Historic lookout and notice stand.
-for x in (18.7, 21.1):
-    for z in (33, 35.4):
-        box(x, 6.48, z, 0.27, 13.0, 0.27, 1)
-for y in (3, 6, 9, 12.6):
-    box(19.9, y, 34.2, 3.2, 0.26, 3.2, 1)
+# Historic Fire Watchtower (火見櫓) with tapered cedar legs, X-bracing, ladder, lookout balcony & bronze alarm bell.
+for sx in (-1, 1):
+    for sz in (-1, 1):
+        # Tapered stone base plinth + cedar leg climbing from wide footing (1.42m) to upper gallery (1.15m)
+        bx0, bz0 = 19.9 + sx * 1.42, 34.2 + sz * 1.42
+        bx1, bz1 = 19.9 + sx * 1.16, 34.2 + sz * 1.16
+        box(bx0, 0.25, bz0, 0.54, 0.52, 0.54, 3, 1, 0.9)
+        for seg in range(4):
+            t0, t1 = seg / 4.0, (seg + 1) / 4.0
+            ym = 0.45 + 12.15 * (t0 + t1) * 0.5
+            xm = bx0 + (bx1 - bx0) * (t0 + t1) * 0.5
+            zm = bz0 + (bz1 - bz0) * (t0 + t1) * 0.5
+            box(xm, ym, zm, 0.25, 3.16, 0.25, 1, 0, 0.84)
+for tier, y in enumerate((2.9, 5.7, 8.5, 10.75, 12.55)):
+    t = min(1.0, y / 12.55)
+    span = 2.84 - 0.52 * t
+    if tier == 3:
+        # Upper lookout deck + overhanging gallery floor
+        box(19.9, y, 34.2, 3.45, 0.24, 3.45, 14, 0, 0.92)
+        for s in (-1, 1):
+            box(19.9, y + 0.95, 34.2 + s * 1.66, 3.45, 0.12, 0.12, 1, 1, 0.78)
+            box(19.9 + s * 1.66, y + 0.95, 34.2, 0.12, 0.12, 3.45, 1, 1, 0.78)
+            for bal in np.linspace(-1.45, 1.45, 7):
+                box(19.9 + bal, y + 0.52, 34.2 + s * 1.66, 0.08, 0.86, 0.08, 1, 2, 0.78)
+                box(19.9 + s * 1.66, y + 0.52, 34.2 + bal, 0.08, 0.86, 0.08, 1, 2, 0.78)
+    else:
+        for s in (-1, 1):
+            box(19.9, y, 34.2 + s * span * 0.5, span + 0.28, 0.18, 0.18, 1, 1, 0.78)
+            box(19.9 + s * span * 0.5, y, 34.2, 0.18, 0.18, span + 0.28, 1, 1, 0.78)
+# Continuous slanted diagonal X-bracing struts on all four bays & north-side wooden climbing ladder
+def strut(p0, p1, thick=0.11, k=1, level=2, tint=0.72):
+    d = p1 - p0
+    u = np.cross(d, np.array([0.0, 1.0, 0.0]))
+    if np.linalg.norm(u) < 1e-4:
+        u = np.array([1.0, 0.0, 0.0])
+    u = u / np.linalg.norm(u) * (thick * 0.5)
+    w = np.cross(d, u)
+    w = w / np.linalg.norm(w) * (thick * 0.5)
+    pts = np.array(
+        [
+            p0 - u - w,
+            p0 + u - w,
+            p0 + u + w,
+            p0 - u + w,
+            p1 - u - w,
+            p1 + u - w,
+            p1 + u + w,
+            p1 - u + w,
+        ]
+    )
+    put(pts, tris, k, level, tint)
+
+for y0, y1 in ((0.55, 2.9), (2.9, 5.7), (5.7, 8.5), (8.5, 10.75)):
+    s0 = 2.84 - 0.52 * (y0 / 12.55)
+    s1 = 2.84 - 0.52 * (y1 / 12.55)
+    for side in (-1, 1):
+        for d in (-1, 1):
+            # Front/back faces (Z = +/- span/2)
+            strut(
+                np.array([19.9 - d * s0 * 0.46, y0, 34.2 + side * s0 * 0.48]),
+                np.array([19.9 + d * s1 * 0.46, y1, 34.2 + side * s1 * 0.48]),
+            )
+            # Left/right faces (X = +/- span/2)
+            strut(
+                np.array([19.9 + side * s0 * 0.48, y0, 34.2 - d * s0 * 0.46]),
+                np.array([19.9 + side * s1 * 0.48, y1, 34.2 + d * s1 * 0.46]),
+            )
+for lx in (19.62, 20.18):
+    box(lx, 5.4, 32.72, 0.09, 10.6, 0.09, 1, 2, 0.82)
+for ly in np.arange(0.55, 10.55, 0.42):
+    box(19.9, ly, 32.72, 0.62, 0.06, 0.06, 14, 2, 0.9)
+# Hanging bronze fire-alarm bell (半鐘) beneath the watchtower eaves
+box(19.9, 12.32, 34.2, 0.14, 0.44, 0.14, 5, 2, 0.85)
+box(19.9, 11.88, 34.2, 0.54, 0.58, 0.54, 19, 1, 0.95)
+box(19.9, 11.56, 34.2, 0.66, 0.14, 0.66, 5, 1, 0.92)
+# Vermilion roadside Inari Torii (朱鳥居) & flanking stone lanterns approaching 田端の稲荷 (X=81.5, Z=20.8)
+tx, tz = 78.2, 20.8
+for sz in (-1.28, 1.28):
+    box(tx, 0.34, tz + sz, 0.42, 0.68, 0.42, 3, 1, 0.48)
+    box(tx, 2.05, tz + sz, 0.28, 3.15, 0.28, 4, 1, 0.96)
+box(tx, 3.02, tz, 0.24, 0.22, 3.45, 4, 1, 0.94)
+box(tx, 3.56, tz, 0.34, 0.20, 3.85, 4, 1, 0.95)
+box(tx, 3.74, tz, 0.42, 0.18, 4.18, 0, 1, 0.72)
+box(tx, 3.30, tz, 0.20, 0.42, 0.34, 5, 2, 0.92)
+for sz in (-1.85, 1.85):
+    box(tx + 1.05, 0.24, tz + sz, 0.46, 0.48, 0.46, 3, 2, 0.88)
+    box(tx + 1.05, 0.86, tz + sz, 0.24, 0.82, 0.24, 3, 2, 0.92)
+    box(tx + 1.05, 1.40, tz + sz, 0.32, 0.32, 0.32, 23, 2, 1.0)
+    box(tx + 1.05, 1.66, tz + sz, 0.58, 0.20, 0.58, 3, 2, 0.85)
+# Historic notice stand (高札場).
 for x in (-9.75, -7.25):
     box(x, 1.1, 2.7, 0.16, 2.2, 0.15, 1)
 box(-8.5, 1.43, 2.7, 2.8, 1.1, 0.2, 1)
@@ -457,6 +744,8 @@ keep = (
     (areas > 0.5)
     | (tags == 0)
     | (tags == 8)
+    | (tags == 21)
+    | ((tags == 20) & (areas > 0.22))
     | ((tags == 4) & (areas > 0.08))
     | ((tags == 1) & (areas > 0.18) & (a[:, 1] > 4.5))
     | ((tags == 2) & (areas > 0.15))
