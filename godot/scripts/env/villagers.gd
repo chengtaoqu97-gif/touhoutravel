@@ -33,6 +33,7 @@ var clock := 0.
 var material := ShaderMaterial.new()
 var st := SurfaceTool.new()
 var vertex_count := 0
+var robe_weight := 0.
 
 func _ready() -> void:
 	material.shader = preload("res://shaders/passers.gdshader")
@@ -90,23 +91,91 @@ func step(dt: float, eye: Vector3, night: bool, low: bool) -> void:
 		counts[style]+=1
 	for i in 4: groups[i].visible_instance_count=counts[i]
 
-# Stacked elliptical rings with vertex weights for the gait shader.
-func _shape(p: Vector3, radii: Vector3, color: Color, joint:=0., top:=.82, segments:=8, lean:=0.) -> void:
+# One shared mesh per outfit. The first UV is a rigid joint or cloth weight
+# for passers.gdshader. Profiles are (relative height, relative radius).
+const TUBE := [Vector2(-1.,0.),Vector2(-.95,1.),Vector2(.95,1.),Vector2(1.,0.)]
+const OVAL := [Vector2(-1.,0.),Vector2(-.85,.54),Vector2(-.5,.87),Vector2(0.,1.),
+	Vector2(.5,.87),Vector2(.85,.54),Vector2(1.,0.)]
+const FACE := [Vector2(-1.,0.),Vector2(-.92,.43),Vector2(-.72,.76),Vector2(-.31,.969),
+	Vector2(.15,1.),Vector2(.49,.9),Vector2(.83,.61),Vector2(1.,0.)]
+const KIMONO := [Vector2(-1.,0.),Vector2(-.986,1.),Vector2(-.5,.939),Vector2(.29,.814),
+	Vector2(.72,.79),Vector2(.97,.702),Vector2(1.,0.)]
+const SLEEVE := [Vector2(-1.,0.),Vector2(-.985,1.),Vector2(-.62,1.027),Vector2(.295,.84),
+	Vector2(.73,.794),Vector2(.92,.539),Vector2(1.,0.)]
+
+func _shape(p: Vector3, size: Vector3, dye: Color, joint:=0., profile:=TUBE,
+		segments:=10, lean:=0., pleat:=0.) -> void:
 	var base := vertex_count
-	vertex_count += 4*segments
-	st.set_color(color)
-	st.set_uv(Vector2(joint,0.))
-	for j in 4:
-		var y: float = [-1.,-.84,.84,1.][j]
-		var r: float = [.01,1.,top,.01][j]
+	vertex_count += profile.size()*segments
+	st.set_uv(Vector2(joint,robe_weight))
+	for j in profile.size():
+		var ring: Vector2 = profile[j]
+		var diff: Vector2 = profile[mini(j+1,profile.size()-1)]-profile[maxi(j-1,0)]
+		var slope := -diff.y*size.x/maxf(.0001,diff.x*size.y)
+		if ring.y==0.:
+			slope = signf(ring.x)*48.
 		for i in segments:
 			var a := TAU*i/segments
-			st.set_normal(Vector3(cos(a),y*(.22 if absf(y)<1 else 3.),sin(a)).normalized())
-			st.add_vertex(p+Vector3(r*radii.x*cos(a)+lean*y,y*radii.y,r*radii.z*sin(a)))
+			var fold := pleat*(i%2)*(.6-.4*ring.x)
+			var radius := ring.y*(1.-fold)
+			var turn := a+(.076 if i%2==0 else -.076)*pleat*10.
+			st.set_color(dye.darkened(fold*1.74+.10*(1.-ring.x)))
+			st.set_normal(Vector3(cos(turn),slope,sin(turn)*size.x/size.z).normalized())
+			st.add_vertex(p+Vector3(radius*size.x*cos(a)+lean*ring.x,ring.x*size.y,radius*size.z*sin(a)))
 			if j>0:
 				var l := base+(j-1)*segments+i
 				var h := base+(j-1)*segments+(i+1)%segments
-				for ix: int in [l,h,h+segments,l,h+segments,l+segments]: st.add_index(ix)
+				if profile[j-1].y>0.:
+					st.add_index(l)
+					st.add_index(h)
+					st.add_index(h+segments)
+				if ring.y>0.:
+					st.add_index(l)
+					st.add_index(h+segments)
+					st.add_index(l+segments)
+
+func _head(kind: int, trim: Color, hair: Color) -> void:
+	var pinned := kind in [0,3]
+	var white := Color("fff2d8")
+	_shape(Vector3(0,1.527,-.018),Vector3(.147,.189,.147),SKIN,3.,FACE,20)
+	_shape(Vector3(0,1.63,.021),Vector3(.177,.135,.184),hair,3.,OVAL,18)
+	_shape(Vector3(0,1.536,.084),Vector3(.168,.183,.112),hair,3.,OVAL,16)
+	_shape(Vector3(0,1.422,-.14),Vector3(.019,.004,.005),Color("a15145"),3.,OVAL,6)
+	_shape(Vector3(0,1.466,-.157),Vector3(.008,.012,.009),SKIN,3.,OVAL,6)
+	for sign_x: float in [-1.,1.]:
+		var x := sign_x*.057
+		_shape(Vector3(x,1.499,-.152),Vector3(.031,.027,.009),white,3.,OVAL)
+		_shape(Vector3(x,1.50,-.16),Vector3(.019,.028,.008),hair,3.,OVAL)
+		_shape(Vector3(x-.005,1.51,-.168),Vector3(.005,.006,.003),white,3.,OVAL,5)
+		_shape(Vector3(x,1.522,-.157),Vector3(.032,.006,.006),HAIR,3.,OVAL,6)
+		_shape(Vector3(x,1.552,-.154),Vector3(.033,.005,.005),hair,3.,OVAL,6)
+		_shape(Vector3(.142*sign_x,1.486,.009),Vector3(.021,.035,.019),SKIN,3.,OVAL,8)
+		_shape(Vector3(.136*sign_x,1.54,-.072),Vector3(.034,.15 if pinned else .081,.059),hair,3.,OVAL,8,.016*sign_x)
+		if kind==3:
+			_shape(Vector3(.152*sign_x,1.417,.066),Vector3(.058,.208,.076),hair,3.,FACE,9,-.022*sign_x)
+	# Overlapping tapered locks sweep across the forehead and around the crown.
+	for j in range(-3,4):
+		var side := absf(j/3.)
+		_shape(Vector3(j*.039,1.627,-.149+side*side*.052),
+			Vector3(.034,.076+.017*side+.008*(j%2),.032),hair.lightened(.034*(j%3)),3.,FACE,8,.018 if kind<2 else -.018)
+	if pinned:
+		_shape(Vector3(0,1.731,.101),Vector3(.103,.105,.103),hair,3.,OVAL,14)
+		_shape(Vector3(0,1.738,.094),Vector3(.108,.014,.113),trim,3.,TUBE,14)
+		for j in 5:
+			var a := j*TAU/5.
+			_shape(Vector3(.134+.034*cos(a),1.69+.034*sin(a),.024),Vector3(.025,.024,.019),trim,3.,OVAL,6)
+		_shape(Vector3(.134,1.69,.005),Vector3(.02,.019,.015),white,3.,OVAL,6)
+	elif kind==1:
+		_shape(Vector3(0,1.634,.017),Vector3(.186,.025,.196),trim,3.,TUBE,16)
+		for i: float in [-1.,1.]:
+			_shape(Vector3(i*.04,1.571,.193),Vector3(.033,.09,.019),trim,3.,SLEEVE,6,-i*.042)
+	else:
+		var straw := Color("d7af66")
+		_shape(Vector3(0,1.772,.012),Vector3(.345,.126,.345),straw,3.,
+			[Vector2(-1.,0.),Vector2(-.94,1.),Vector2(.90,.134),Vector2(1.,0.)],24)
+		for i in 5:
+			var radius := .346-.053*i
+			_shape(Vector3(0,1.655+.042*i,.012),Vector3(radius,.004,radius),straw.darkened(.19),3.,TUBE,24)
 
 func _person(kind: int) -> ArrayMesh:
 	vertex_count = 0
@@ -114,42 +183,56 @@ func _person(kind: int) -> ArrayMesh:
 	var coat := Color(CLOTH[kind])
 	var trim := Color(TRIM[kind])
 	var long_robe := kind in [0,3]
-	var hair := HAIR.lightened(.14 if kind==2 else .0)
+	robe_weight = 1. if long_robe else 0.
+	var hair := Color(["43232b","232332","482d25","2a1d27"][kind])
+	var linen := Color("f4e4cc")
+	var cord := Color("753443")
 	for i: float in [-1.,1.]:
-		var x := i*.098
-		_shape(Vector3(x,.435,0),Vector3(.079,.435,.083),Color("393647"),i,1.15)
-		_shape(Vector3(x,.068,-.044),Vector3(.082,.065,.148),Color("402e2c"),i,1.)
-		_shape(Vector3(x,.126,-.035),Vector3(.074,.057,.105),Color("f4e4cc"),i)
-		_shape(Vector3(i*.237,1.045,0),Vector3(.111,.283,.144),coat,i*2.,.71,8,-.041*i)
-		_shape(Vector3(i*.27,.835,0),Vector3(.104,.032,.136),trim,i*2.,1.)
-		_shape(Vector3(i*.276,.743,-.027),Vector3(.057,.095,.06),SKIN,i*2.)
-	_shape(Vector3(0,1.076,0),Vector3(.193,.268,.141),coat,0.,1.04,12)
-	_shape(Vector3(0,.932,0),Vector3(.186,.092,.144),trim,0.,1.,12)
-	_shape(Vector3(0,.93,0),Vector3(.192,.023,.148),Color("743640"),0.,1.,12)
-	_shape(Vector3(0,1.34,0),Vector3(.09,.119,.086),SKIN)
+		var x := i*.091
+		_shape(Vector3(x,.43,0),Vector3(.066,.402,.076),Color("393647"),i,SLEEVE)
+		_shape(Vector3(x,.035,-.04),Vector3(.075,.028,.147),Color("66412e"),i)
+		_shape(Vector3(x,.091,-.038),Vector3(.065,.046,.133),linen,i,OVAL)
+		_shape(Vector3(x,.148,0),Vector3(.064,.075,.069),linen,i)
+		_shape(Vector3(x,.106,-.084),Vector3(.071,.034,.024),cord,i,OVAL)
+		_shape(Vector3(i*.229,1.062,0),Vector3(.105,.27,.14),coat,i*2.,SLEEVE,14,-.053*i,.056)
+		_shape(Vector3(i*.28,.814,0),Vector3(.114,.022,.151),trim,i*2.,TUBE,14)
+		_shape(Vector3(i*.276,.861,0),Vector3(.112,.007,.151),trim,i*2.,TUBE,14)
+		_shape(Vector3(i*.28,.756,-.032),Vector3(.049,.092,.049),SKIN,i*2.,OVAL)
+		_shape(Vector3(i*.251,.749,-.068),Vector3(.019,.036,.021),SKIN,i*2.,OVAL,6)
+		if long_robe:
+			# Petal embroidery on each sleeve, skinned with its cuff.
+			for j in 5:
+				var a := j*TAU/5.
+				_shape(Vector3(i*.264+.021*cos(a),.943+.021*sin(a),-.138),
+					Vector3(.014,.014,.004),trim,i*2.,TUBE,5)
+			_shape(Vector3(i*.264,.943,-.142),Vector3(.013,.013,.004),linen,i*2.,TUBE,6)
+	_shape(Vector3(0,1.079,0),Vector3(.197,.265,.138),coat,0.,SLEEVE,16)
+	_shape(Vector3(0,1.327,0),Vector3(.071,.126,.073),SKIN,0.,TUBE,12)
 	for i: float in [-1.,1.]:
-		_shape(Vector3(.045*i,1.208,-.136),Vector3(.038,.121,.016),trim,0.,1.,6,.072*i)
-	_shape(Vector3(0,.62 if long_robe else .75,0),Vector3(.266,.305 if long_robe else .171,.217),coat.darkened(.12),4.,.68,12)
-	_shape(Vector3(0,.39 if long_robe else .62,0),Vector3(.265,.032,.216),trim,4.,.98,12)
-	_shape(Vector3(0,1.527,0),Vector3(.162,.185,.157),SKIN,3.,1.04,12)
-	_shape(Vector3(0,1.655,.0),Vector3(.195,.117,.199),hair,3.,.67,12)
-	_shape(Vector3(0,1.51,.091),Vector3(.18,.161,.131),hair,3.,1.,12)
-	for j in 5:
-		_shape(Vector3((j-2)*.055,1.593,-.164+abs(j-2)*.012),Vector3(.038,.049+.01*(j%3),.032),hair,3.,1.28,6,.018)
-	_shape(Vector3(0,1.426,-.151),Vector3(.023,.006,.008),Color("924a42"),3.)
-	for i: float in [-1.,1.]:
-		_shape(Vector3(i*.065,1.493,-.147),Vector3(.019,.031,.016),HAIR,3.)
-		_shape(Vector3(i*.149,1.51,-.055),Vector3(.038,.147 if long_robe else .079,.073),hair,3.,1.,7,.014*i)
+		_shape(Vector3(.038*i,1.191,-.116),Vector3(.026,.155,.024),linen,0.,TUBE,8,.074*i)
+		_shape(Vector3(.066*i,1.183,-.126),Vector3(.021,.151,.023),trim,0.,TUBE,8,.074*i)
+	var hem := .192 if long_robe else .566
+	_shape(Vector3(0,(hem+.876)*.5,0),Vector3(.259,(.876-hem)*.5,.211),coat,4.,KIMONO,32,0.,.057)
+	for n in 2:
+		_shape(Vector3(0,hem+.033+n*.051,0),Vector3(.261-n*.003,.018-n*.012,.214-n*.003),trim,4.,TUBE,32,0.,.057)
+	_shape(Vector3(0,.958,0),Vector3(.213,.101,.158),trim,0.,TUBE,16)
+	_shape(Vector3(0,.95,0),Vector3(.216,.018,.161),cord,0.,TUBE,16)
+	_shape(Vector3(0,.95,-.17),Vector3(.032,.031,.017),Color("f2cb68"),0.,OVAL)
+	_head(kind,trim,hair)
 	if long_robe:
-		_shape(Vector3(0,1.762,.062),Vector3(.104,.093,.1),hair,3.)
-		_shape(Vector3(.12,1.692,.051),Vector3(.105,.021,.025),trim,3.,1.,6,.04)
-		_shape(Vector3(0,.974,.16),Vector3(.19,.093,.091),trim,0.,1.)
-	if kind==1:
-		_shape(Vector3(0,1.66,0),Vector3(.20,.044,.205),trim,3.,1.,12)
-		_shape(Vector3(0,1.133,.225),Vector3(.223,.201,.135),Color("b08454"),0.,1.,4)
-	if kind==2:
-		_shape(Vector3(0,1.757,0),Vector3(.354,.104,.354),Color("d7af66"),3.,.17,16)
-		_shape(Vector3(0,1.095,.247),Vector3(.208,.283,.138),Color("a97942"),0.,1.14,10)
-		for y: float in [.93,1.1,1.274]:
-			_shape(Vector3(0,y,.247),Vector3(.241,.021,.163),Color("603b2b"),0.,1.,10)
+		for i: float in [-1.,1.]:
+			_shape(Vector3(.105*i,.96,.155),Vector3(.1,.089,.066),trim,0.,OVAL,12,.023*i)
+			_shape(Vector3(.081*i,.818,.173),Vector3(.046,.127,.022),trim,0.,SLEEVE,8,-.043*i)
+		_shape(Vector3(0,.964,.194),Vector3(.067,.066,.058),cord,0.,OVAL)
+	elif kind==1:
+		_shape(Vector3(0,1.133,.221),Vector3(.224,.194,.128),Color("b08454"),0.,TUBE,8)
+		for i: float in [-1.,1.]:
+			_shape(Vector3(.102*i,1.133,.221),Vector3(.022,.201,.134),cord)
+	else:
+		_shape(Vector3(0,1.092,.247),Vector3(.211,.273,.138),Color("a97942"),0.,TUBE,14)
+		for n in 8:
+			_shape(Vector3(0,.848+.068*n,.247),Vector3(.214,.012,.145),Color("6b4730"),0.,TUBE,14)
+		for n in 9:
+			_shape(Vector3(.168*cos(n*2.4),1.355+.009*n,.247+.088*sin(n*2.4)),Vector3(.06,.066,.058),
+				Color("aec561") if n%3 else Color("da5836"),0.,OVAL,6)
 	return st.commit()

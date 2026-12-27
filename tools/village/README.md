@@ -6,7 +6,7 @@
 
 ## 操作
 
-使用 Python、bpy 5.2.1、NumPy、SciPy、Pillow 和 Godot 4.6.3。先解压原工程，设置环境变量 `BLEND` 为 .blend 文件的绝对路径。在仓库根目录执行下列命令。最后三步写入工作区，运行前注意保存本地美术改动。
+使用 Python、bpy 5.2.1、NumPy、SciPy、Pillow 和 Godot 4.6.3。先解压原工程，设置环境变量 `BLEND` 为 .blend 文件的绝对路径。在仓库根目录执行下列命令。生成的资源会写入工作区，运行前注意保存本地美术改动。
 
 ```bash
 set -eu
@@ -21,10 +21,15 @@ done
     python3 "$repo/tools/village/bake.py"
 )
 godot --headless --path godot --script ../tools/village/pack.gd -- "$scratch"
-cp "$scratch/blocks.gd" godot/architecture/village/
+cp "$scratch"/{blocks.gd,banks.png,street_light.png} godot/architecture/village/
+godot --headless --path godot --import
 python3 tools/village_probes.py
 ```
 
-提取阶段关闭工程脚本执行。烘焙阶段把 Blender 的 Z 轴转换成 Godot 的 Y 轴，按店面墙体范围重建轻量墙面及外圈民居，合并屋顶、窗格、桥梁、招牌和垂柳。顶点色 RGB 表示色板，A 存放材质编号除以 10，配套着色器是 canal.gdshader。打包阶段从 480 原始场景保留外围，避免和运河商铺重叠。每次从 83f23de 的两份场景开始，勿将已经裁过的文件再次作为原件。
+提取阶段关闭工程脚本执行。烘焙阶段把 Blender 的 Z 轴转换成 Godot 的 Y 轴，按店面墙体范围重建轻量墙面及外圈民居，合并屋顶、窗格、桥梁、招牌和垂柳。顶点色 RGB 表示色板，A 存放材质编号除以 32，配套着色器是 canal.gdshader。打包阶段从 480 原始场景保留外围，避免和运河商铺重叠。每次从 83f23de 的两份场景开始，勿将已经裁过的文件再次作为原件。
 
-线路及法阵改动后运行 `godot --headless --path godot --script ../tests/village_atlas.gd` 检查通行和地图定位。当前测试覆盖 20 条路线、关键互动点、面积和坐标变换。
+如果只更新水街，打包命令末尾可加 `--canal-only`，跳过旧外围场景的裁剪。其余步骤仍需执行。streets.py 生成门窗、灯市、街景陈设、垂柳叶片和两张线性查找贴图。banks.png 的上下两半分别投影两侧立面，street_light.png 的 RGB 分别表示地面遮蔽、灯光分布和屋檐覆盖。willows.res 单独使用现有柳枝贴图及 canal_willow.gdshader。
+
+细节网格在村庄本地坐标中以 24 米网格分组。打包脚本会将各块的中心 X、半径和中心 Z 存进 canal2.res 的 craft_extents，与 craft/blockNN.res 的序号对应。修改分组时一起更新全部文件，核对 carvings.txt 中的数量和 git diff，避免遗留过期区块。若 blocks.gd 未发生变化，可沿用现有碰撞与探针。
+
+线路及法阵改动后运行 `godot --headless --path godot --script ../tests/village_atlas.gd` 检查通行和地图定位。当前测试覆盖 20 条路线、关键互动点、面积、坐标变换以及水街分块的进出与排序。

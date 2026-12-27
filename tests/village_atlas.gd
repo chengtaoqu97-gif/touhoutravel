@@ -4,6 +4,7 @@ const Collision = preload("res://scripts/env/village_collision.gd")
 const Residents = preload("res://scripts/env/villagers.gd")
 const Atlas = preload("res://scripts/ui/travel_atlas.gd")
 
+const Village = preload("res://scripts/env/human_village.gd")
 var failed := false
 func check(ok: bool, msg: String) -> void:
 	if not ok:
@@ -13,7 +14,44 @@ func check(ok: bool, msg: String) -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+func check_craft() -> void:
+	var town := Village.new()
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	root.add_child(town)
+	camera.position = Vector3(Site.ORIGIN.x+3.84,Site.DECK+2.,Site.ORIGIN.y+24.)
+	if not town.place(camera,true):
+		check(false,"village failed to load")
+		return
+	check(town._extents.size()>1,"missing detail bounds")
+	for i in town._extents.size():
+		var asset := "res://architecture/village/craft/block%02d.res"%i
+		check(ResourceLoader.exists(asset),"missing facade "+asset)
+	var count := town._waiting.size()
+	check(count>0 and count<town._extents.size(),"detail culling")
+	var prev := -INF
+	while not town._waiting.is_empty():
+		var center := town._extents[town._waiting.back()]
+		var d := town.to_local(camera.position).distance_to(Vector3(center.x,3.,center.z))-center.y
+		check(d>=prev-.001 and d<=town._craft_range,"unexpected detail order or distance")
+		prev = d
+		var before := town._facades.size()
+		town._load_craft()
+		check(town._facades.size()==before+1,"one detail cell per step")
+	for block: MeshInstance3D in town._facades.values():
+		check(block.mesh!=null and block.mesh.get_surface_count()==1,"detail surface")
+	camera.position += Vector3(0,0,700)
+	town._update_lod()
+	check(town._facades.is_empty() and town._waiting.is_empty() and town._distant.visible,"unload after teleport")
+	camera.position -= Vector3(0,0,700)
+	town._update_lod()
+	check(not town._distant.visible and town._waiting.size()==count,"restore on return")
+	print("Visible facade cells at Willow Bridge ",count," / ",town._extents.size())
+	town.free()
+	camera.free()
+
 func run() -> void:
+	check_craft()
 	var shape := Collision.new()
 	shape.configure()
 	var area := 4.*Site.HALF_WIDTH*Site.HALF_DEPTH-2.*Site.CUT*Site.CUT

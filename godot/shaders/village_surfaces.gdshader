@@ -238,6 +238,10 @@ void fragment() {
 	if (finish <= 4) {
 		gi += (base + vec3(0.038)) * vec3(0.075, 0.088, 0.112) * (0.38 + 0.62 * genso_daylight) * mix(0.5, 1.0, rt_ao);
 	}
+	// Bring shaded timber in the gate market up to the canal quarter's ambient level.
+	float arcade = 1.0 - smoothstep(15.0, 28.0, abs(wp.x - village_origin.x));
+	arcade *= 1.0 - smoothstep(20.0, 28.0, abs(wp.z - village_origin.y - 77.0));
+	gi += arcade * (base + vec3(.064, .044, .03)) * (.14 + .29 * genso_daylight);
 	EMISSION = gi + emission_extra;
 
 	// Pass ray-traced shadow, RTAO & specular class safely via BACKLIGHT (#version 300 es compliant!)

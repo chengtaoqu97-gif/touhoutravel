@@ -1,5 +1,12 @@
 # AI_CONTEXT
 
+## v0.50.0 · 柳影灯市（Godot 4.6.3 Compatibility）
+
+- [实景与版本说明](docs/release-v0.50.0.md)。基于 5a292dc，范围为人间之里街道、建筑外观、运河和四种行人模型。保留 86 处占地、263 个碰撞体、20 条路线、法阵 ID、地图和存档。建筑来源与生成命令见 [tools/village](tools/village/README.md)。
+- canal0/1/2 分别承载主体、中景和远景。canal2.res 的 craft_extents 与 craft/blockNN.res 一起生成。当前为 67 块，低档或普通档按距包围球 32 或 52 米加载，离开时留 18 米，按距离每帧最多加载一块。旧版 canal1 的 123 米阈值已改为低档 178 米、普通档 206 米。willows.res 使用柳条图集。banks.png 为两岸立面反射贴图，street_light.png 提供接触阴影与灯色。只动村内地面分支。
+- Web 用 app-v50.0、boot-v50.0 和 resources-v50.0，保留 launch-v49.0 和 minimap-v49.0。Android Parallel 版本码 500，通用包和 ARM64 包共用旧签名，保留红美铃导入文件和署名，继续 compact_gles.py、16 KB 对齐、v1/v2/v3 签名。
+- village_atlas 回归增加分块加载顺序、进出村卸载与返回，配合 visual_budget、danmaku_readability、v39_shore_flight。安装验证用 Android 14 模拟器，尚未在安卓真机验证。
+
 ## v0.49.1 · Android 安装兼容更新
 
 - 仅安卓并行版升至 491，网页沿用 490。Android Parallel 开启 armeabi-v7a，保留 arm64-v8a、x86_64。另提供只带 arm64-v8a 的小包。沿用原证书，两个包同包名、同版本号。保留红美铃模型和署名，运行 compact_gles.py，在签名前执行 zipalign -P 16，开启 v1、v2、v3。检查旧包升级和新装。

@@ -32,12 +32,23 @@ O = {o[1]: o for o in objects}
 
 
 def want(k, n, f, a, b):
+    # Keep exterior lettering and the articulated roof edge intact; face count
+    # alone cannot distinguish sign lettering from invisible indoor geometry.
     if k.startswith("30 "):
-        return (
-            n.startswith("柳 | 古木")
-            or n.startswith("柳 | 細葉")
-            and (int(n.split(".")[-1]) % 15 == 0 if "." in n else True)
-        )
+        return n.startswith("柳 | 古木")
+    if k.startswith("12 "):
+        return True
+    if k.startswith("09 "):
+        return n.startswith(("舫杭", "船着", "水面の柳葉", "雁木", "舟寄石"))
+    if k.startswith("18 "):
+        return not n.startswith(("fern", "shrub", "grass"))
+    if k.startswith(("02 ｜", "06 ", "05 ", "13 ", "07 ", "14b ", "15 ", "20・", "妻入", "附属")):
+        if n.startswith(("鬼瓦", "徳利", "壺", "茶碗", "石灯", "石燈", "筆 ｜", "提灯 ｜")):
+            return True
+        if n.startswith(("桟瓦", "軒丸")):
+            return k.startswith(("02 ｜", "06 "))
+    if k.startswith(("03b ", "03c ")):
+        return not n.startswith(("鎖", "製本台 | 溝"))
     if k.startswith(("室 V", "内室 V", "動線 V")):
         return (
             n.startswith(
@@ -47,8 +58,6 @@ def want(k, n, f, a, b):
         )
     if k.startswith("08 "):
         return n.startswith(("石畳", "笠石"))
-    if k.startswith("18 "):
-        return f <= 250 and b[2] > 0.36
     if k.startswith("15 ") and (n.startswith(("机", "竹垣", "腰掛", "積本", "外来本"))):
         return False
     if k.startswith("17 "):

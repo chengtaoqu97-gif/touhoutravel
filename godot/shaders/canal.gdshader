@@ -1,60 +1,155 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_toon, ambient_light_disabled;
+render_mode cull_disabled, diffuse_lambert_wrap, ambient_light_disabled;
 #include "res://shaders/hemisphere.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_night;
 global uniform float genso_dusk;
 uniform sampler2D brush : repeat_enable,filter_linear_mipmap;
+uniform sampler2D timber : repeat_enable,filter_linear_mipmap;
+uniform sampler2D granite : repeat_enable,filter_linear_mipmap;
+uniform sampler2D glaze : repeat_enable,filter_linear_mipmap;
+uniform sampler2D banks : repeat_disable,filter_linear_mipmap;
+uniform sampler2D street_light : repeat_disable,filter_linear_mipmap;
 varying vec3 town;
 varying vec3 norm;
 varying vec3 fill;
+varying vec3 eye;
+varying flat int finish_id;
+
 void vertex(){
 	town=VERTEX;
 	norm=NORMAL;
-	if(COLOR.a>.85){
-		VERTEX.y+=max(0.,3.8-VERTEX.y)*.53;
-		VERTEX.x+=sin(TIME*1.9+town.x*.47+town.y)*.11;
-	}
+	eye=CAMERA_POSITION_WORLD-MODEL_MATRIX[3].xyz-town;
+	finish_id=int(round(COLOR.a*32.));
 	fill=hemisphere_fill(NORMAL,(MODEL_MATRIX*vec4(VERTEX,1.)).xyz,genso_daylight,vec3(1.));
 }
+
+// Reflected ray intersects the appropriate bank elevation. Two projections
+// share one texture; ripples move the samples without a second 3D viewport.
+vec3 canal_water(vec3 v, float lamp, vec2 p) {
+	vec2 f=texture(brush,p*.114+vec2(TIME*.018,.022*TIME)).rg-.5;
+	vec2 b=texture(brush,p*vec2(.28,.61)+vec2(-TIME*.049,.023*TIME)+f*.08).br-.5;
+	float wave=sin(p.x*2.1+p.y*12.+TIME*2.2+f.x*5.);
+	vec2 n=.58*f+.45*b+vec2(0.,wave*.14);
+	vec3 ray=reflect(-v,normalize(vec3(n.x*.15,1.,n.y*.23)));
+	float side=step(0.,ray.z);
+	float t=(mix(.8,28.8,side)-p.y)/((side*2.-1.)*max(.18,abs(ray.z)));
+	vec2 hit=vec2(p.x,0.)+ray.xy*t;
+	vec2 tex=vec2(.5+hit.x/154.,(side+clamp(1.-hit.y/13.,.004,.996))*.5);
+	vec3 refl=texture(banks,tex).rgb;
+	float day=genso_daylight;
+	float bank=(1.-smoothstep(7.,13.,hit.y))*(1.-smoothstep(65.,78.,abs(hit.x)));
+	vec3 sky=mix(vec3(.048,.114,.21),vec3(.58,.767,.865),day);
+	sky=mix(sky,vec3(.913,.517,.272),.63*genso_dusk);
+	vec3 mirror=mix(sky,refl*mix(.32,1.13,day),bank);
+	float window=bank*smoothstep(.47,.94,refl.r)*lamp;
+	vec3 pigment=mix(vec3(.042,.177,.222),vec3(.135,.429,.403),.46+.85*n.x+.33*b.y);
+	float edge=1.-smoothstep(4.14,5.79,abs(p.y-14.08));
+	float bridge=min(abs(p.x-3.84),min(abs(p.x+28.16),abs(p.x-40.96)));
+	float shade=mix(.50,1.,edge)*mix(.44,1.,smoothstep(1.48,3.54,bridge));
+	float fres=pow(1.-clamp(v.y,0.,1.),2.);
+	vec3 color=mix(pigment*(.16+.84*day),mirror,.24+fres*.58)*shade;
+	color+=window*vec3(.88,.425,.118)*(.57+.34*wave);
+	color+=smoothstep(.28,.50,n.y+n.x*.28)*vec3(.43,.66,.66)*(.20+.68*day);
+	return color;
+}
 void fragment(){
-	if(!FRONT_FACING){NORMAL=-NORMAL;}
-	int k=int(round(COLOR.a*10.));
+	int k=finish_id;
 	vec3 a=abs(norm);
 	vec2 uv=a.y>max(a.x,a.z)?town.xz:vec2(a.x>a.z?town.z:town.x,town.y);
-	float grain=texture(brush,uv*vec2(.32,.82)).r;
-	vec3 wash=pow(COLOR.rgb,vec3(1.36))*(.88+.28*grain);
-	float lamp=clamp(genso_night+.7*genso_dusk,0.,1.);
+	vec2 g=texture(brush,uv*.41).rg;
+	float fade=1.-smoothstep(.016,.14,max(length(dFdx(uv)),length(dFdy(uv))));
+	float lamp=clamp(genso_night+.86*genso_dusk,0.,1.);
+	float day=genso_daylight;
 	vec3 light_color=vec3(0.);
-	float polish=.8;
+	vec3 wash=COLOR.rgb*(.93+.15*g.r);
+	float polish=.81;
+	float spec=.20;
+	vec3 contact=texture(street_light,town.xz/256.+.5).rgb;
+	float local_light=lamp*contact.g;
+	float y=town.y;
 	if(k==0){
-		vec2 tile=uv*vec2(4.6,3.8);
-		float edge=smoothstep(.04,.16,fract(tile.y));
-		float fade=1.-smoothstep(.24,.85,length(fwidth(tile)));
-		wash*=mix(1.,.90+.18*sin(tile.x*6.283)+.16*edge,fade);
-		polish=.71; wash*=.69;
+		// Follow the steepest descent of each roof, including turned end gables.
+		vec2 coord=abs(norm.x)>abs(norm.z)?town.zx:town.xz;
+		vec2 tiles=coord*vec2(3.68,3.19);
+		float arc=cos(tiles.x*TAU);
+		float seam=1.-smoothstep(.02,.135,fract(tiles.y));
+		float dirt=texture(glaze,coord*.72).r;
+		float glaze_lip=.54*pow(max(arc,0.),3.)+.20*arc-.34*seam;
+		wash*=vec3(.736,.755,.768)*(.843+.27*dirt+glaze_lip*fade);
+		light_color=vec3(.047,.075,.102)*day*(.55+max(0.,norm.y)*.77+glaze_lip*fade);
+		polish=.59;spec=.38;
+	}else if(k==1 || k==14 || k==16){
+		vec2 wood_uv=uv*(k==16?vec2(1.8,.21):vec2(.23,1.64));
+		vec3 grain=texture(timber,wood_uv+vec2(g.r*.032,g.r*.041)).rgb;
+		// These maps contain independent noise octaves, not RGB albedo.
+		float fiber=dot(grain,vec3(.48,.34,.18));
+		wash*=.74+fiber*.48;
+		if(k==16){
+			float plank=fract(uv.x*5.);
+			wash*=1.-.40*(1.-smoothstep(.0,.061,plank))*fade;
+		}
+		if(k==14){
+			float s=abs(uv.x-3.84);
+			float wear=1.-smoothstep(.3,1.88,s);
+			wash*=.85+.27*wear+.16*g.r;
+		}
+		polish=.70;
+	}else if(k==2 || k==3 || k==15 || k==18){
+		vec3 stone=texture(granite,uv*.72).rgb;
+		float mineral=dot(stone,vec3(.39,.42,.19));
+		wash*=.81+.37*mineral;
+		if(k==2){
+			wash*=.87+.13*smoothstep(.29,1.74,y);
+		}else if(k==15 || k==18){
+			float moss=smoothstep(.52,.74,g.y)*(.08+contact.r*.76);
+			wash*=vec3(.956,.978,1.04);
+			wash*=mix(vec3(1.),vec3(.51,.74,.42),moss);
+			wash*=1.-.53*contact.r-.12*contact.b;
+			polish=.67;
+		}
+	}else if(k==4 || k==11){
+		float lacquer=texture(timber,uv*vec2(.32,1.28)).r;
+		wash*=k==4 ? vec3(.831,.93,.96)*(.91+.22*lacquer):vec3(.97,.98,.94);
+		polish=k==4?.45:.84;
+		spec=k==4?.43:.11;
+	}else if(k==5 || k==19){
+		float rim=pow(1.-abs(dot(VIEW,NORMAL)),2.);
+		wash=mix(wash,vec3(.16,.38,.314),.42*smoothstep(.52,.85,g.g));
+		light_color=wash*rim*(.16+.38*day);
+		polish=.36;spec=.76;
 	}else if(k==6){
 		vec2 p=abs(fract(uv*vec2(3.2,2.6))-.5);
-		float pane=1.-smoothstep(.38,.47,max(p.x,p.y));
-		wash*=mix(.21,.89,pane);
-		light_color=vec3(1.,.50,.16)*(.05+lamp*.94)*pane;
+		float pane=mix(.78,1.-smoothstep(.407,.475,max(p.x,p.y)),fade);
+		float cloud=.86+.14*sin(uv.x*1.9+g.r);
+		wash*=mix(.193,.726,pane)*cloud;
+		light_color=vec3(1.,.567,.266)*(.14+lamp*.82)*pane*cloud;
 	}else if(k==7){
-		light_color=vec3(1.,.38,.08)*(.12+lamp*2.2);
-	}else if(k==8){
-		float wave=sin(uv.x*2.7+uv.y*9.3-TIME*1.6)+sin(uv.x*4.+uv.y*12.+TIME*2.4);
-		float fres=pow(1.-abs(dot(VIEW,NORMAL)),4.);
-		vec3 sky=mix(vec3(.08,.20,.28),vec3(.56,.78,.93),genso_daylight);
-		float eddy=texture(brush,uv*.09+vec2(TIME*.019,.014*wave)).g;
-		float shadow=1.-smoothstep(1.6,2.7,abs(uv.x-3.84));
-		wash=mix(vec3(.018,.115,.134),sky,.035+.18*fres+.025*wave+.17*eddy)*(1.-.5*shadow);
-		polish=.66;
-		light_color=sky*.08+vec3(1.,.43,.12)*lamp*max(0.,wave)*.23;
-		polish=.52;
+		float rib=1.-smoothstep(.35,.49,abs(fract(y*24.)-.5));
+		wash*=.74;
+		float paper=.73+.19*mix(.66,rib,fade)+.09*g.x;
+		light_color=COLOR.rgb*mix(vec3(.43,.335,.21),vec3(1.43,1.026,.596),lamp)*paper;
 	}else if(k==9){
-		wash=mix(wash,vec3(.11,.24,.12),.34);
-		light_color=wash*.46*genso_daylight;
+		wash=mix(wash,vec3(.20,.37,.201),.19);
+	}else if(k==10){
+		light_color=wash*(.58+.22*day);
+	}else if(k==12){
+		polish=.37;
+		spec=.43;
+	}
+	// Warm local fill beneath awnings and at street level, even without real-time shadows.
+	float ao=mix(.73,1.,smoothstep(.0,1.18,y));
+	float eave=contact.b*(1.-abs(norm.y))*(1.-smoothstep(2.5,3.8,y));
+	ao*=1.-eave*(.07+.26*smoothstep(1.1,2.8,y));
+	wash*=ao;
+	light_color+=wash*(fill*1.26+vec3(.202,.195,.187)*day+.073);
+	light_color+=wash*vec3(.96,.50,.23)*local_light*(1.-smoothstep(1.8,5.2,y));
+	if(k==8){
+		light_color=canal_water(normalize(eye),lamp,town.xz);
+		wash=vec3(.0);spec=.0;
 	}
 	ALBEDO=wash;
-	EMISSION=light_color+wash*fill*mix(.55,.95,smoothstep(.0,2.,town.y));
+	EMISSION=light_color;
 	ROUGHNESS=polish;
+	SPECULAR=spec;
 }

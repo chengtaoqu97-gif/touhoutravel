@@ -1097,6 +1097,17 @@ func _village() -> void:
 		var g_uv:= iza + Vector2(cos(ang), sin(ang)) * rad
 		var pal:= Nature.TREE_MAPLE if i % 4 == 0 else (1 if i % 2 == 0 else 0)
 		nature.add_tree(geo.point(g_uv), vrng.randf_range(9.5, 15.2), pal)
+	# Small courtyard groves between the shop rows, clear of the crossing lanes.
+	for side: float in [-1.,1.]:
+		for offset: Vector2 in [Vector2(8.9,67.4),Vector2(9.3,78.8),Vector2(22.,61.),Vector2(19.4,85.),
+				Vector2(31.,-29.),Vector2(22.,-18.),Vector2(16.,-39.),Vector2(50.,-63.),
+				Vector2(66.,-46.),Vector2(68.,-26.),Vector2(69.,-4.),Vector2(69.,27.),Vector2(68.,51.),Vector2(71.,64.)]:
+			var spot := orig + Vector2(side*offset.x,offset.y)
+			var species: int = [0,Nature.TREE_MAPLE,Nature.TREE_BLOSSOM][vrng.randi_range(0,2)]
+			nature.add_tree(geo.point(spot),vrng.randf_range(5.7,8.3),species)
+			for j in (4 if low else 8):
+				var flower := spot + Vector2.from_angle(vrng.randf()*TAU)*vrng.randf_range(.58,1.44)
+				nature.add_flower(geo.point(flower),vrng.randf_range(.48,.94),Nature.FLOWER_LILAC if j%3 else Nature.FLOWER_ROSE)
 	nature.rng.state = held_seed
 
 	places.append({"action": "village_dragon", "pos": Vector3(orig.x-25.65, Geography.Village.DECK + 1.4, orig.y + 4.8), "text": "参拜龙神像"})

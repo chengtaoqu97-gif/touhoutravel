@@ -36,6 +36,12 @@ var _canal: MeshInstance3D
 var _distant: MeshInstance3D
 var _switch_m := 375.
 var _clock:= 0.0
+var _finish: ShaderMaterial
+var _craft_range := 52.
+var _extents: PackedVector3Array
+var _facades: Dictionary = {}
+var _waiting: Array[int] = []
+var _last_eye := Vector3.INF
 
 func place(camera: Camera3D, low_cost: bool = false) -> bool:
 	view = camera
@@ -51,10 +57,17 @@ func place(camera: Camera3D, low_cost: bool = false) -> bool:
 	var finish := ShaderMaterial.new()
 	finish.shader = preload("res://shaders/canal.gdshader")
 	finish.set_shader_parameter("brush", PATINA)
+	finish.set_shader_parameter("timber",preload("res://shrine_timber.webp"))
+	finish.set_shader_parameter("granite",preload("res://shrine_granite.webp"))
+	finish.set_shader_parameter("glaze",preload("res://shrine_clay.webp"))
+	finish.set_shader_parameter("banks",preload("res://architecture/village/banks.png"))
+	finish.set_shader_parameter("street_light",preload("res://architecture/village/street_light.png"))
+	_finish = finish
 	# Scaled exterior meshes from Chaotic Pendulum, Gensokyo 3D, 02-Human-Village.
 	# Keep the bridge LOD independent of the town. It extends 350 m south.
 	if low_cost:
 		_switch_m = 235.
+		_craft_range = 32.
 	for tier in 3:
 		var quarter := MeshInstance3D.new()
 		quarter.name = ["Canal","CanalDetail","CanalDistant"][tier]
@@ -65,18 +78,29 @@ func place(camera: Camera3D, low_cost: bool = false) -> bool:
 			_canal = quarter
 		elif tier == 2:
 			_distant = quarter
+			_extents = quarter.mesh.get_meta("craft_extents")
 			_distant.visible = false
 			_distant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
-			quarter.visibility_range_end = 123. if low_cost else 196.
+			quarter.visibility_range_end = 178. if low_cost else 206.
 			quarter.visibility_range_end_margin = 8.
 			quarter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(quarter)
+	var willow := MeshInstance3D.new()
+	var leaves := ShaderMaterial.new()
+	leaves.shader = preload("res://shaders/canal_willow.gdshader")
+	leaves.set_shader_parameter("strand",preload("res://willow_strand.png"))
+	willow.name = "DroopingWillows"
+	willow.mesh = load("res://architecture/village/willows.res")
+	willow.layers |= 4
+	willow.material_override = leaves
+	willow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_canal.add_child(willow)
 	_colliders.configure()
 	add_child(residents)
 	_setup_night_lights(low_cost)
 	_update_lod()
-	set_process(far_view != null)
+	set_process(true)
 	return true
 
 func _read(path: String, label: String, upgrade_materials: bool) -> Node3D:
@@ -193,7 +217,43 @@ func blocks(world_position: Vector3) -> bool:
 func contact(a: Vector3, b: Vector3, radius: float) -> Vector4:
 	return _colliders.sweep(a - global_position, b - a, radius)
 
+# Spatial cells share a single material. Retain a margin to avoid reloading a
+# shop every time the player crosses an alley; prime the nearest accents first.
+func _queue_craft() -> void:
+	var eye := to_local(view.global_position)
+	if _last_eye.distance_squared_to(eye)<4.: return
+	if _last_eye.is_finite() and _last_eye.length_squared()>62500. and eye.length_squared()>62500.:
+		_last_eye = eye
+		return
+	_last_eye = eye
+	_waiting.clear()
+	var distances := PackedFloat32Array()
+	distances.resize(_extents.size())
+	for i in _extents.size():
+		var bound := _extents[i]
+		var distance := eye.distance_to(Vector3(bound.x,3.,bound.z))-bound.y
+		distances[i] = distance
+		if _facades.has(i):
+			if distance > _craft_range+18.:
+				_facades[i].queue_free()
+				_facades.erase(i)
+		elif distance < _craft_range:
+			_waiting.append(i)
+	_waiting.sort_custom(func(a:int,b:int)->bool: return distances[a]>distances[b])
+
+func _load_craft() -> void:
+	if _waiting.is_empty(): return
+	var index: int = _waiting.pop_back()
+	var piece := MeshInstance3D.new()
+	piece.mesh = load("res://architecture/village/craft/block%02d.res"%index)
+	piece.layers |= 4
+	piece.material_override = _finish
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_canal.add_child(piece)
+	_facades[index] = piece
+
 func _process(dt: float) -> void:
+	_load_craft()
 	_clock += dt
 	if _clock < 0.2:
 		return
@@ -203,6 +263,7 @@ func _process(dt: float) -> void:
 func _update_lod() -> void:
 	if not is_instance_valid(view):
 		return
+	_queue_craft()
 	var threshold:= SHOW_NEAR if _old_far else SHOW_FAR
 	var d_plaza:= view.global_position.distance_squared_to(global_position + Vector3(0.0, 6.0, 0.0))
 	var canal_threshold := _switch_m - (25. if _distant.visible else 0.)

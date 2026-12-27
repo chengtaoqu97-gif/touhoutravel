@@ -7,12 +7,14 @@ void vertex(){
 	float joint=abs(UV.x);
 	if(joint==1.){
 		float weight=clamp((.86-VERTEX.y)/.74,0.,1.);
-		VERTEX.z+=.24*sway*sign(UV.x)*weight;
+		VERTEX.z+=mix(.24,.158,UV.y)*sway*sign(UV.x)*weight;
 		VERTEX.y+=.066*max(gait.y*sign(UV.x),0.)*weight;
 	}else if(joint==2.){
 		VERTEX.z-=.29*sway*sign(UV.x)*(1.37-VERTEX.y);
 	}else if(joint==3.){
 		float a=gait.z*.23;
+		vec2 n=NORMAL.xz;
+		NORMAL.xz=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*n;
 		VERTEX.xz=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*VERTEX.xz;
 	}else if(joint==4.){
 		VERTEX.z+=sway*VERTEX.x*(.96-VERTEX.y)*1.25;
@@ -21,7 +23,7 @@ void vertex(){
 	VERTEX.x+=.03*sway*smoothstep(.1,1.2,VERTEX.y);
 }
 void fragment(){
-	ALBEDO=COLOR.rgb;
-	EMISSION=COLOR.rgb*(.29+.42*genso_daylight)*vec3(1.,.93,.87);
+	ALBEDO=COLOR.rgb*.83;
+	EMISSION=COLOR.rgb*(.198+.226*genso_daylight)*vec3(1.,.93,.87);
 	ROUGHNESS=.87;
 }

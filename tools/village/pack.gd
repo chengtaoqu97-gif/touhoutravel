@@ -1,23 +1,52 @@
 extends SceneTree
 const ROOT := "res://architecture/village/"
 var src_dir := OS.get_cmdline_user_args()[0].simplify_path() + "/"
-func _initialize():
-	for tier in 3:
-		var file := FileAccess.open(src_dir+"canal%d.bin"%tier, FileAccess.READ)
-		var n := file.get_32()
-		var arr := []
-		arr.resize(Mesh.ARRAY_MAX)
-		arr[Mesh.ARRAY_VERTEX] = file.get_buffer(12*n).to_vector3_array()
+func read_mesh(name: String, foliage := false) -> ArrayMesh:
+	var file := FileAccess.open(src_dir+name+".bin",FileAccess.READ)
+	var n := file.get_32()
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = file.get_buffer(12*n).to_vector3_array()
+	if foliage:
+		arr[Mesh.ARRAY_TEX_UV] = file.get_buffer(8*n).to_vector2_array()
+		var normals := PackedVector3Array()
+		normals.resize(n)
+		normals.fill(Vector3.UP)
+		arr[Mesh.ARRAY_NORMAL] = normals
+	else:
 		arr[Mesh.ARRAY_NORMAL] = file.get_buffer(12*n).to_vector3_array()
-		var colors := file.get_buffer(16*n).to_color_array()
+	var colors := file.get_buffer(16*n).to_color_array()
+	if not foliage:
 		for i in n:
-			colors[i].a /= 10.
-		arr[Mesh.ARRAY_COLOR] = colors
-		arr[Mesh.ARRAY_INDEX] = file.get_buffer(file.get_length()-file.get_position()).to_int32_array()
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
-		print(mesh.get_aabb())
-		assert(ResourceSaver.save(mesh, ROOT+"canal%d.res"%tier, ResourceSaver.FLAG_COMPRESS)==OK)
+			colors[i].a /= 32.
+	arr[Mesh.ARRAY_COLOR] = colors
+	arr[Mesh.ARRAY_INDEX] = file.get_buffer(file.get_length()-file.get_position()).to_int32_array()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	return mesh
+
+func save_mesh(mesh: ArrayMesh, name: String) -> void:
+	var status := ResourceSaver.save(mesh,ROOT+name+".res",ResourceSaver.FLAG_COMPRESS)
+	assert(status==OK)
+
+func _initialize():
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ROOT+"craft"))
+	var extents := PackedVector3Array()
+	var count := FileAccess.get_file_as_string(src_dir+"carvings.txt").to_int()
+	for j in count:
+		var mesh := read_mesh("carving%d"%j)
+		var aabb := mesh.get_aabb()
+		extents.append(Vector3(aabb.get_center().x, aabb.size.length()*.5, aabb.get_center().z))
+		save_mesh(mesh,"craft/block%02d"%j)
+	save_mesh(read_mesh("willows",true),"willows")
+	for tier in 3:
+		var mesh := read_mesh("canal%d"%tier)
+		if tier==2:
+			mesh.set_meta("craft_extents",extents)
+		save_mesh(mesh,"canal%d"%tier)
+	if "--canal-only" in OS.get_cmdline_user_args():
+		quit()
+		return
 	# Keep just the outer market, gate, river bridge and izakaya from v0.48.
 	for suffix in ["","_far"]:
 		var file := "human_village%s.scn"%suffix

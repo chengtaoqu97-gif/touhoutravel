@@ -636,12 +636,16 @@ void fragment() {
 			float hieda_court = (1.0 - smoothstep(42.0, 46.0, abs(vq_f.x))) * smoothstep(-94.0, -90.0, vq_f.y) * (1.0 - smoothstep(-61.0, -57.0, vq_f.y));
 			vec3 compound_ground = mix(yard_moss, yard_gravel, clamp(0.46 + 0.42 * hieda_court + (brush.r - 0.5) * 0.3, 0.0, 1.0));
 			// Cut Edo bluestone & granite flagstones with subtle mortar joints near camera
-			vec2 slab_grid = abs(fract(p * vec2(0.58, 0.46) + vec2(0.5 * step(0.5, fract(p.y * 0.23)), 0.0)) - 0.5);
-			float joint_aa = clamp(max(length(v_grit_dx), length(v_grit_dy)) * 1.6, 0.015, 0.22);
-			float slab_joint = (1.0 - smoothstep(0.44 - joint_aa, 0.48, max(slab_grid.x, slab_grid.y))) * nearby;
-			vec3 flagstone = mix(vec3(0.285, 0.302, 0.322), vec3(0.485, 0.476, 0.452), smoothstep(0.20, 0.78, v_grain));
-			flagstone *= mix(vec3(0.92, 0.95, 1.02), vec3(1.06, 1.02, 0.95), patch);
-			flagstone *= mix(0.76, 1.02, slab_joint);
+			vec2 grid = vq_f * vec2(1.06, 1.48);
+			grid.x += 0.5 * mod(floor(grid.y), 2.0);
+			vec2 seam = abs(fract(grid) - 0.5);
+			float edge_d = 0.5 - max(seam.x, seam.y);
+			float aa = max(max(length(v_grit_dx), length(v_grit_dy)) * 2.8, 0.005);
+			float joint = (1.0 - smoothstep(0.003, 0.020 + aa, edge_d)) * (1.0 - smoothstep(0.025, 0.14, aa));
+			float tone = fract(dot(floor(grid), vec2(0.37259, 0.61723)));
+			vec3 flagstone = mix(vec3(0.32, 0.323, 0.323), vec3(0.508, 0.481, 0.453), smoothstep(0.24, 0.76, v_grain));
+			flagstone *= mix(vec3(0.94, 0.96, 1.01), vec3(1.05, 1.01, 0.95), patch);
+			flagstone *= 1.0 + (tone - 0.5) * 0.095 * nearby - 0.28 * joint;
 			vec3 v_surface = mix(compound_ground, flagstone, v_street);
 			cover = mix(cover, v_surface, v_any * 0.96);
 			trail_weight = max(trail_weight, max(v_street, v_town * 0.62));
