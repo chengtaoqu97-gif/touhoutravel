@@ -61,13 +61,14 @@ void fragment() {
 	// Crisp Endfield S-curve split-tone: deep cool-teal shadows, rich golden sunlit peaks.
 	float y=luma(color);
 	float key=smoothstep(.06,.92,y);
-	vec3 stock=mix(vec3(y),color,.98+.09*key);
-	stock=stock*(.945+.118*key)+vec3(.002,.008,.018)*(1.-key);
-	stock-=max(stock-.78,vec3(0.))*.11;
+	vec3 stock=mix(vec3(y),color,.945+.04*key);
+	stock=stock*(.969+.106*key)+vec3(.008,.014,.023)*(1.-key);
+	vec3 shoulder=max(stock-.748,vec3(0.));
+	stock=stock-shoulder+shoulder/(1.+shoulder*1.13);
 	color=mix(color,stock,genso_visual_quality);
 	float shadow_grade=(1.0-smoothstep(.09,.54,y))*smoothstep(.012,.11,y);
 	float highlight_grade=smoothstep(.44,.86,y)*(1.0-smoothstep(.93,1.0,y));
-	color+=genso_visual_quality*(shadow_grade*vec3(-.016,.006,.028)
+	color+=genso_visual_quality*(shadow_grade*vec3(-.004,.008,.019)
 		+highlight_grade*mix(vec3(.018,.012,-.008),vec3(.036,.014,-.014),warmth));
 	COLOR=vec4(clamp(color*(1.-.072*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
 }

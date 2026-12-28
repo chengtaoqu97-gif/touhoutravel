@@ -29,7 +29,11 @@ void vertex() {
 	if (canopy_gated) {
 		vec4 cg = canopy_gi_local(origin.xz);
 		float edge_sun = step(1.2, canopy_gi_local(origin.xz + light_axis.xz * 6.0).x);
-		gate = clamp(max(smoothstep(2.2, 5.2, cg.x), smoothstep(7.5, 2.2, cg.w) * edge_sun), 0.0, 1.0);
+		gate = max(smoothstep(2.2,5.2,cg.x),(1.-smoothstep(2.2,7.5,cg.w))*edge_sun);
+		// Admit scattered light through holes in the canopy, not solid roofs.
+		float sun=crown_transmission(vec3(origin.x,.48*cg.x,origin.z),light_axis);
+		float crown=mix(.24,1.,smoothstep(.27,.70,cg.z));
+		gate*=crown*(.72+.39*sun)*(.8+.20*cg.y);
 		origin.y += clamp(cg.x * 0.65, 4.5, 15.0);
 		eye_delta = CAMERA_POSITION_WORLD - origin;
 		eye = normalize(eye_delta);
@@ -67,7 +71,7 @@ void fragment() {
 		// Soft ground-level fade so god-rays dissolve gently into meadow grass.
 		float ground_fade=smoothstep(0.0,0.22,UV.y)*(1.0-smoothstep(0.84,1.0,UV.y));
 		feather=longitudinal*pow(max(0.,1.-p.y*p.y),1.38)*strands*dappling*ground_fade;
-		opacity=(.56*genso_sun_visibility*genso_daylight
+		opacity=(.513*genso_sun_visibility*genso_daylight
 			+.105*genso_moon_visibility*genso_night)*(1.+.38*genso_dusk+.26*genso_dawn);
 	} else {
 		opacity*=.36+.64*max(genso_dawn,max(.50*genso_dusk,.50*genso_night));

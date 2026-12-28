@@ -242,6 +242,11 @@ void fragment() {
 	float arcade = 1.0 - smoothstep(15.0, 28.0, abs(wp.x - village_origin.x));
 	arcade *= 1.0 - smoothstep(20.0, 28.0, abs(wp.z - village_origin.y - 77.0));
 	gi += arcade * (base + vec3(.064, .044, .03)) * (.14 + .29 * genso_daylight);
+	// The old perimeter uses much darker vertex colours than the canal.
+	// Retain diffuse sky return under the tiled eaves and along plaster walls.
+	vec3 reflected=mix(vec3(.095,.112,.178),vec3(.203,.239,.286),genso_daylight);
+	float clearance=.51+.49*smoothstep(.05,1.63,y_local);
+	gi+=reflected*clearance*(.74+.26*rt_ao)*(sqrt(base)+vec3(.081));
 	EMISSION = gi + emission_extra;
 
 	// Pass ray-traced shadow, RTAO & specular class safely via BACKLIGHT (#version 300 es compliant!)

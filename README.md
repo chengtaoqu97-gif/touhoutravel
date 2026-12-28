@@ -4,11 +4,13 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.51.0 · 里巷百景**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=510) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.51.0/TouhouTravel-v0.51.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.51.0/TouhouTravel-v0.51.0-ARM64.apk) · [更新详情](docs/release-v0.51.0.md)
+**v0.52.0 · 檐下晴光**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=520) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.52.0/TouhouTravel-v0.52.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.52.0/TouhouTravel-v0.52.0-ARM64.apk) · [更新详情](docs/release-v0.52.0.md)
 
-基于开源 `Gensokyo 3D` 深度还原人间之里全地标：35+ 间临街町屋原版招牌书法（含雾雨道具店）、稗田邸金字匾额/池泉/36 座夜光石灯笼、寺子屋竹垣与运松庵、可行走的柳桥纳凉川床、东门外田端稻荷祠与朱红鸟居、西门外茅草顶足洗邸（河童旧仓库）、里中井户、四口道标、木构半钟火见橹、龙神像天气联动双眸以及 6 处新增原作地标交互。
+精修人间之里的鸟居、石狐、町屋、钟楼和稗田邸庭院。建筑烘焙一次漫反射，森林、地面和水面按光照方向追踪遮挡。
 
 ## 往期版本
+
+**v0.51.0 · 里巷百景**　[地标与交互详情](docs/release-v0.51.0.md)
 
 **v0.50.0 · 柳影灯市**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=500) · [安卓通用包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.50.0/TouhouTravel-v0.50.0-Parallel.apk) · [更新详情](docs/release-v0.50.0.md)
 

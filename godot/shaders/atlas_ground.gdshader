@@ -772,16 +772,28 @@ void fragment() {
 		rt_ao = mix(1.0, rt.z, rt_fade);
 		rt_foliage = rt.y * rt_fade;
 	}
-	float ao_weight = mix(0.38, 1.0, rt_ao);
+	float ao_weight = mix(.50,1.,rt_ao);
+	vec3 side_light=vec3(0.);
+	if(genso_visual_quality>.42 && eye_dist<124. && rt_ao<.998){
+		vec2 sides=lateral_return(p,genso_sun_direction);
+		float blend=(1.-smoothstep(60.,124.,eye_dist))*smoothstep(.002,.31,1.-rt_ao);
+		// Indirect sky and green reflected light travel into the cast shadow.
+		side_light=vec3(.139,.216,.292)*sides.x+vec3(.131,.195,.071)*sides.y;
+		side_light*=blend*(.35+.65*genso_daylight)*(1.-.53*rt_shadow);
+	}
 	ALBEDO = max(vec3(.001), cover * (.946 + .102 * regions.r));
 	ALBEDO *= 1. - rider_contact(wp);
 	ALBEDO = sky_shade(ALBEDO, cloud_penumbra) * ridge_tint(terrain_shadow);
 	vec3 chloro_gi = vec3(0.055, 0.135, 0.048) * rt_foliage * sun_live * (1.0 - biome.z);
 	EMISSION = bounce_tint * ALBEDO * (.76 + .24 * underleaf + .36 * terrain_shadow.x) * ao_weight
-		+ chloro_gi * ALBEDO * 1.45
+		+ (chloro_gi * 1.21 + side_light) * ALBEDO
 		+ vec3(.12, .28, .24) * pool_light;
 	EMISSION += vec3(1.16, .53, .14) * (ALBEDO + .12) * lamp_floor * (1. - smoothstep(.12, .87, genso_daylight));
 
+	// Keep cobbles and gravel legible under roof shadows at twilight.
+	EMISSION+=vec3(.046,.058,.087)*ALBEDO*(1.-.52*genso_daylight);
+	float town_haze=1.-smoothstep(101.,135.,max(abs(vq_f.x),abs(vq_f.y)));
+	EMISSION+=vec3(.121,.146,.185)*town_haze*sqrt(ALBEDO)*(.56+.44*genso_daylight);
 	float tread_m = max(path, max(trail_weight, shrine_track.r));
 	float mineral_m = clamp(max(max(tread_m, biome.z), bare), 0.0, 1.0);
 	float dry_rough = mix(0.84, 0.62, mineral_m);
@@ -804,7 +816,7 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		float shade = (1. - eff_atten) * (.52 + .48 * cosine);
 		vec3 return_light = mix(vec3(.078, .165, .285), vec3(.215, .175, .155), genso_key_path.w);
-		DIFFUSE_LIGHT += shade * return_light * (.54 + .46 * genso_daylight) * 0.28 * mix(0.45, 1.0, rt_ao);
+		DIFFUSE_LIGHT += shade * return_light * (.54 + .46 * genso_daylight) * 0.39 * mix(0.45, 1.0, rt_ao);
 	}
 	// GGX microfacet specular across dirt trails, pebbles, rocks, shrine pavers & wet shore.
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);

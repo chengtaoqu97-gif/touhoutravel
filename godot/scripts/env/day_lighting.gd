@@ -5,9 +5,9 @@ const QUALITY := preload("res://scripts/env/visual_budget.gd")
 const Clock = preload("res://scripts/env/day_cycle.gd")
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
 const CLOUD_NOISE := preload("res://summer_cloud_noise.png")
-const SOLAR_DAY:= Color("#fff2de")
+const SOLAR_DAY:= Color("#fff1da")
 const SOLAR_LOW:= Color("#ffc17a")
-const SOLAR_EVENING := Color("#ffad77")
+const SOLAR_EVENING := Color("#ffb481")
 const MOONLIGHT := Color("#b6ccf5")
 const RIM_DAY := Color("#8cb6ed")
 const RIM_DUSK := Color("#c488b8")
@@ -16,7 +16,7 @@ const CLEAR_AMBIENT := Color("#a4c5ef")
 const NIGHT_AMBIENT := Color("#8faae0")
 const DAWN_AMBIENT := Color("#cdc7de")
 const DUSK_AMBIENT := Color("#c8b2de")
-const CLEAR_HAZE:= Color("#6e98c2")
+const CLEAR_HAZE:= Color("#86a4bd")
 const NIGHT_HAZE := Color("#56698b")
 const DAWN_HAZE := Color("#ffdbb6")
 const DUSK_HAZE := Color("#c6a4b3")
@@ -243,7 +243,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	# directional warmth without making the authored skin and foliage fluorescent.
 	# Keep the narrow golden hour bright without lifting the whole sky.
 	var raking := 1.-smoothstep(.13,.61,solar.y)
-	var sun_energy:= (1.66 + 0.26 * raking) * smoothstep( - 0.066, 0.151, solar.y) * lerpf(0.52, 1.0, daylight)
+	var sun_energy:= (1.51 + 0.255 * raking) * smoothstep( - 0.066, 0.151, solar.y) * lerpf(0.52, 1.0, daylight)
 	var moon_energy:=.86*night*smoothstep(-.085,.29,lunar.y)
 	var sun_color:=SOLAR_LOW.lerp(SOLAR_DAY,smoothstep(.055,.51,solar.y)).lerp(SOLAR_EVENING,dusk*.83)
 	var sun_shadows:=.97*smoothstep(.016,.32,sun_energy)
@@ -268,7 +268,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	# Lift shaded eaves when the sun disappears before moonrise. Strong
 	# daylight preserves the contrast of the existing cast shadows.
 	var twilight := (1.-smoothstep(.015,.28,solar.y))*maxf(dawn,dusk)
-	atmosphere.ambient_light_energy=lerpf(.43,.408,daylight)+.04*dawn+.047*dusk+.063*twilight-.023*canopy
+	atmosphere.ambient_light_energy=lerpf(.46,.454,daylight)+.046*dawn+.065*dusk+.063*twilight-.023*canopy
 	atmosphere.fog_light_color=NIGHT_HAZE.lerp(CLEAR_HAZE,daylight).lerp(DAWN_HAZE,dawn*.83).lerp(DUSK_HAZE,dusk*.86)
 	atmosphere.fog_light_energy = lerpf(0.68, 0.8, daylight)
 	var altitude_thinning := lerpf(1., .34, smoothstep(100., 1500., clearance))

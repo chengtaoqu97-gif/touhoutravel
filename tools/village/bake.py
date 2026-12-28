@@ -2,11 +2,15 @@
 
 import collections
 import json
+import os
 import struct
+import subprocess
 from hashlib import md5
 from pathlib import Path
 
 import numpy as np
+from courtyards import detail
+from PIL import Image
 from streets import bake_bank, decorate, export_willows
 
 O = {o[1]: o for o in json.loads(Path("fast.json").read_text(encoding="utf-8"))}
@@ -343,7 +347,9 @@ with open("vraw", "rb") as fh:
                 color = "57382b"
         elif k.startswith("02BY | 30_共用舞台・01_柳橋の涼み床"):
             # Riverside cooling terrace on the north bank east of Willow Bridge.
-            if any(w in typ for w in ("張り板", "渡り", "桁", "根太", "高欄", "親柱", "岸受", "鼻板", "水切")):
+            if any(
+                w in typ for w in ("張り板", "渡り", "桁", "根太", "高欄", "親柱", "岸受", "鼻板", "水切")
+            ):
                 lod = 1
             else:
                 lod = 2
@@ -351,7 +357,21 @@ with open("vraw", "rb") as fh:
             if "杭" in typ or "岸受" in typ:
                 color = "5c4537"
         elif k.startswith("02BY | 27_運松庵"):
-            if any(w in typ for w in ("杉柱", "下見板", "土壁", "白土", "葺下地", "破風", "棟木", "濡れ縁", "踏石", "路地")):
+            if any(
+                w in typ
+                for w in (
+                    "杉柱",
+                    "下見板",
+                    "土壁",
+                    "白土",
+                    "葺下地",
+                    "破風",
+                    "棟木",
+                    "濡れ縁",
+                    "踏石",
+                    "路地",
+                )
+            ):
                 lod = 1
             else:
                 lod = 2
@@ -372,7 +392,14 @@ with open("vraw", "rb") as fh:
                 tag = 1
         elif k.startswith("02AW |"):
             if k.startswith("02AW | 02_足洗邸"):
-                lod = 1 if any(w in typ for w in ("羽目板", "通し柱", "石場建て", "小屋梁", "枠柱", "明り取り", "油煙板")) else 2
+                lod = (
+                    1
+                    if any(
+                        w in typ
+                        for w in ("羽目板", "通し柱", "石場建て", "小屋梁", "枠柱", "明り取り", "油煙板")
+                    )
+                    else 2
+                )
                 if "墨書" in typ:
                     tag = 10
                     color = "ebd6a6"
@@ -384,8 +411,16 @@ with open("vraw", "rb") as fh:
                     tag = 16
                     color = "634a3b"
             elif k.startswith("02AW | 03_萱葺"):
-                lod = 1 if any(w in typ for w in ("萱床", "野地", "葺厚", "棟木", "棟押え", "隅棟", "垂木")) else 2
-                tag = 20 if any(w in typ for w in ("切藁", "稲茎", "刈込束", "萱床", "葺厚", "隅莚", "棟縛り")) else 1
+                lod = (
+                    1
+                    if any(w in typ for w in ("萱床", "野地", "葺厚", "棟木", "棟押え", "隅棟", "垂木"))
+                    else 2
+                )
+                tag = (
+                    20
+                    if any(w in typ for w in ("切藁", "稲茎", "刈込束", "萱床", "葺厚", "隅莚", "棟縛り"))
+                    else 1
+                )
             elif k.startswith("02AW | 08_雷木"):
                 if "社縄" in typ:
                     tag = 13
@@ -561,7 +596,6 @@ with open("vraw", "rb") as fh:
 # The daylight and lantern strips share the same world-space coordinate frame as the geometry.
 decorate(put, box, houses)
 fronds = export_willows(O.values(), S, H)
-bake_bank(batches, fronds)
 put(
     np.array([[-69.0, 0.031, z] for z in (8.36, 19.8)] + [[69.0, 0.031, z] for z in (8.36, 19.8)]),
     np.array([[0, 1, 2], [2, 1, 3]]),
@@ -602,6 +636,8 @@ for tier, y in enumerate((2.9, 5.7, 8.5, 10.75, 12.55)):
         for s in (-1, 1):
             box(19.9, y, 34.2 + s * span * 0.5, span + 0.28, 0.18, 0.18, 1, 1, 0.78)
             box(19.9 + s * span * 0.5, y, 34.2, 0.18, 0.18, span + 0.28, 1, 1, 0.78)
+
+
 # Continuous slanted diagonal X-bracing struts on all four bays & north-side wooden climbing ladder
 def strut(p0, p1, thick=0.11, k=1, level=2, tint=0.72):
     d = p1 - p0
@@ -625,6 +661,7 @@ def strut(p0, p1, thick=0.11, k=1, level=2, tint=0.72):
     )
     put(pts, tris, k, level, tint)
 
+
 for y0, y1 in ((0.55, 2.9), (2.9, 5.7), (5.7, 8.5), (8.5, 10.75)):
     s0 = 2.84 - 0.52 * (y0 / 12.55)
     s1 = 2.84 - 0.52 * (y1 / 12.55)
@@ -644,24 +681,8 @@ for lx in (19.62, 20.18):
     box(lx, 5.4, 32.72, 0.09, 10.6, 0.09, 1, 2, 0.82)
 for ly in np.arange(0.55, 10.55, 0.42):
     box(19.9, ly, 32.72, 0.62, 0.06, 0.06, 14, 2, 0.9)
-# Hanging bronze fire-alarm bell (半鐘) beneath the watchtower eaves
-box(19.9, 12.32, 34.2, 0.14, 0.44, 0.14, 5, 2, 0.85)
-box(19.9, 11.88, 34.2, 0.54, 0.58, 0.54, 19, 1, 0.95)
-box(19.9, 11.56, 34.2, 0.66, 0.14, 0.66, 5, 1, 0.92)
-# Vermilion roadside Inari Torii (朱鳥居) & flanking stone lanterns approaching 田端の稲荷 (X=81.5, Z=20.8)
-tx, tz = 78.2, 20.8
-for sz in (-1.28, 1.28):
-    box(tx, 0.34, tz + sz, 0.42, 0.68, 0.42, 3, 1, 0.48)
-    box(tx, 2.05, tz + sz, 0.28, 3.15, 0.28, 4, 1, 0.96)
-box(tx, 3.02, tz, 0.24, 0.22, 3.45, 4, 1, 0.94)
-box(tx, 3.56, tz, 0.34, 0.20, 3.85, 4, 1, 0.95)
-box(tx, 3.74, tz, 0.42, 0.18, 4.18, 0, 1, 0.72)
-box(tx, 3.30, tz, 0.20, 0.42, 0.34, 5, 2, 0.92)
-for sz in (-1.85, 1.85):
-    box(tx + 1.05, 0.24, tz + sz, 0.46, 0.48, 0.46, 3, 2, 0.88)
-    box(tx + 1.05, 0.86, tz + sz, 0.24, 0.82, 0.24, 3, 2, 0.92)
-    box(tx + 1.05, 1.40, tz + sz, 0.32, 0.32, 0.32, 23, 2, 1.0)
-    box(tx + 1.05, 1.66, tz + sz, 0.58, 0.20, 0.58, 3, 2, 0.85)
+# New bell, round torii and matching courtyards share the street surface.
+detail(put, box)
 # Historic notice stand (高札場).
 for x in (-9.75, -7.25):
     box(x, 1.1, 2.7, 0.16, 2.2, 0.15, 1)
@@ -686,6 +707,7 @@ for x in (-9.3, -8.5, -7.7):
     box(x - 0.158, 1.155, 2.843, 0.116, 0.117, 0.008, 4, 2)
     for side in (-1, 1):
         box(x + 0.275 * side, 1.78, 2.851, 0.026, 0.025, 0.019, 5, 2)
+bake_bank(batches, fronds)
 print(stats.most_common(35))
 d = Path.cwd()
 (d / "blocks.gd").write_text(
@@ -696,6 +718,7 @@ d = Path.cwd()
 
 
 def write_mesh(name, p, c):
+    assert np.isfinite(p).all(), name
     n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
     mag = np.linalg.norm(n, axis=1)
     ok = mag > 1e-5
@@ -728,6 +751,27 @@ for i, batch in enumerate(batches):
         for j, idx in enumerate(np.split(order, np.flatnonzero(np.diff(ids[order])) + 1)):
             write_mesh(f"carving{j}.bin", p[idx], c[idx])
         Path("carvings.txt").write_text(str(j + 1))
+# Generate the far mesh from the same illuminated vertices as the near mesh.
+# Never apply this step twice to previously packed vertex colours.
+binary = d / "bake_transport"
+subprocess.run(
+    [
+        os.getenv("CXX", "c++"),
+        "-O3",
+        "-std=c++17",
+        "-fopenmp",
+        str(Path(__file__).with_name("transport.cpp")),
+        "-o",
+        str(binary),
+    ],
+    check=True,
+)
+subprocess.run(
+    [str(binary), "canal0.bin", "canal1.bin", *[f"carving{i}.bin" for i in range(j + 1)]], check=True
+)
+with Image.open("street_light.png") as lighting:
+    lighting.putalpha(Image.frombytes("L", lighting.size, Path("heights.bin").read_bytes()))
+    lighting.save("street_light.png")
 # Retain roofs, walls, bridges and large branches at flight distances.
 with open("canal0.bin", "rb") as f:
     n = struct.unpack("<I", f.read(4))[0]

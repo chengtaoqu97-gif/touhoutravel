@@ -18,6 +18,7 @@ varying flat float spell_glow;
 #include "res://shaders/canopy_raytrace.gdshaderinc"
 global uniform vec3 genso_sun_direction;
 varying flat vec3 grass_rt;
+varying flat vec3 meadow_fill;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -29,10 +30,12 @@ void vertex() {
 	wind_bank=.5;
 	spell_glow=0.;
 	grass_rt = vec3(1.0, 1.0, 0.0);
+	meadow_fill = vec3(0.);
 	if (fade < .001) {
 		// Collapsed blades do not rasterize; skip wind and impact work.
 		VERTEX=vec3(0.);
 	} else {
+		meadow_fill=hemisphere_fill(vec3(0.,1.,0.),root,genso_daylight,vec3(1.));
 		if (genso_visual_quality > 0.05) {
 			vec3 rt = trace_canopy_ray(root.xz, genso_sun_direction, 0.35, 0.5);
 			grass_rt = vec3(rt.x, rt.z, rt.y);
@@ -101,12 +104,12 @@ void fragment() {
 	petal*=mix(.79,1.08,smoothstep(.66,.98,UV2.y));
 	pigment = mix(pigment,petal,step(.45,UV2.x));
 	pigment = mix(pigment,vec3(.616,.543,.350),step(.9,UV2.x));
-	float root_ao = mix(0.46, 1.0, grass_rt.y) * mix(0.76, 1.0, sheath);
+	float root_ao = mix(.57,1.,grass_rt.y) * mix(0.76, 1.0, sheath);
 	ALBEDO = pigment * (1. + (wind_bank - .5) * .16 * blade) * root_ao;
 	ALBEDO = sky_shade(ALBEDO, cloud_penumbra);
-	vec3 sky_gi = hemisphere_fill(vec3(0.0, 1.0, 0.0), vec3(0.0, 2.0, 0.0), genso_daylight, ALBEDO) * 0.90;
+	vec3 sky_gi = meadow_fill*ALBEDO*.85;
 	vec3 chloro = vec3(0.05, 0.13, 0.045) * grass_rt.z * genso_daylight * ALBEDO;
-	EMISSION = (sky_gi + chloro) * mix(0.46, 1.0, grass_rt.y) + vec3(.91, .68, .39) * (.45 + .55 * blade) * spell_glow;
+	EMISSION = (sky_gi + chloro) * mix(.57,1.,grass_rt.y) + vec3(.91, .68, .39) * (.45 + .55 * blade) * spell_glow;
 	ROUGHNESS = 0.64;
 }
 

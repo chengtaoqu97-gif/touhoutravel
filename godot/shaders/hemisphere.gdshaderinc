@@ -1,7 +1,3 @@
-// Single physical sky & multi-bounce ground irradiance fill for ambient_light_disabled
-// outdoor shaders. Crisp Endfield cobalt-cerulean zenith sky opposes warm golden
-// raking ground bounce (and cool cyan-emerald lake bounce near water), holding
-// shadowed surfaces around 0.22..0.32x sunlit irradiance (~4:1 dynamic range).
 global uniform float genso_indoor;
 global uniform vec4 genso_key_path;
 vec3 hemisphere_fill(vec3 n, vec3 p, float day, vec3 pigment) {
@@ -22,5 +18,11 @@ vec3 hemisphere_fill(vec3 n, vec3 p, float day, vec3 pigment) {
 	vec3 earth_return=mix(vec3(.115,.072,.030)+gold*vec3(.24,.095,.018),
 		vec3(.028,.168,.182),waterside);
 	vec3 returned=mix(earth_return*(.36+.64*day),sky_return,up);
-	return pigment*(fill+returned*(1.-genso_indoor));
+	// The lower hemisphere picks up warm ground light; upward-facing
+	// planes retain a blue sky component even as the key crosses a ridge.
+	vec3 vault=mix(vec3(.060,.087,.166),vec3(.162,.208,.223),day);
+	vec3 bounce=mix(vec3(.178,.106,.060),vec3(.056,.181,.194),waterside);
+	vec3 diffuse=mix(bounce*(.32+.68*day),vault,.39+.61*up);
+	diffuse+=gold*vec3(.137,.072,.024)*(1.-.79*up);
+	return pigment*(fill+(returned+diffuse*.71)*(1.-genso_indoor));
 }

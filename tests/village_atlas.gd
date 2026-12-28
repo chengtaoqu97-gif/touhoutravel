@@ -14,6 +14,18 @@ func check(ok: bool, msg: String) -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+func check_lighting() -> void:
+	var field: Image = preload("res://architecture/village/street_light.png").get_image()
+	check(field.get_size()==Vector2i(1024,1024) and field.has_mipmaps(),"street atlas resolution")
+	# World-to-atlas scale is four texels/metre. A stripped alpha
+	# channel would put a solid 15.9 m roof above the entire canal.
+	var roof := field.get_pixel(512,492)
+	var water := field.get_pixel(512,568)
+	var gate := field.get_pixel(825,595)
+	check(roof.a*15.9375>6. and roof.a*15.9375<9. and roof.b>.8,"bookshop roof")
+	check(water.a*15.9375<.12 and water.g<.03,"canal under open sky")
+	check(gate.a*15.9375>3.45 and gate.a*15.9375<4.25 and gate.g>.33,"gate and stone light")
+
 func check_craft() -> void:
 	var town := Village.new()
 	var camera := Camera3D.new()
@@ -27,6 +39,8 @@ func check_craft() -> void:
 	for i in town._extents.size():
 		var asset := "res://architecture/village/craft/block%02d.res"%i
 		check(ResourceLoader.exists(asset),"missing facade "+asset)
+		var bound: Vector3 = town._extents[i]
+		check(bound.is_finite() and bound.y>0. and bound.y<35.,"invalid detail bounds "+asset)
 	var count := town._waiting.size()
 	check(count>0 and count<town._extents.size(),"detail culling")
 	var prev := -INF
@@ -51,6 +65,7 @@ func check_craft() -> void:
 	camera.free()
 
 func run() -> void:
+	check_lighting()
 	check_craft()
 	var shape := Collision.new()
 	shape.configure()

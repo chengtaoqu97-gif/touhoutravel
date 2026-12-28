@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_toon, specular_disabled;
 global uniform float genso_daylight;
+#include "res://shaders/street_transport.gdshaderinc"
+varying vec3 local_p;
 void vertex(){
 	vec3 gait=INSTANCE_CUSTOM.rgb*2.-1.;
 	float sway=gait.x;
@@ -21,9 +23,13 @@ void vertex(){
 	}
 	VERTEX.y+=(.024*gait.y*gait.y+.006*gait.z)*smoothstep(.18,1.28,VERTEX.y);
 	VERTEX.x+=.03*sway*smoothstep(.1,1.2,VERTEX.y);
+	local_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz-vec3(-2520.,18.4,-900.);
 }
 void fragment(){
-	ALBEDO=COLOR.rgb*.83;
+	float sun=roof_transmission(local_p,vec3(0.),-VERTEX.z);
+	ALBEDO=COLOR.rgb*.83*sun;
 	EMISSION=COLOR.rgb*(.198+.226*genso_daylight)*vec3(1.,.93,.87);
+	float lantern=texture(street_light,local_p.xz/256.+.5).g*(1.-genso_daylight);
+	EMISSION+=COLOR.rgb*vec3(.63,.292,.126)*lantern;
 	ROUGHNESS=.87;
 }

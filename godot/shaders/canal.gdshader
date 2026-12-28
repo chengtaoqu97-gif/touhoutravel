@@ -10,7 +10,8 @@ uniform sampler2D timber : repeat_enable,filter_linear_mipmap;
 uniform sampler2D granite : repeat_enable,filter_linear_mipmap;
 uniform sampler2D glaze : repeat_enable,filter_linear_mipmap;
 uniform sampler2D banks : repeat_disable,filter_linear_mipmap;
-uniform sampler2D street_light : repeat_disable,filter_linear_mipmap;
+#include "res://shaders/street_transport.gdshaderinc"
+#include "res://shaders/weather_light.gdshaderinc"
 varying vec3 town;
 varying vec3 norm;
 varying vec3 fill;
@@ -19,6 +20,7 @@ varying flat int finish_id;
 
 void vertex(){
 	town=VERTEX;
+	cloud_penumbra=sky_occlusion(MODEL_MATRIX[3].xyz+town);
 	norm=NORMAL;
 	eye=CAMERA_POSITION_WORLD-MODEL_MATRIX[3].xyz-town;
 	finish_id=int(round(COLOR.a*32.));
@@ -52,7 +54,8 @@ vec3 canal_water(vec3 v, float lamp, vec2 p) {
 	vec3 color=mix(pigment*(.16+.84*day),mirror,.24+fres*.58)*shade;
 	color+=window*vec3(.88,.425,.118)*(.57+.34*wave);
 	color+=smoothstep(.28,.50,n.y+n.x*.28)*vec3(.43,.66,.66)*(.20+.68*day);
-	return color;
+	float glint=pow(max(dot(ray,genso_sun_direction),0.),164.)*day;
+	return color+vec3(1.22,.91,.56)*glint*shade;
 }
 
 // Serene courtyard koi-pond surface for Hieda Mansion garden (泉水).
@@ -66,8 +69,24 @@ vec3 garden_pond(vec3 v, float lamp, vec2 p) {
 	sky=mix(sky,vec3(.92,.53,.28),.62*genso_dusk);
 	vec3 jade=mix(vec3(.036,.155,.162),vec3(.125,.355,.295),.48+.7*n.x+.3*b.y);
 	float rim=1.-smoothstep(2.4,4.4,length(p-vec2(23.5,-29.2)));
+	// Intersect the reflected view with the courtyard height field. The
+	// lantern channel at that hit drives the streaks on the water surface.
+	vec3 ray=reflect(-v,normalize(vec3(n.x*.25,1.,n.y*.23)));
+	float mask=0.;
+	if(genso_visual_quality>.2 && ray.y<.82){
+		for(int i=0;i<7;i++){
+			float t=1.7+float(i)*1.68;
+			vec4 q=textureLod(street_light,(p+ray.xz*t)/256.+.5,.52);
+			float hit=smoothstep(.07,.65,q.a*15.9375-.11-ray.y*t);
+			vec3 facade=mix(vec3(.116,.211,.194),vec3(.39,.262,.156),q.b)*(.25+.73*day);
+			facade+=q.g*vec3(1.35,.692,.195)*lamp;
+			sky=mix(sky,facade,hit*(1.-mask));
+			mask+=hit*(1.-mask);
+			if(mask>.975)break;
+		}
+	}
 	float fres=pow(1.-clamp(v.y,0.,1.),2.2);
-	vec3 col=mix(jade*(.20+.80*day),sky,.22+fres*.56)*mix(.62,1.,rim);
+	vec3 col=mix(jade*(.20+.80*day),sky,.32+fres*.53)*mix(.62,1.,rim);
 	// Warm lantern shimmer from surrounding Hieda garden stone lanterns at dusk/night
 	col+=vec3(.92,.50,.18)*lamp*(.14+.22*smoothstep(.12,.48,n.x+n.y));
 	col+=smoothstep(.30,.52,n.y+n.x*.3)*vec3(.42,.64,.60)*(.18+.62*day);
@@ -83,6 +102,7 @@ void fragment(){
 	float day=genso_daylight;
 	vec3 light_color=vec3(0.);
 	vec3 wash=COLOR.rgb*(.93+.15*g.r);
+	float relief=0.;
 	float polish=.81;
 	float spec=.20;
 	vec3 contact=texture(street_light,town.xz/256.+.5).rgb;
@@ -93,18 +113,22 @@ void fragment(){
 		vec2 coord=abs(norm.x)>abs(norm.z)?town.zx:town.xz;
 		vec2 tiles=coord*vec2(3.68,3.19);
 		float arc=cos(tiles.x*TAU);
-		float seam=1.-smoothstep(.02,.135,fract(tiles.y));
+		float seam=1.-smoothstep(.0,.136,fract(tiles.y));
 		float dirt=texture(glaze,coord*.72).r;
-		float glaze_lip=.54*pow(max(arc,0.),3.)+.20*arc-.34*seam;
-		wash*=vec3(.736,.755,.768)*(.843+.27*dirt+glaze_lip*fade);
-		light_color=vec3(.047,.075,.102)*day*(.55+max(0.,norm.y)*.77+glaze_lip*fade);
-		polish=.59;spec=.38;
+		float lap=(.17*arc+.09*arc*arc-.215*seam)*fade;
+		float glaze_variation=.5+.5*sin(dot(floor(tiles),vec2(.746,2.817)));
+		// Small, individually lapped tiles stay matte at a distance.
+		wash*=vec3(.66,.688,.70)*(.84+.15*dirt+lap+.091*glaze_variation*fade);
+		light_color=vec3(.021,.039,.068)*day*(.61+max(0.,norm.y)*.51+lap);
+		relief=(.006*arc-.004*seam)*fade;
+		polish=.635;spec=.286;
 	}else if(k==1 || k==14 || k==16){
 		vec2 wood_uv=uv*(k==16?vec2(1.8,.21):vec2(.23,1.64));
 		vec3 grain=texture(timber,wood_uv+vec2(g.r*.032,g.r*.041)).rgb;
 		// These maps contain independent noise octaves, not RGB albedo.
 		float fiber=dot(grain,vec3(.48,.34,.18));
-		wash*=.74+fiber*.48;
+		wash*=.76+fiber*.43;
+		relief=(fiber-.5)*.009*fade;
 		if(k==16){
 			float plank=fract(uv.x*5.);
 			wash*=1.-.40*(1.-smoothstep(.0,.061,plank))*fade;
@@ -119,6 +143,7 @@ void fragment(){
 		vec3 stone=texture(granite,uv*.72).rgb;
 		float mineral=dot(stone,vec3(.39,.42,.19));
 		wash*=.81+.37*mineral;
+		relief=(mineral-.5)*.013*fade;
 		if(k==2){
 			wash*=.87+.13*smoothstep(.29,1.74,y);
 		}else if(k==15 || k==18){
@@ -142,8 +167,9 @@ void fragment(){
 		vec2 p=abs(fract(uv*vec2(3.2,2.6))-.5);
 		float pane=mix(.78,1.-smoothstep(.407,.475,max(p.x,p.y)),fade);
 		float cloud=.86+.14*sin(uv.x*1.9+g.r);
-		wash*=mix(.193,.726,pane)*cloud;
-		light_color=vec3(1.,.567,.266)*(.14+lamp*.82)*pane*cloud;
+		float interior=.68+.32*smoothstep(.24,.72,g.r*.42+.29+.2*cos(uv.x*1.33));
+		wash*=mix(.186,.665,pane)*cloud*interior;
+		light_color=vec3(1.,.567,.266)*(.175+lamp*.86)*pane*cloud*interior;
 	}else if(k==7){
 		float rib=1.-smoothstep(.35,.49,abs(fract(y*24.)-.5));
 		wash*=.74;
@@ -182,11 +208,24 @@ void fragment(){
 		polish=.72;
 	}
 	// Warm local fill beneath awnings and at street level, even without real-time shadows.
-	float ao=mix(.73,1.,smoothstep(.0,1.18,y));
+	float ao=mix(.82,1.,smoothstep(.0,1.18,y));
 	float eave=contact.b*(1.-abs(norm.y))*(1.-smoothstep(2.5,3.8,y));
-	ao*=1.-eave*(.07+.26*smoothstep(1.1,2.8,y));
+	ao*=1.-eave*(.035+.16*smoothstep(1.1,2.8,y));
 	wash*=ao;
-	light_color+=wash*(fill*1.26+vec3(.202,.195,.187)*day+.073);
+	// A small cool response from the overcast vault reveals dark grain.
+	float wood_weight=(k==16 || k==1 || k==14) ? 1. : .43;
+	vec3 vault=mix(vec3(.084,.094,.145),vec3(.175,.203,.236),day);
+	light_color+=vault*sqrt(max(wash,vec3(0.)))*wood_weight;
+	// Derivatives must be evaluated before the per-pixel relief cutoff.
+	vec3 rx=dFdx(VERTEX), ry=dFdy(VERTEX);
+	vec3 right=cross(ry,NORMAL), up=cross(NORMAL,rx);
+	float area=dot(rx,right);
+	vec2 slope=vec2(dFdx(relief),dFdy(relief));
+	if(genso_visual_quality>.4 && fade>.01 && abs(area)>1.e-7){
+		vec3 grad=(right*slope.x+up*slope.y)/area;
+		NORMAL=normalize(NORMAL-grad*inversesqrt(1.+dot(grad,grad)*4.));
+	}
+	light_color+=wash*(fill*1.18+vec3(.196,.189,.176)*day+.085);
 	light_color+=wash*vec3(.96,.50,.23)*local_light*(1.-smoothstep(1.8,5.2,y));
 	if(k==8){
 		light_color=canal_water(normalize(eye),lamp,town.xz);
@@ -195,7 +234,11 @@ void fragment(){
 		light_color=garden_pond(normalize(eye),lamp,town.xz);
 		wash=vec3(.0);spec=.0;
 	}
-	ALBEDO=wash;
+	vec3 face=FRONT_FACING ? norm : -norm;
+	float sun=roof_transmission(town,face,length(eye));
+	vec3 indirect=mix(vec3(.068,.143,.199),vec3(.243,.129,.058),genso_dusk);
+	light_color+=wash*indirect*day*(1.-sun);
+	ALBEDO=sky_shade(wash,cloud_penumbra)*sun;
 	EMISSION=light_color;
 	ROUGHNESS=polish;
 	SPECULAR=spec;

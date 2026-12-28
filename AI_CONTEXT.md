@@ -1,5 +1,13 @@
 # AI_CONTEXT
 
+## v0.52.0 · 檐下晴光（Godot 4.6.3 Compatibility）
+
+- [实景与版本说明](docs/release-v0.52.0.md)。源码基于 2a13c66，网页基于 f3871c7。保留前版地标、交互、20 条路线、86 处建筑占地、279 个碰撞体、26 座法阵、包名及存档键。新增稻荷祠石狐与曲面鸟居、稗田邸池庭、寺子屋木廊、半钟、足洗邸及柳桥装饰，仍为 73 个流式分块。
+- [重建说明](tools/village/README.md)。courtyards.py 负责新增模型。bake.py 调用 transport.cpp 离线构建 BVH 并沿半球追踪可见性和一次漫反射，写入既有顶点色。street_light.png 的 A 通道记录每格最高三角面的高度，红绿蓝三通道沿用原义。street_transport.gdshaderinc 用于建筑与行人的日光遮挡，庭院水面也采样此高度图。修改村庄时一起重建网格和光照贴图。
+- 地面、树冠、草、光束与湖面反射使用分档的高度场和探针追踪，未增加全局参数槽、全屏拷贝或光源。树下补光和透光见 canopy_raytrace.gdshaderinc、hemisphere.gdshaderinc。保留移动端禁用 HDR 后处理的限制。
+- Web 使用 app-v52.0、boot-v52.0 与 resources-v52.0，复用 51 及更早的相同分块。Android Parallel 版本码 520，同一证书的通用包和 ARM64 包。保留运行时红美铃导入文件和署名，继续执行 compact_gles.py、16 KB 对齐和 v1/v2/v3 签名。
+- village_atlas 增加实测街区高度图、通道和分块包围球检查。另跑 light_transport、visual_budget、danmaku_readability、v39_shore_flight、v43_lock、scarlet_android_hud。末两项分别使用空 XDG_DATA_HOME 并传 -- --native-ui。已做 Godot 实景、打包资源和 WebGL 触控布局检查。安卓真机体验待验证。
+
 ## v0.51.0 · 里巷百景（Godot 4.6.3 Compatibility）
 
 - [实景与版本说明](docs/release-v0.51.0.md)。基于 4b203d9，深度挖掘开源 `Chaotic-Pendulum/Gensokyo-3D` `02-Human-Village.blend` 并对照东方 Project 原作设定补全人间之里全地标：35+ 间临街町屋原版 `奉書` 竖挂招牌（含雾雨道具店）、铃奈庵《文文。新闻》/贷本返还窗贴与青铜店铃、桥南二八荞麦、稗田邸金字匾额/池泉水景/36 座夜光石灯笼/稗田文库挂牌、寺子屋 442 根竹垣与运松庵石置屋顶、柳桥北岸可行走纳凉川床、东门外田端稻荷祠与朱红鸟居、西门外足洗邸（河童旧仓库）茅草顶与雷木山鼠祠、里中井户 `(1.8, -16.8)`、双木荷车、四口道标、带四面斜撑木梯与半钟的火见橹，以及龙神像天气联动双眸。保留主村 45,944 m² 面积、86 处占地、20 条行人路线、26 座法阵 ID、Atlas.otf 字体子集和全部存档键。

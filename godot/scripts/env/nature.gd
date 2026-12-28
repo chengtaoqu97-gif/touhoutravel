@@ -48,6 +48,8 @@ varying vec3 bounce_tint;
 varying vec3 face_world;
 varying flat float distance_alpha;
 varying flat float root_ao;
+global uniform vec3 genso_sun_direction;
+varying float crown_light;
 uniform sampler2D strokes : filter_linear_mipmap, repeat_enable;
 // Screen-space surface gradient from the pigment already sampled below.
 vec3 brushed_normal(vec3 n, vec3 point, float height) {
@@ -81,8 +83,15 @@ void vertex() {
 	}
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	root_ao = 1.0;
+	crown_light=1.;
 	if (genso_visual_quality > 0.05) {
-		root_ao = canopy_gi_local(MODEL_MATRIX[3].xz).y;
+		vec3 root=MODEL_MATRIX[3].xyz;
+		root_ao = canopy_gi_local(root.xz).y;
+		if (genso_visual_quality>.42 && abs(distance_alpha)>.001) {
+			vec3 origin=vec3(wp.x,wp.y-root.y,wp.z);
+			float near_light=1.-smoothstep(34.,77.,distance(root,CAMERA_POSITION_WORLD));
+			if(near_light>0.) crown_light=mix(1.,crown_transmission(origin,genso_sun_direction),near_light);
+		}
 	}
 	@SWAY@
 	@CROWN_NORMAL@
@@ -100,9 +109,9 @@ void fragment() {
 	}
 	vec3 pigment=COLOR.rgb;
 	@BRUSH@
-	ALBEDO=pigment;
+	ALBEDO=pigment*mix(.19+crown_light*.81,1.,1.-genso_daylight);
 	float crown_occ=@CROWN_OCC@;
-	EMISSION+=bounce_tint*pigment*mix(0.35, 0.90, root_ao)*crown_occ;
+	EMISSION+=bounce_tint*pigment*mix(.57,.94,root_ao)*crown_occ;
 	ROUGHNESS=@ROUGH@;
 }
 """

@@ -10,7 +10,7 @@ vec3 woodland_transmission(float facing, float back_view, float rim) {
 	float edge = smoothstep(.04, .62, rim);
 	float glow = through * (.38+.62*edge) * smoothstep(-.26, .74, back_view);
 	float silver = smoothstep(.56,.94,rim)*smoothstep(.08,.92,back_view);
-	return vec3(1.52, 1.24, .36) * glow * .96 + vec3(.72,.56,.24)*silver;
+	return vec3(1.18,1.045,.428)*glow*.84+vec3(.55,.482,.284)*silver;
 }
 
 // Follow the height of the spray, not the viewer. Darker inner layers stay
@@ -18,11 +18,11 @@ vec3 woodland_transmission(float facing, float back_view, float rim) {
 vec3 woodland_leaf(vec3 pigment, float pulp, float height, float day) {
 	float opening=smoothstep(.18,.86,height*.72+pulp*.44);
 	float vein=smoothstep(.46,.82,pulp);
-	vec3 stain=mix(vec3(.32,.58,.72),vec3(1.08,1.12,.72),opening);
+	vec3 stain=mix(vec3(.47,.675,.764),vec3(1.04,1.07,.79),opening);
 	vec3 tips=vec3(.148,.116,.018)*vein*opening*day;
 	vec3 leaf=pigment*stain+tips;
 	float y=dot(leaf,vec3(.24,.65,.11));
-	return mix(leaf,vec3(y),.06)*mix(vec3(.64,.82,.96),vec3(.98,.96,.84),opening);
+	return mix(leaf,vec3(y),.135)*mix(vec3(.64,.82,.96),vec3(.98,.96,.84),opening);
 }
 
 // Relief from the same filtered bark sample. The bounded slope avoids

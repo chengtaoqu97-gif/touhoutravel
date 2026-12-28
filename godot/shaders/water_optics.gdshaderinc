@@ -192,7 +192,7 @@ vec3 water_wake_color(vec3 color, float foam) {
 
 // Ray against the lake's 2.5D relief (RGBA: reach, bed, canopy/structure top, material tag).
 // Material tag A: ~0.15 bank/rock, ~0.45 tree canopy, ~0.78 Scarlet Mansion brick, ~0.96 Mansion roof/spire.
-// Performs up to 16 adaptive sphere-trace steps up to 2.75 km + 1 secondary sun-shadow probe.
+// Performs up to 16 adaptive sphere-trace steps up to 2.75 km, then tests line of sight to the sun at the hit.
 vec3 shore_reflection(vec3 sky, vec3 ray, vec2 origin, inout float aperture) {
 	if (genso_visual_quality<.15 || ray.y>.66 || ray.y<-.08) {return sky;}
 	vec2 dir=normalize(ray.xz);
@@ -228,16 +228,21 @@ vec3 shore_reflection(vec3 sky, vec3 ray, vec2 origin, inout float aperture) {
 		if (t>reach || t*slope>96.) {break;}
 	}
 	if (cover<.001) {return sky;}
-	// Secondary 1-tap ray-traced sun-shadow probe toward the sun at the reflected hit point!
-	float sun_lit=1.0;
-	if (genso_sun_visibility > 0.02 && genso_visual_quality > 0.30) {
-		vec2 s_uv=(hit_pos + genso_sun_direction.xz * 14.0 + vec2(1024.,2048.))/vec2(2048.,3072.);
-		if (all(greaterThan(s_uv,vec2(0.))) && all(lessThan(s_uv,vec2(1.)))) {
-			vec4 s_probe=textureLod(shore_probes,s_uv,0.);
-			float hit_h=range_m*slope+.15;
-			float blocker_h=s_probe.b*64.-4.;
-			float shadow_ray_h=hit_h + genso_sun_direction.y * 14.0;
-			sun_lit=1.0 - 0.52 * smoothstep(-1.5, 4.5, blocker_h - shadow_ray_h);
+	// Trace back from the reflected bank. A height-dependent cone blurs
+	// long shadows, while leafy cover transmits more light than masonry.
+	float sun_lit=1.;
+	if(genso_sun_visibility>.02 && genso_visual_quality>.30){
+		float h=range_m*slope+.15;
+		int steps=genso_visual_quality>.74 ? 3 : 1;
+		for(int i=0;i<3;i++){
+			if(i>=steps)break;
+			float dist=steps==1 ? 14. : 6.5+float(i*i)*7.5;
+			vec2 uv=(hit_pos+genso_sun_direction.xz*dist+vec2(1024.,2048.))/vec2(2048.,3072.);
+			if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))break;
+			vec4 blocker=textureLod(shore_probes,uv,0.);
+			float overlap=blocker.b*64.-4.-h-dist*genso_sun_direction.y;
+			float foliage=smoothstep(.015,.094,blocker.b-blocker.g);
+			sun_lit=min(sun_lit,1.-mix(.64,.44,foliage)*smoothstep(-.75,1.8+.09*dist,overlap));
 		}
 	}
 	float mat_tag=hit.a;

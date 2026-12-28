@@ -1116,6 +1116,17 @@ func _village() -> void:
 		[Vector2(29.2, -33.8), 8.2, Nature.TREE_BLOSSOM],
 	]:
 		nature.add_tree(geo.point(orig + tree_spec[0]), tree_spec[1], tree_spec[2])
+	# The courtyard planting frames the view past the gate. Keep the central
+	# route, the raised pond edge, the well and nearby eaves clear.
+	for spec: Array in [[28.88,-26.53,7.9,Nature.TREE_BLOSSOM],
+			[25.71,-35.18,5.95,Nature.TREE_MAPLE],[10.89,-30.32,6.32,Nature.TREE_MAPLE],
+			[81.23,16.75,6.14,Nature.TREE_BLOSSOM],[82.91,24.35,6.52,0],
+			[-105.41,24.28,7.5,Nature.TREE_MAPLE],[-122.52,22.94,6.92,0]]:
+		var center := orig + Vector2(spec[0],spec[1])
+		nature.add_tree(geo.point(center),spec[2],spec[3])
+		for j in (6 if low else 13):
+			var patch := center + Vector2.from_angle(j*2.4)*vrng.randf_range(.5,1.48)
+			nature.add_flower(geo.point(patch),vrng.randf_range(.53,.86),Nature.FLOWER_LILAC if j%3 else Nature.FLOWER_ROSE)
 	nature.rng.state = held_seed
 
 	places.append({"action": "village_dragon", "pos": Vector3(orig.x-25.65, Geography.Village.DECK + 1.4, orig.y + 4.8), "text": "参拜龙神像"})

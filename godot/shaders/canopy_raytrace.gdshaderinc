@@ -23,6 +23,34 @@ vec4 canopy_gi_local(vec2 xz) {
 	return mix(vec4(0.0, 1.0, 0.0, 96.0), val, inside);
 }
 
+// Visibility for a raised receiver (tree, shaft or nearby branch).
+// The two samples follow the light axis at the foot and outer crown.
+// Ambient sky visibility remains independent of the time of day.
+float crown_transmission(vec3 receiver, vec3 sun) {
+	if(sun.y<=.024) return 1.;
+	float shade=0.;
+	for(int i=0;i<2;i++){
+		float t=i==0 ? 4.6 : 12.8;
+		vec4 obstruction=canopy_gi_local(receiver.xz+t*sun.xz);
+		float dz=obstruction.x-receiver.y-sun.y*t;
+		float cut=smoothstep(-1.4,2.3,dz)*smoothstep(1.3,4.3,obstruction.x);
+		shade=max(shade,cut*mix(.63,.40,smoothstep(.29,.71,obstruction.z)));
+	}
+	return 1.-shade*smoothstep(.024,.18,sun.y);
+}
+
+// Return sky visibility and the fraction of the blocked light returned by
+// foliage. Probe both sides across the light direction at street or forest scale.
+vec2 lateral_return(vec2 p,vec3 key) {
+	vec2 side=normalize(vec2(-key.z,key.x)+vec2(.0002,.0003));
+	vec4 a=canopy_gi_local(p+side*5.45+key.xz*1.64);
+	vec4 b=canopy_gi_local(p-side*5.45+key.xz*1.64);
+	vec2 blocked=smoothstep(vec2(1.),vec2(8.),vec2(a.x,b.x));
+	vec2 sky=vec2(a.y,b.y);
+	float foliage=dot(blocked*sky,smoothstep(vec2(.35),vec2(.81),vec2(a.z,b.z)))*.5;
+	return vec2(dot(sky,vec2(.5)),foliage);
+}
+
 // Returns vec3(shadow_transmittance, chlorophyll_scatter, sky_ao).
 // Zero screen-space artifacts, works identically on Android GLES 3.0, WebGL 2 & Desktop.
 vec3 trace_canopy_ray(vec2 xz, vec3 key_dir, float quality, float leaf_dapple) {
@@ -39,6 +67,7 @@ vec3 trace_canopy_ray(vec2 xz, vec3 key_dir, float quality, float leaf_dapple) {
 	bool g0_leaf = g0.z > 0.42;
 	float overhead = smoothstep(1.8, 9.2, g0.x) * (g0_leaf ? 0.56 : 0.72);
 	float max_hit = overhead;
+	float blocker_distance = 0.;
 	float chloro = g0_leaf ? smoothstep(1.6, 8.0, g0.x) * 0.52 : 0.0;
 
 	int steps = (quality > 0.75) ? 8 : ((quality > 0.45) ? 6 : 4);
@@ -62,10 +91,20 @@ vec3 trace_canopy_ray(vec2 xz, vec3 key_dir, float quality, float leaf_dapple) {
 				hit *= mix(0.42, 1.0, fleck);
 				chloro = max(chloro, hit);
 			}
+			if(hit>max_hit) blocker_distance=t;
 			max_hit = max(max_hit, hit);
 		}
 		t += max(1.65 + t * 0.135, (p.w - 1.35) * 0.56);
 		if (t > 135.0 || max_hit > 0.96) { break; }
 	}
-	return vec3(1.0 - 0.90 * clamp(max_hit, 0.0, 1.0), clamp(chloro, 0.0, 1.0), sky_ao);
+	// Only penumbrae need the second footprint across the central ray.
+	if(quality>.75 && blocker_distance>0. && max_hit>.08 && max_hit<.95){
+		vec2 q=xz+ray_xz*blocker_distance;
+		vec2 offset=vec2(-ray_xz.y,ray_xz.x)*(.68+.044*blocker_distance);
+		float beam=blocker_distance*tan_e+.48;
+		vec2 span=vec2(canopy_gi_local(q+offset).x,canopy_gi_local(q-offset).x);
+		vec2 side_hits=smoothstep(vec2(beam-.58),vec2(beam+.68),span);
+		max_hit=mix(max_hit,dot(side_hits,vec2(.5)),.23*(1.-chloro*.42));
+	}
+	return vec3(1.0-.88*clamp(max_hit,0.,1.),clamp(chloro,0.,1.),sky_ao);
 }

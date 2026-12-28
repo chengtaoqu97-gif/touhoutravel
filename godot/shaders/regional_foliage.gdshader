@@ -25,6 +25,8 @@ varying flat float canopy_pigment;
 #include "res://shaders/canopy_raytrace.gdshaderinc"
 varying flat vec2 terrain_shadow;
 varying flat float root_ao;
+global uniform vec3 genso_sun_direction;
+varying float crown_light;
 
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
@@ -46,10 +48,15 @@ void vertex() {
 	// but avoids the extra lookups on each foliage vertex.
 	terrain_shadow=vec2(0.);
 	root_ao = 1.0;
+	crown_light=1.;
 	if (keep>0. && genso_visual_quality>.01) {
 		terrain_shadow=ridge_visibility(base.xz);
 		if (detail_level < 2) {
 			root_ao = canopy_gi_local(base.xz).y;
+			if (detail_level==0 && genso_visual_quality>.42) {
+				vec3 receiver=vec3(world_p.x,world_p.y-base.y,world_p.z);
+				crown_light=mix(1.,crown_transmission(receiver,genso_sun_direction),1.-smoothstep(47.,94.,d));
+			}
 		}
 	}
 	if (surface_type > .15 && keep>0.) {
@@ -115,8 +122,8 @@ void fragment() {
 		float tips=smoothstep(.36,.95,local_p.y);
 		float rim=smoothstep(.18,.82,dot(local_p.xz,local_p.xz));
 		float crown_depth=clamp(tips*.64+rim*.36,0.,1.);
-		crown_ao = mix(0.42, 1.0, crown_depth);
-		pigment*=mix(vec3(.52,.72,.84),vec3(1.18,1.11,.88),crown_depth);
+		crown_ao = mix(.60,1.,crown_depth);
+		pigment*=mix(vec3(.52,.72,.84),vec3(1.08,1.044,.89),crown_depth);
 		pigment+=vec3(.036,.038,.012)*tips*rim;
 		vec3 alpine = pigment*mix(vec3(.78,.92,1.04),vec3(1.14,1.09,.86),tips);
 		pigment = mix(pigment,alpine,ridge);
@@ -124,8 +131,8 @@ void fragment() {
 		pigment*=mix(vec3(.62,.80,.90),vec3(1.0,1.01,.95),crown_depth);
 	}
 	ALBEDO = pigment;
-	ALBEDO=sky_shade(ALBEDO,cloud_penumbra)*ridge_tint(terrain_shadow);
-	EMISSION=bounce_tint*pigment*(1.-.36*terrain_shadow.y)*mix(0.34, 0.88, root_ao)*crown_ao;
+	ALBEDO=sky_shade(ALBEDO,cloud_penumbra)*ridge_tint(terrain_shadow)*mix(1.,crown_light,.83*genso_daylight);
+	EMISSION=bounce_tint*pigment*(1.-.36*terrain_shadow.y)*mix(.56,.94,root_ao)*crown_ao;
 	ROUGHNESS = (surface_type > .75) ? .48 : .86;
 }
 
