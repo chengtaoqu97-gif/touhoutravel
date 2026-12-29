@@ -4,11 +4,13 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.52.0 · 檐下晴光**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=520) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.52.0/TouhouTravel-v0.52.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.52.0/TouhouTravel-v0.52.0-ARM64.apk) · [更新详情](docs/release-v0.52.0.md)
+**v0.53.0 · 竹影月庭**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=530) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.53.0/TouhouTravel-v0.53.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.53.0/TouhouTravel-v0.53.0-ARM64.apk) · [更新详情](docs/release-v0.53.0.md)
 
-精修人间之里的鸟居、石狐、町屋、钟楼和稗田邸庭院。建筑烘焙一次漫反射，森林、地面和水面按光照方向追踪遮挡。
+从人间之里出发，往东北可到命莲寺，往东南穿过迷途竹林可至永远亭。新增五座魔法阵。[实景与路线](docs/release-v0.53.0.md) · [场景开源文件和重建说明](tools/moon/README.md)
 
 ## 往期版本
+
+**v0.52.0 · 檐下晴光**　[人间之里精修与光照对比](docs/release-v0.52.0.md)
 
 **v0.51.0 · 里巷百景**　[地标与交互详情](docs/release-v0.51.0.md)
 

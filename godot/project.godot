@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/version="0.52.0"
+config/version="0.53.0"
 config/quit_on_go_back=false
 config/name="幻想乡巡游"
 config/icon.android="res://scripts/mobile/app_icon.svg"

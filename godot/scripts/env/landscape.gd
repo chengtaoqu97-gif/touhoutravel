@@ -7,6 +7,7 @@ const FOREST := Vector2(-3200,1100)
 const SHRINE := Vector2(2040,630)
 const VILLAGE:= Vector2(-2520, -900)
 const SAMPLES := 2049
+const Moon = preload("res://scripts/env/moon_sites.gd")
 const Scarlet = preload("res://scripts/env/scarlet_site.gd")
 const Village = preload("res://scripts/env/village_site.gd")
 const ShrineHills = preload("res://scripts/env/shrine_hills.gd")
@@ -81,7 +82,7 @@ func shrine_weight(p:Vector2)->float:
 	return 1.-smoothstep(0,41,edge.length())
 
 func height(p:Vector2)->float:
-	var base:=atlas_height(p)
+	var base:=Moon.height(p,atlas_height(p))
 	var w:=shrine_weight(p)
 	if w <= 0: return Village.height(p, Scarlet.height(p, base)) + hills.height(p)
 	var v:=p-SHRINE
@@ -112,6 +113,8 @@ func coast(p:Vector2)->float:
 	return maxf(h*3.,ellipse) if h>=0 else minf(h*3.,ellipse)
 
 func area(p:Vector2)->String:
+	var precinct:=Moon.area(p)
+	if not precinct.is_empty():return precinct
 	if p.distance_squared_to(SHRINE)<260.*260.:return "shrine"
 	if p.distance_squared_to(VILLAGE) < 235.0 * 235.0 or p.distance_squared_to(Village.izakaya_world()) < 68.0 * 68.0 or Village.on_bridge(p): return "village"
 	if forest_weight(p)>.22:return "forest"

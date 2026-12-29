@@ -34,6 +34,11 @@ const DEFINITIONS := [
 	{"id": "village_plaza", "name": "人间之里 · 龙神像广场", "short": "龙神像广场", "xz": Vector2(-2542, -894)},
 	{"id": "village_izakaya", "name": "人间之里 · 夜雀食堂", "short": "夜雀食堂", "xz": Vector2(-2400, -974)},
 	{"id": "village_bridge", "name": "人间之里 · 南门太鼓桥", "short": "南门太鼓桥", "xz": Vector2(-2520, -478)},
+	{"id": "bamboo_entry", "name": "迷途竹林 · 北口", "short": "竹林北口", "xz": Vector2(-647.11,1475.01)},
+	{"id": "bamboo_kiln", "name": "迷途竹林 · 炭窑岔路", "short": "炭窑岔路", "xz": Vector2(-172.80,2325.84)},
+	{"id": "eientei_gate", "name": "永远亭 · 竹门", "short": "永远亭竹门", "xz": Vector2(-170.53,2363.79)},
+	{"id": "myouren_sando", "name": "命莲寺 · 山门前", "short": "山门前", "xz": Vector2(-2295,-1354)},
+	{"id": "myouren_hall", "name": "命莲寺 · 本堂西", "short": "本堂西", "xz": Vector2(-2309,-1408)},
 ]
 
 var stage: Node

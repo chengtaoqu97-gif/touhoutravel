@@ -1,5 +1,11 @@
 # AI_CONTEXT
 
+## v0.53.0 · 竹影月庭（Godot 4.6.3 Compatibility）
+
+- 基于 main 701b7d8 和 gh-pages e78725a。[地图与实景](docs/release-v0.53.0.md) · [原作方位、Gensokyo 3D 06 和 08 号场景来源及转换](tools/moon/README.md)。地图北为负 Z。人里东北命莲寺 (-2295,-1410) 接北郊参道。竹林位于人里东南，与妖怪之山相反。永远亭 (-145,2386) 旋转 -150°。本次开放地表与登船栈桥，不包含可切入的室内或地下场景。
+- MoonSites 与同名着色器处理地面和路径。月庭与寺院由 moon_precinct.gd 按距离分区加载，步行、镜头、飞行共用 moon_bounds.gd 凸包和近处树干网格。调整源模型后重新烘焙并测试登船长梯。大地图与网页、原生地名使用 bamboo / eientei / myouren。魔法阵在原有 26 个 ID 后追加 bamboo_entry、bamboo_kiln、eientei_gate、myouren_sando、myouren_hall。
+- 网页 app-v53.0、boot-v53.0、resources-v53.0。Android Parallel versionCode 530，保留并行版证书、包名和旧存档键。导出须保留新场景 LICENSE.txt 和原红美铃模型、署名，执行 compact_gles.py、16 KB 对齐与签名。测试 moon_sites、village_atlas、visual_budget、light_transport、danmaku_readability、v39_shore_flight 及两个原生 HUD 场景。每个原生测试使用独立的空 XDG_DATA_HOME 并追加 -- --native-ui。安卓真机画质、帧率待验证。
+
 ## v0.52.0 · 檐下晴光（Godot 4.6.3 Compatibility）
 
 - [实景与版本说明](docs/release-v0.52.0.md)。源码基于 2a13c66，网页基于 f3871c7。保留前版地标、交互、20 条路线、86 处建筑占地、279 个碰撞体、26 座法阵、包名及存档键。新增稻荷祠石狐与曲面鸟居、稗田邸池庭、寺子屋木廊、半钟、足洗邸及柳桥装饰，仍为 73 个流式分块。

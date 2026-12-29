@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back, ambient_light_disabled;
 #include "res://shaders/meadow_pigment.gdshaderinc"
+#include "res://shaders/moon_sites.gdshaderinc"
 
 #include "res://shaders/rider_contact.gdshaderinc"
 #include "res://shaders/hemisphere.gdshaderinc"
@@ -237,6 +238,13 @@ void vertex() {
 		float dx = village_height(vq + vec2(0.42, 0.0), terrain.x - normal.x / ny_safe * 0.42);
 		float dz = village_height(vq + vec2(0.0, 0.42), terrain.x - normal.z / ny_safe * 0.42);
 		normal = normalize(vec3(y - dx, 0.42, y - dz));
+	}
+	if((abs(p.x+2295.)<149. && abs(p.y+1410.)<172.) || (abs(p.x+145.)<370. && abs(p.y-2386.)<385.)) {
+		float base=y;
+		y=precinct_height(p,base);
+		float dx=precinct_height(p+vec2(.42,0.),base-.42*normal.x/max(.035,normal.y));
+		float dz=precinct_height(p+vec2(0.,.42),base-.42*normal.z/max(.035,normal.y));
+		normal=normalize(vec3(y-dx,.42,y-dz));
 	}
 	VERTEX.y += y;
 	NORMAL = normal;
@@ -780,6 +788,25 @@ void fragment() {
 		// Indirect sky and green reflected light travel into the cast shadow.
 		side_light=vec3(.139,.216,.292)*sides.x+vec3(.131,.195,.071)*sides.y;
 		side_light*=blend*(.35+.65*genso_daylight)*(1.-.53*rt_shadow);
+	}
+	vec2 front=abs(p-vec2(-2295.,-1410.));
+	if(front.x<265. && front.y<420.) {
+		float t=clamp((-p.y-1004.)/330.,0.,1.);
+		float road=abs(p.x+2498.-203.*smoothstep(0.,1.,t)+22.*sin(t*6.283185));
+		float yard=1.-smoothstep(25.,31.,max(front.x,front.y*.48));
+		float approach=(1.-smoothstep(2.45,3.1,road))*step(-1336.,p.y)*step(p.y,-1004.);
+		vec3 gravel=mix(vec3(.26,.235,.185),vec3(.69,.64,.52),texture(gravel_tile,p*.43).r);
+		cover=mix(cover,gravel,max(yard,approach)*.91);
+	}
+	if(p.y>500. && p.x> -1510. && p.x<900.) {
+		vec2 q=moon_local(p);
+		float depth=length((q-vec2(35.,350.))/vec2(525.,745.));
+		float shade=1.-smoothstep(.87,1.03,depth);
+		cover=mix(cover,cover*vec3(.54,.74,.46)+vec3(.035,.065,.032),shade);
+		if(q.y>116. && q.y<1802. && abs(q.x)<420.) {
+			float road=abs(q.x-bamboo_path(q.y));
+			cover=mix(cover,vec3(.54,.432,.275)*(.52+.81*texture(earth_tile,p*.38).r),1.-smoothstep(1.37,2.27,road));
+		}
 	}
 	ALBEDO = max(vec3(.001), cover * (.946 + .102 * regions.r));
 	ALBEDO *= 1. - rider_contact(wp);

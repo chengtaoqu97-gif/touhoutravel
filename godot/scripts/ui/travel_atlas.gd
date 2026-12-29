@@ -10,16 +10,20 @@ const BRASS := Color("#ffda91")
 const JADE := Color("#75ffe3")
 const REGIONS := {
 	"妖怪之山": Vector2(-5120,-4080), "红魔馆": Geo.Scarlet.ORIGIN,
-	"人间之里": Geo.VILLAGE, "魔法森林": Geo.FOREST,
+	"人间之里": Geo.VILLAGE, "命莲寺": Geo.Moon.TEMPLE,
+	"迷途竹林": Geo.Moon.BAMBOO, "永远亭": Geo.Moon.ESTATE, "魔法森林": Geo.FOREST,
 	"雾之湖": Vector2(-80,-472), "博丽神社": Geo.SHRINE,
 }
 const LANE := [Vector2(0,98),Vector2(0,296),Vector2(0,406),Vector2(0,422)]
-var center := Vector2(-2090,-1490)
-var zoom := .91
+var center := Vector2(-2200,-465)
+var zoom := .825
 var player: Vector2
 var yaw: float
 var circles: Array
 var trail := PackedVector2Array()
+var temple_road:=PackedVector2Array()
+var bamboo_path:=PackedVector2Array()
+var bamboo_edge:=PackedVector2Array()
 var fingers := {}
 var pressed := ""
 var start: Vector2
@@ -36,6 +40,15 @@ func setup(world: Node) -> void:
 	circles = world.shrines.metadata_list()
 	for pt in world.geo.data.line:
 		trail.append(Vector2(pt[0],pt[1]))
+	for i in 64:
+		var a:=TAU*i/64.
+		bamboo_edge.append(Geo.Moon.outside(Vector2(35.,350.)+Vector2(525.*cos(a),745.*sin(a))))
+	for i in 34:
+		var z:=-1004.-i*10.
+		temple_road.append(Vector2(Geo.Moon.temple_x(z),z))
+	temple_road.append(Geo.Moon.TEMPLE+Vector2(0,6))
+	for i in range(27,1803,5):
+		bamboo_path.append(Geo.Moon.outside(Vector2(Geo.Moon.forest_x(i),i)))
 	if absf(player.x-center.x)>4750. or absf(player.y-center.y)>2850.:
 		center = player
 
@@ -146,6 +159,30 @@ func _town() -> void:
 	draw_polyline(PackedVector2Array(Geo.Village.NE_PATH),BRASS,3.,true)
 	draw_set_transform(Vector2.ZERO)
 
+func _precincts() -> void:
+	var u:=unit()
+	draw_set_transform(project(Vector2.ZERO),0.,Vector2.ONE*u)
+	if bamboo_edge.size()>=3:
+		draw_colored_polygon(bamboo_edge,Color("#174a3c9b"))
+		draw_polyline(bamboo_edge,Color("#91dba397"),1.0/u,true)
+	for path:PackedVector2Array in [temple_road,bamboo_path]:
+		if path.size()<2: continue
+		draw_polyline(path,Color("#1a282ccb"),3.2/u,true)
+		draw_polyline(path,Color("#f0daa7"),1.52/u,true)
+	if zoom>=6.:
+		draw_set_transform(project(Geo.Moon.TEMPLE),0.,Vector2.ONE*u)
+		draw_rect(Rect2(-30,-18,60,52),Color("#372921ab"))
+		draw_rect(Rect2(-30,-18,60,52),BRASS,false,1./u)
+		for rect:Rect2 in [Rect2(-12,-14,24,17),Rect2(-8,30,16,8),Rect2(-25,4,8,8),Rect2(35,35,7,29)]:
+			draw_rect(rect,Color("#e9b996"))
+		draw_set_transform(project(Geo.Moon.ESTATE),-Geo.Moon.ROTATION,Vector2.ONE*u)
+		draw_rect(Rect2(-21,-23,43,50),Color("#132418cf"))
+		draw_rect(Rect2(-21,-23,43,50),BRASS,false,1./u)
+		draw_circle(Vector2(-2.,12.),10.,Color("#56adc2"))
+		for rect:Rect2 in [Rect2(-10,-10,20,10),Rect2(10,-22,2,46),Rect2(-20,-1,8,12),Rect2(12,6,8,12),Rect2(12,-22,8,12)]:
+			draw_rect(rect,Color("#e9b996"))
+	draw_set_transform(Vector2.ZERO)
+
 func _draw() -> void:
 	hits.clear()
 	var frame := Rect2(Vector2.ZERO,size)
@@ -161,6 +198,7 @@ func _draw() -> void:
 		draw_line(project(Vector2(i*grid,a.y)),project(Vector2(i*grid,b.y)),ink)
 	for i in range(ceili(a.y/grid),ceili(b.y/grid)):
 		draw_line(project(Vector2(a.x,i*grid)),project(Vector2(b.x,i*grid)),ink)
+	_precincts()
 	_town()
 	draw_set_transform(project(Vector2.ZERO),0.,Vector2.ONE*unit())
 	draw_polyline(trail,Color("#362e2699"),4./unit(),true)
@@ -204,6 +242,10 @@ func _draw() -> void:
 				draw_arc(p,10,0,TAU,32,BRASS,1.4,true)
 				_diamond(p,6,BRASS)
 			var tag := p+Vector2(0,-29 if p.y>115 else 29)
+			if n=="命莲寺": tag=p+Vector2(38,-25)
+			if n=="人间之里": tag=p+Vector2(-39,25)
+			if n=="迷途竹林": tag=p+Vector2(-49,-22)
+			if n=="永远亭": tag=p+Vector2(52,5)
 			if tag.distance_to(here)<47: tag = p+Vector2(0,-47 if p.y>120 else 47)
 			_label(n,tag,21,PAPER,6)
 			var tag_rect := Rect2(tag-Vector2(48,15),Vector2(96,30))
@@ -275,7 +317,7 @@ func _tap(id: String) -> void:
 		_:
 			if id in REGIONS:
 				center = REGIONS[id]
-				zoom = 15. if id=="人间之里" else 5.
+				zoom = 15. if id=="人间之里" else (33. if id in ["永远亭","命莲寺"] else 5.)
 			elif id!="":
 				selected = id
 	_limit()

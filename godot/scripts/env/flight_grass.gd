@@ -59,7 +59,7 @@ func _meadow_weight(pos: Vector2, point: Vector3) -> float:
 		return 0.0
 	if absf(pos.x - 370.0) < 61.0 and absf(pos.y - (-1852.9)) < 53.0:
 		return 0.0
-	if Geography.Village.excludes_grass(pos):
+	if Geography.Moon.clear(pos,.12) or Geography.Village.excludes_grass(pos):
 		return 0.0
 	var h_dx:= float(geography.height(pos + Vector2(1.5, 0.0))) - point.y
 	var h_dz:= float(geography.height(pos + Vector2(0.0, 1.5))) - point.y

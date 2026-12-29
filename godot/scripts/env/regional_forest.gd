@@ -224,6 +224,7 @@ func _tree(ix: int, iz: int, far_tree: bool) -> TreePlacement:
 		width = spacing * lerpf(.63, 1.03, s)
 	if Geography.Scarlet.excludes_tree(p,width*(.52 if far_tree else .53)):
 		return null
+	if Geography.Moon.clear(p,width*.41): return null
 	if Geography.Village.excludes_tree(p, width * (0.52 if far_tree else 0.53)):
 		return null
 	# Far clusters are wider than ordinary trunks. Keep their overlapping
