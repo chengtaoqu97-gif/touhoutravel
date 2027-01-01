@@ -1,6 +1,6 @@
 # v0.54.0 · 星帽绘影
 
-[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=540) · [Windows 电脑版 (.exe / zip)](https://drive.google.com/file/d/1pBGKDWtvuB9leZaTzRvSmqUgI7znaIw-/view?usp=sharing) · [安卓通用包 APK](https://drive.google.com/file/d/1aGywd-qJPy7GvnjNxGaMcSh_YcOO053d/view?usp=sharing) · [安卓 ARM64 小包 APK](https://drive.google.com/file/d/1dkCk3_Nd7E5tLGdne0B9Oc_ionCPYhrK/view?usp=sharing) · [SHA-256 校验](https://drive.google.com/file/d/1ufgnhPRBG1NmsHCInCULpFe_wLh3PF7C/view?usp=sharing)
+[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=540) · [Windows 电脑版 (.exe / zip)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-Parallel.apk) · [安卓 ARM64 小包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-ARM64.apk) · [SHA-256 校验](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-SHA256SUMS.txt)
 
 ![全新魔理沙模型与林间丁达尔光影](https://raw.githubusercontent.com/chengtaoqu97-gif/touhoutravel/main/docs/v054/marisa_forest.jpg)
 
@@ -49,7 +49,7 @@
 | 平台 | 安装包 | 大小 | SHA-256 |
 | --- | --- | ---: | --- |
 | **Web 网页版** | [立即在线游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=540) | — | GitHub Pages (`?v=540`) |
-| **Windows x64** | [TouhouTravel-v0.54.0-Windows-x64.zip](https://drive.google.com/file/d/1pBGKDWtvuB9leZaTzRvSmqUgI7znaIw-/view?usp=sharing) | 195 MB | `e8413b1bcecd72c7d73e7ec2787027a31dcf45214a16f1c4e0da862a3223c208` |
-| **Android 通用包** | [TouhouTravel-v0.54.0-Parallel.apk](https://drive.google.com/file/d/1aGywd-qJPy7GvnjNxGaMcSh_YcOO053d/view?usp=sharing) | 243 MB | `2182fb5577d3519d254d0bd6fa3970edc17343577db374cfb023535db3fde0f8` |
-| **Android ARM64 小包** | [TouhouTravel-v0.54.0-ARM64.apk](https://drive.google.com/file/d/1dkCk3_Nd7E5tLGdne0B9Oc_ionCPYhrK/view?usp=sharing) | 194 MB | `6f8f80ff2f73f01fcb393b9bbc8f5b62b2cab1f243d4a2c116f2eae58a51c1db` |
+| **Windows x64** | [TouhouTravel-v0.54.0-Windows-x64.zip](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-Windows-x64.zip) | 195 MB | `e8413b1bcecd72c7d73e7ec2787027a31dcf45214a16f1c4e0da862a3223c208` |
+| **Android 通用包** | [TouhouTravel-v0.54.0-Parallel.apk](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-Parallel.apk) | 243 MB | `2182fb5577d3519d254d0bd6fa3970edc17343577db374cfb023535db3fde0f8` |
+| **Android ARM64 小包** | [TouhouTravel-v0.54.0-ARM64.apk](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-ARM64.apk) | 194 MB | `6f8f80ff2f73f01fcb393b9bbc8f5b62b2cab1f243d4a2c116f2eae58a51c1db` |
 
