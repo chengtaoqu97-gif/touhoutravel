@@ -92,6 +92,8 @@ vec3 garden_pond(vec3 v, float lamp, vec2 p) {
 	col+=smoothstep(.30,.52,n.y+n.x*.3)*vec3(.42,.64,.60)*(.18+.62*day);
 	return col;
 }
+#include "res://shaders/filtered_joint.gdshaderinc"
+
 void fragment(){
 	int k=finish_id;
 	vec3 a=abs(norm);
@@ -112,8 +114,8 @@ void fragment(){
 		// Follow the steepest descent of each roof, including turned end gables.
 		vec2 coord=abs(norm.x)>abs(norm.z)?town.zx:town.xz;
 		vec2 tiles=coord*vec2(3.68,3.19);
-		float arc=cos(tiles.x*TAU);
-		float seam=1.-smoothstep(.0,.136,fract(tiles.y));
+		float arc=cos(tiles.x*TAU)*(1.-smoothstep(.22,.65,fwidth(tiles.x)));
+		float seam=filtered_joint(tiles.y-.068,.034);
 		float dirt=texture(glaze,coord*.72).r;
 		float lap=(.17*arc+.09*arc*arc-.215*seam)*fade;
 		float glaze_variation=.5+.5*sin(dot(floor(tiles),vec2(.746,2.817)));
@@ -130,8 +132,7 @@ void fragment(){
 		wash*=.76+fiber*.43;
 		relief=(fiber-.5)*.009*fade;
 		if(k==16){
-			float plank=fract(uv.x*5.);
-			wash*=1.-.40*(1.-smoothstep(.0,.061,plank))*fade;
+			wash*=1.-.40*filtered_joint(uv.x*5.-.03,.015)*fade;
 		}
 		if(k==14){
 			float s=abs(uv.x-3.84);
@@ -171,7 +172,7 @@ void fragment(){
 		wash*=mix(.186,.665,pane)*cloud*interior;
 		light_color=vec3(1.,.567,.266)*(.175+lamp*.86)*pane*cloud*interior;
 	}else if(k==7){
-		float rib=1.-smoothstep(.35,.49,abs(fract(y*24.)-.5));
+		float rib=1.-filtered_joint(y*24.,.08);
 		wash*=.74;
 		float paper=.73+.19*mix(.66,rib,fade)+.09*g.x;
 		light_color=COLOR.rgb*mix(vec3(.43,.335,.21),vec3(1.43,1.026,.596),lamp)*paper;

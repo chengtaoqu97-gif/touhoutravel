@@ -93,17 +93,27 @@ func run() -> void:
 	# Check outdoor.gd references themed colors and omits K/U on touch UI
 	var outdoor_src := FileAccess.get_file_as_string("res://scripts/patchouli/outdoor.gd")
 	check(outdoor_src.contains('"note":') and outdoor_src.contains('"wa":') and outdoor_src.contains('"stg":'), "outdoor.gd styles per active theme")
-	check(outdoor_src.contains('"换书"') and outdoor_src.contains("size.y-68*scale_ui"), "outdoor.gd lowered and mobile-clean")
+	var outdoor := Outdoor.new()
+	root.add_child(outdoor)
+	outdoor._init_view()
+	var gap := (root.get_visible_rect().size.y - outdoor.card.position.y) / outdoor.scale_ui
+	check(outdoor_src.contains('"换书"') and is_equal_approx(gap,116.),"mobile book bar clears the current HUD")
+	outdoor.queue_free()
 
 	# 3. Android GLES3 quality safety
 	var s0: float = w.android_safe_scale(0, Vector2i(2400, 1080), 1.0)
 	var s1: float = w.android_safe_scale(1, Vector2i(2400, 1080), 0.833)
 	var s2: float = w.android_safe_scale(2, Vector2i(2400, 1080), 0.667)
 	check(s0 > s1 and s1 > s2 and s0 <= 0.85, "android_safe_scale keeps High>Balanced>Smooth within safe FBO cap (%.3f/%.3f/%.3f)" % [s0, s1, s2])
-	var world_src := FileAccess.get_file_as_string("res://scripts/world.gd")
-	check(world_src.contains('call_deferred("_apply_deferred_render_scale")'), "world.gd defers Android scaling_3d_scale resize")
+	var previous_scale := root.scaling_3d_scale
+	w._update_render_scale()
+	check(w._pending_render_scale > 0. and root.scaling_3d_scale == previous_scale, "viewport resize is deferred")
+	w._update_render_scale()
+	var target: float = w._pending_render_scale
+	await process_frame
+	check(w._pending_render_scale < 0. and is_equal_approx(root.scaling_3d_scale, target), "coalesced viewport resize")
 	var dl_src := FileAccess.get_file_as_string("res://scripts/env/day_lighting.gd")
-	check(dl_src.contains("if is_android:") and dl_src.contains("SHADOW_QUALITY_HARD") and dl_src.contains("[0.82, 0.50, 0.0]"), "day_lighting.gd keeps Android shadow fixed and caps quality")
+	check(dl_src.contains("if is_android:") and dl_src.contains("SHADOW_QUALITY_HARD") and dl_src.contains("[0.92, 0.65, 0.3]"), "Android fixed shadow and v0.55 tier strengths")
 
 	w.queue_free()
 	await process_frame

@@ -67,6 +67,8 @@ void vertex() {
 	fill = hemisphere_fill(nrm, world, genso_daylight, vec3(1.0));
 }
 
+#include "res://shaders/filtered_joint.gdshaderinc"
+
 void fragment() {
 	vec3 p = local_pos;
 	vec3 w = scene_pos;
@@ -94,9 +96,10 @@ void fragment() {
 	if (k == 0) {
 		// Authentic Japanese glazed clay roof tiles (marugawara & hiragawara) with real normal relief.
 		vec2 tiles = (abs(face.x) > abs(face.z) ? p.zx : p.xz) * vec2(3.87, 3.32);
-		float curve = cos(tiles.x * TAU);
-		float seam = 1.0 - smoothstep(0.02, 0.14, fract(tiles.y));
-		float variation = sin(dot(floor(tiles), vec2(74.731, 8.92))) * 0.068;
+		vec2 footprint = fwidth(tiles);
+		float curve = cos(tiles.x * TAU) * (1.0 - smoothstep(0.22, 0.65, footprint.x));
+		float seam = filtered_joint(tiles.y - 0.08, 0.04);
+		float variation = sin(dot(floor(tiles), vec2(74.731, 8.92))) * 0.068 * (1.0 - smoothstep(0.25, 0.85, max(footprint.x, footprint.y)));
 		vec3 glz = texture(glaze, uv * 0.56).rgb;
 		float tile_h = curve * 0.55 - seam * 0.45 + (glz.r - 0.5) * 0.22;
 		// Authentic smoked ibushi-gin silver-indigo ceramic tile glaze.
@@ -137,7 +140,7 @@ void fragment() {
 			if (axis.y > 0.75) {
 				// Distinct corridor/veranda/ship-deck timber planks with board-to-board variation.
 				vec2 pl = p.xz * vec2(3.6, 0.45);
-				float seam_x = 1.0 - smoothstep(0.015, 0.055, abs(fract(pl.x) - 0.5) * 2.0);
+				float seam_x = filtered_joint(pl.x - 0.5, 0.0175);
 				float board_v = sin(floor(pl.x) * 19.37 + floor(pl.y) * 5.13) * 0.065;
 				col *= 0.96 + board_v;
 				plank_seam = seam_x * 0.24 * close;
@@ -167,7 +170,7 @@ void fragment() {
 			// Palanquin Ship woven hemp-linen sail with vertical stitched panel ribs & backlit translucency.
 			vec2 suv = uv * vec2(1.4, 1.4);
 			float weave = texture(timber, suv * 3.8).r * 0.5 + texture(timber, suv.yx * 3.8).r * 0.5;
-			float panel = 1.0 - smoothstep(0.02, 0.09, abs(fract(uv.x * 1.15) - 0.5) * 2.0);
+			float panel = filtered_joint(uv.x * 1.15 - 0.5, 0.0275);
 			col *= (0.86 + 0.22 * weave - 0.14 * panel * close);
 			if (bump_fade > 0.02) {
 				NORMAL = surface_bump(NORMAL, VERTEX, (weave * 0.012 - panel * 0.03) * bump_fade);
@@ -214,8 +217,7 @@ void fragment() {
 		float joint_h = 0.0;
 		if (temple && p.y < 0.09 && abs(p.x) < 3.05 && p.z > 6.8) {
 			vec2 cell = p.xz / vec2(0.90, 0.51);
-			vec2 joints = abs(fract(cell) - 0.5);
-			float bevel = smoothstep(0.445, 0.492, max(joints.x, joints.y));
+			float bevel = max(filtered_joint(cell.x, 0.0315), filtered_joint(cell.y, 0.0315));
 			float slab_var = sin(dot(floor(cell), vec2(13.42, 7.13))) * 0.065;
 			col *= 0.86 - 0.30 * bevel * close + slab_var;
 			// Faint moss tucked into outer stone joints.
@@ -319,11 +321,11 @@ void fragment() {
 	} else if (k == 13) {
 		// Photorealistic Moso bamboo culms: waxy olive-jade culm, fine longitudinal fibers,
 		// raised subtle nodal ridge + pale powdery whitish-green sheath band below each node.
-		float seg = fract(p.y * 2.15);
-		float node = abs(seg - 0.5);
-		float ridge_dark = 1.0 - smoothstep(0.006, 0.026, node);
-		float powder_band = 1.0 - smoothstep(0.004, 0.044, abs(seg - 0.468));
-		float fiber = sin((p.x * 1.1 + p.z * 0.9) * 320.0 + p.y * 2.0) * 0.036;
+		float seg = p.y * 2.15;
+		float ridge_dark = filtered_joint(seg - 0.5, 0.016);
+		float powder_band = filtered_joint(seg - 0.468, 0.024);
+		float fiber_phase = (p.x * 1.1 + p.z * 0.9) * 320.0 + p.y * 2.0;
+		float fiber = sin(fiber_phase) * 0.036 * (1.0 - smoothstep(1.0, 3.1, fwidth(fiber_phase)));
 		float age_var = texture(timber, vec2((p.x + p.z) * 1.8, p.y * 0.35)).r;
 		col *= 0.82 + fiber + 0.14 * age_var + 0.22 * smoothstep(0.0, 10.0, p.y) - 0.16 * ridge_dark;
 		// Characteristic pale powdery ring below each bamboo node!

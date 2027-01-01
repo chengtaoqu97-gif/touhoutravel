@@ -1,5 +1,12 @@
 # AI_CONTEXT
 
+## v0.55.1 · 清影明眸
+
+- 同步 main d6e3928 和 gh-pages 86474e5。[本次说明](docs/release-v0.55.1.md)。补接 [v0.54.0 新模型、场景、Windows](docs/release-v0.54.0.md) 和 [v0.55.0 表情与抗锯齿](docs/release-v0.55.0.md)。Godot 4.6.3 Compatibility。Android Parallel 551，签名和存档键不变。
+- marisa_face.gd 将表情权重和最终眨眼遮罩分离。marisa_surface.gdshader 的眼睑补色须用显式 mip，退回隐式各向异性采样会在 Mesa 上复现闭眼整脸变黑。四张非面部图使用 S3TC / ETC2，Web 同时导出两种格式。外部红美铃运行时模型和署名仍须打入三个平台。
+- world.gd 的渲染档位独立于原生 HUD，Windows 不能因原生菜单被归到移动 GPU。移动端使用 film_finish 的紧凑分支，手动流畅、内存警告和超过 280 万像素的移动画布关闭它。超宽屏室内只缩放一次。filtered_joint.gdshaderinc 供村庄与月庭共用。32 个全局槽未增加。
+- Web app-v55.1、boot-v55.1、resources-v55.1。使用 v55.0 分块复用与 v26.0 引擎。回归见 tests/v551_clarity.gd、visual_budget.gd、visual_native.gd（独立空 XDG_DATA_HOME，传 -- --native-ui）及 visual_canvas.cjs。缺少崩溃设备日志，真机长时间稳定性待验证。
+
 ## v0.53.0 · 竹影月庭（Godot 4.6.3 Compatibility）
 
 - 基于 main 701b7d8 和 gh-pages e78725a。[地图与实景](docs/release-v0.53.0.md) · [原作方位、Gensokyo 3D 06 和 08 号场景来源及转换](tools/moon/README.md)。地图北为负 Z。人里东北命莲寺 (-2295,-1410) 接北郊参道。竹林位于人里东南，与妖怪之山相反。永远亭 (-145,2386) 旋转 -150°。本次开放地表与登船栈桥，不包含可切入的室内或地下场景。

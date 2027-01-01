@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bib81xc35g0d7"
-path="res://.godot/imported/marisa_opt_lower_body_basecolor.jpg-b753cfaa9df72d26314d7af68dca201e.ctex"
+path.s3tc="res://.godot/imported/marisa_opt_lower_body_basecolor.jpg-b753cfaa9df72d26314d7af68dca201e.s3tc.ctex"
+path.etc2="res://.godot/imported/marisa_opt_lower_body_basecolor.jpg-b753cfaa9df72d26314d7af68dca201e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9951d60f2d6ff171f3aa19d3da768468"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://rider/local_assets/marisa_opt_lower_body_basecolor.jpg"
-dest_files=["res://.godot/imported/marisa_opt_lower_body_basecolor.jpg-b753cfaa9df72d26314d7af68dca201e.ctex"]
+dest_files=["res://.godot/imported/marisa_opt_lower_body_basecolor.jpg-b753cfaa9df72d26314d7af68dca201e.s3tc.ctex", "res://.godot/imported/marisa_opt_lower_body_basecolor.jpg-b753cfaa9df72d26314d7af68dca201e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

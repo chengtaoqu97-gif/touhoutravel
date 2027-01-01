@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://75lo8kl1rt0k"
-path="res://.godot/imported/marisa_opt_accessories_basecolor.jpg-1726dad17f4751b1ae7a60079b0c2b49.ctex"
+path.s3tc="res://.godot/imported/marisa_opt_accessories_basecolor.jpg-1726dad17f4751b1ae7a60079b0c2b49.s3tc.ctex"
+path.etc2="res://.godot/imported/marisa_opt_accessories_basecolor.jpg-1726dad17f4751b1ae7a60079b0c2b49.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "896a22e88aac4d26e18bfb6cb8392ce7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://rider/local_assets/marisa_opt_accessories_basecolor.jpg"
-dest_files=["res://.godot/imported/marisa_opt_accessories_basecolor.jpg-1726dad17f4751b1ae7a60079b0c2b49.ctex"]
+dest_files=["res://.godot/imported/marisa_opt_accessories_basecolor.jpg-1726dad17f4751b1ae7a60079b0c2b49.s3tc.ctex", "res://.godot/imported/marisa_opt_accessories_basecolor.jpg-1726dad17f4751b1ae7a60079b0c2b49.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

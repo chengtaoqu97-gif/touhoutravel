@@ -2,6 +2,8 @@ shader_type canvas_item;
 render_mode unshaded, blend_disabled;
 uniform sampler2D resolved : hint_screen_texture, filter_linear, repeat_disable;
 uniform bool edge_filter = false;
+uniform bool compact = false;
+uniform float source_scale = 1.;
 uniform vec4 solar_screen = vec4(0.);
 global uniform float genso_indoor;
 uniform float warmth : hint_range(0.0,1.0) = 0.0;
@@ -11,6 +13,38 @@ float luma(vec3 c) { return dot(c, vec3(.299,.587,.114)); }
 // Perceptual gamma-space luminance gives 2x cleaner edge reconstruction on dark anime
 // contours, foliage silhouettes against bright sky, and shadowed eaves.
 float pluma(vec3 c) { return sqrt(max(dot(c, vec3(.299,.587,.114)), 0.0)); }
+
+// A bounded unsharp correction on smooth detail. Never create new extrema
+// or brighten a dark contour. Reuse the samples already fetched for AA.
+vec3 restore_detail(vec3 c, vec3 n, vec3 s, vec3 w, vec3 e, float contrast) {
+	vec3 lo = min(c, min(min(n,s),min(w,e)));
+	vec3 hi = max(c, max(max(n,s),max(w,e)));
+	float strength = .12 + .42 * (1. - smoothstep(.58, 1., source_scale));
+	float weight = strength * smoothstep(.008,.034,contrast) * (1. - smoothstep(.065,.19,contrast));
+	return clamp(c + (c - (n+s+w+e)*.25)*weight,lo,hi);
+}
+
+// Portable resolve: sample along the edge, not across the silhouette.
+// Five reads on flat pixels, seven on edges, no history or second pass.
+vec3 compact_aa(vec2 uv, vec2 px, vec3 c) {
+	vec3 n = texture(resolved,uv-vec2(0.,px.y)).rgb;
+	vec3 s = texture(resolved,uv+vec2(0.,px.y)).rgb;
+	vec3 w = texture(resolved,uv-vec2(px.x,0.)).rgb;
+	vec3 e = texture(resolved,uv+vec2(px.x,0.)).rgb;
+	float a = luma(n), b = luma(s), d = luma(w), f = luma(e), m = luma(c);
+	float lo = min(m,min(min(a,b),min(d,f)));
+	float hi = max(m,max(max(a,b),max(d,f)));
+	float span = hi - lo;
+	vec3 base = restore_detail(c,n,s,w,e,span);
+	if (span < max(.035,hi*.09)) { return base; }
+	vec2 tangent = vec2(a-b, f-d);
+	float grad = max(abs(tangent.x),abs(tangent.y));
+	vec2 offset = tangent * (.78 / max(grad,.001)) * px;
+	vec3 pair = .5 * (texture(resolved,uv+offset).rgb + texture(resolved,uv-offset).rgb);
+	float edge = smoothstep(.12,.60,grad/span);
+	float isolate = smoothstep(.55,.96,abs(m-(a+b+d+f)*.25)/span);
+	return mix(base, pair, .68*edge) + ((n+s+w+e)*.25-c) * (.16 * isolate * (1.-edge));
+}
 
 // FXAA 3.11 Extreme (Quality 39) with perceptual luma + 8-step long-span directional search.
 // Traces shallow diagonal edges up to 21+ pixels to eliminate stair-stepping on hat brims,
@@ -31,7 +65,7 @@ vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
 	float rangeMax = max(lumaM, max(max(lumaN, lumaS), max(lumaW, lumaE)));
 	float range = rangeMax - rangeMin;
 	if (range < max(0.022, rangeMax * 0.0625)) {
-		return rgbM;
+		return restore_detail(rgbM,rgbN,rgbS,rgbW,rgbE,range);
 	}
 
 	vec3 rgbNW = texture(resolved, uv + vec2(-px.x, -px.y)).rgb;
@@ -120,7 +154,7 @@ vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
 	float lumaAvg = (1.0 / 12.0) * (2.0 * subpixNSWE + lumaNW + lumaNE + lumaSW + lumaSE);
 	float subpixOff1 = clamp(abs(lumaAvg - lumaM) * subpixRcpRange, 0.0, 1.0);
 	float subpixOff2 = (-2.0 * subpixOff1 + 3.0) * subpixOff1 * subpixOff1;
-	float subpixFinal = subpixOff2 * subpixOff2 * 0.72;
+	float subpixFinal = subpixOff2 * subpixOff2 * 0.40;
 	finalOffset = max(finalOffset, subpixFinal);
 
 	vec2 finalUv = uv;
@@ -131,17 +165,7 @@ vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
 	}
 	vec3 aaColor = texture(resolved, finalUv).rgb;
 
-	// Strictly texture-interior micro-clarity (CAS) with tight edge guard so anti-aliased
-	// silhouettes, hair contours, and foliage edges never re-alias or halo.
-	if (genso_visual_quality > 0.78) {
-		vec3 minN = min(aaColor, min(min(rgbN, rgbS), min(rgbW, rgbE)));
-		vec3 maxN = max(aaColor, max(max(rgbN, rgbS), max(rgbW, rgbE)));
-		vec3 avg4 = 0.25 * (rgbN + rgbS + rgbW + rgbE);
-		float edgeGuard = 1.0 - smoothstep(0.045, 0.16, range);
-		float sharpAmt = 0.11 * edgeGuard * smoothstep(0.78, 1.0, genso_visual_quality);
-		aaColor = clamp(aaColor + (aaColor - avg4) * sharpAmt, minN, maxN);
-	}
-	return aaColor;
+	return restore_detail(aaColor,rgbN,rgbS,rgbW,rgbE,range);
 }
 
 float bayer2(ivec2 v) { return float(((v.x ^ v.y) << 1) + v.y); }
@@ -171,25 +195,30 @@ vec3 sun_scatter(vec2 uv,vec3 color,float noise) {
 void fragment() {
 	vec2 uv=SCREEN_UV;
 	vec3 color=texture(resolved,uv).rgb;
-	if (edge_filter) { color=fxaa_311(uv,SCREEN_PIXEL_SIZE,color); }
-	vec2 field=2.0*uv-1.0;
-	float corner=smoothstep(.30,1.92,dot(field,field));
-	ivec2 pixel=ivec2(FRAGCOORD.xy);
-	float threshold=(4.0*bayer2(pixel & ivec2(1))+bayer2((pixel >> ivec2(1)) & ivec2(1))+.5)/16.0;
-	if (solar_screen.w>.001 && genso_indoor<.5) {
-		color=sun_scatter(uv,color,threshold);
+	vec2 step_px = SCREEN_PIXEL_SIZE / max(source_scale, .50);
+	if (compact) {
+		COLOR = vec4(compact_aa(uv,step_px,color),1.);
+	} else {
+		if (edge_filter) { color=fxaa_311(uv,step_px,color); }
+		vec2 field=2.0*uv-1.0;
+		float corner=smoothstep(.30,1.92,dot(field,field));
+		ivec2 pixel=ivec2(FRAGCOORD.xy);
+		float threshold=(4.0*bayer2(pixel & ivec2(1))+bayer2((pixel >> ivec2(1)) & ivec2(1))+.5)/16.0;
+		if (solar_screen.w>.001 && genso_indoor<.5) {
+			color=sun_scatter(uv,color,threshold);
+		}
+		// Crisp Endfield S-curve split-tone: deep cool-teal shadows, rich golden sunlit peaks.
+		float y=luma(color);
+		float key=smoothstep(.06,.92,y);
+		vec3 stock=mix(vec3(y),color,.955+.04*key);
+		stock=stock*(.972+.108*key)+vec3(.008,.014,.022)*(1.-key);
+		vec3 shoulder=max(stock-.752,vec3(0.));
+		stock=stock-shoulder+shoulder/(1.+shoulder*1.12);
+		color=mix(color,stock,genso_visual_quality);
+		float shadow_grade=(1.0-smoothstep(.09,.54,y))*smoothstep(.012,.11,y);
+		float highlight_grade=smoothstep(.44,.86,y)*(1.0-smoothstep(.93,1.0,y));
+		color+=genso_visual_quality*(shadow_grade*vec3(-.004,.008,.019)
+			+highlight_grade*mix(vec3(.018,.012,-.008),vec3(.036,.014,-.014),warmth));
+		COLOR=vec4(clamp(color*(1.-.068*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
 	}
-	// Crisp Endfield S-curve split-tone: deep cool-teal shadows, rich golden sunlit peaks.
-	float y=luma(color);
-	float key=smoothstep(.06,.92,y);
-	vec3 stock=mix(vec3(y),color,.955+.04*key);
-	stock=stock*(.972+.108*key)+vec3(.008,.014,.022)*(1.-key);
-	vec3 shoulder=max(stock-.752,vec3(0.));
-	stock=stock-shoulder+shoulder/(1.+shoulder*1.12);
-	color=mix(color,stock,genso_visual_quality);
-	float shadow_grade=(1.0-smoothstep(.09,.54,y))*smoothstep(.012,.11,y);
-	float highlight_grade=smoothstep(.44,.86,y)*(1.0-smoothstep(.93,1.0,y));
-	color+=genso_visual_quality*(shadow_grade*vec3(-.004,.008,.019)
-		+highlight_grade*mix(vec3(.018,.012,-.008),vec3(.036,.014,-.014),warmth));
-	COLOR=vec4(clamp(color*(1.-.068*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
 }

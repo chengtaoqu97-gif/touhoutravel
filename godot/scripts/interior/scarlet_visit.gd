@@ -652,13 +652,15 @@ func adjust_size() -> void:
 	# Using get_visible_rect() here would inherit logical UI stretch dimensions.
 	var raw := Vector2(parent.get_texture().get_size())
 	var max_edge := maxf(raw.x, raw.y)
-	if max_edge > 2560.0:
-		raw *= 2560.0 / max_edge
+	var output_ratio := minf(1.0, 2560.0 / maxf(1.0, max_edge))
+	raw *= output_ratio
 	var target_size := Vector2i(roundi(raw.x), roundi(raw.y)).max(Vector2i(2, 2))
 	if viewport.size != target_size:
 		viewport.size = target_size
-	if not is_equal_approx(viewport.scaling_3d_scale, parent.scaling_3d_scale):
-		viewport.scaling_3d_scale = parent.scaling_3d_scale
+	# The texture has already been reduced on wide displays. Do not scale twice.
+	var scale := minf(1.0, parent.scaling_3d_scale / output_ratio)
+	if not is_equal_approx(viewport.scaling_3d_scale, scale):
+		viewport.scaling_3d_scale = scale
 	if viewport.msaa_3d != parent.msaa_3d:
 		viewport.msaa_3d = parent.msaa_3d
 

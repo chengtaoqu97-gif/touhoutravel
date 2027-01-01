@@ -5,12 +5,11 @@ const PROFILES := ["auto","high","balanced","low"]
 const LABELS := {"auto":"自动", "high":"精致", "balanced":"均衡", "low":"流畅"}
 const TIER_LABELS := ["精致","均衡","流畅"]
 const STRENGTH := [1.0, .65, 0.0]
-const SCALE := [1.0, .90, .74]
-const DESKTOP_PIXELS := [1920.*1080., 1600.*900., 1280.*720.]
+const DESKTOP_PIXELS := [1920.*1080., 1920.*1080., 1600.*900.]
 # Native and mobile Web share a true short-axis budget. On ultrawide
 # displays guard the long axis too. Never supersample a smaller panel.
 const PHONE_EDGES := [1080., 900., 720.]
-const PHONE_WIDTHS := [2560., 2000., 1280.]
+const PHONE_WIDTHS := [2560., 2000., 1600.]
 
 var profile := "auto"
 var tier := 1
@@ -76,7 +75,9 @@ func advance(delta: float, shots: int) -> int:
 		pressure = maxf(0.,pressure-2.*frame)
 		# No re-escalation in bullet-heavy phases. Faster display does not
 		# immediately switch on MSAA, extra lobes and film grading after a dip.
-		headroom = headroom+frame if avg < .0196 and shots < 88 else 0.
+		# A 40/45 Hz panel can recover medium resolution after combat.
+		var recover_below := .027 if tier == 2 else .021
+		headroom = headroom+frame if avg < recover_below and shots < 88 else 0.
 	if tier < 2 and pressure >= (.44 if dense else .86):
 		# If a larger render target immediately overloads this device,
 		# don't reallocate it every six seconds on a borderline GPU.
@@ -99,8 +100,22 @@ static func scale_for(current_tier: int, pixels: Vector2i, portable: bool, emerg
 	# Only an explicit high profile can opt into a full-size desktop canvas.
 	# Falling back one tier reinstates the normal frame budget.
 	if full_detail and current_tier==0 and not portable: cap = 3840.*2160.
-	var scale: float = SCALE[current_tier]
+	# Keep smaller displays native. Medium drops lighting cost before detail.
+	var scale := 1.0
 	if emergency:
 		scale = .58
 		cap = 960.*540.
 	return clampf(minf(scale,sqrt(cap/maxf(1.,float(pixels.x)*float(pixels.y)))),.25,1.)
+
+
+# Budget the multisampled attachment separately from the final display.
+# No multisample FBO on tile-based mobile paths or in recovery.
+static func samples(current_tier: int, area: int, portable: bool, web: bool, emergency: bool) -> int:
+	if emergency or portable or current_tier >= 2:
+		return Viewport.MSAA_DISABLED
+	if web:
+		return Viewport.MSAA_2X if current_tier == 0 and area <= 2073600 else Viewport.MSAA_DISABLED
+	var cap := 8 if current_tier == 0 else 4
+	if area * cap > 8 * 1920 * 1080:
+		cap = 4 if area <= 2560 * 1440 else 2
+	return Viewport.MSAA_8X if cap == 8 else (Viewport.MSAA_4X if cap == 4 else Viewport.MSAA_2X)

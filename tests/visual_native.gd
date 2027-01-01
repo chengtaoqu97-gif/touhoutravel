@@ -48,7 +48,11 @@ func run() -> void:
 	check(not w.lighting.rim.visible and not w.lighting.frame.visible and not w.lighting.atmosphere.glow_enabled,
 		"smooth turns off expensive passes")
 	_find(w.api.bag_rows,"画质").pressed.emit()
-	check(w.visual_budget.profile=="auto" and w._perf_tier==0,"native wraps to 1080p auto")
+	check(w.visual_budget.profile=="auto" and w._perf_tier==1,"auto starts balanced before checking headroom")
+	for i in 440: w._apply_tier(w.visual_budget.advance(.016, 0))
+	check(w._perf_tier == 0,"auto promotes from balanced on a sustained fast device")
+	await process_frame
+	check(w.lighting.frame.visible and w.lighting.film.get_shader_parameter("compact"),"handheld AA does not require MSAA")
 	var samples := []
 	for i in 70:
 		w._apply_tier(w.visual_budget.advance(.052,240))
@@ -58,6 +62,11 @@ func run() -> void:
 	check(w._perf_tier==2 and w.terrain_tiles==terrain,"no promotion during active barrage or terrain rebuild")
 	for i in 1050: w._apply_tier(w.visual_budget.advance(.016,0))
 	check(w._perf_tier==0 and w.pack.amounts[0]==7,"promotes to full resolution when sustained load ends; inventory preserved")
+	w._notification(Node.NOTIFICATION_OS_MEMORY_WARNING)
+	w._command(["quality","high"])
+	await process_frame
+	check(w._perf_tier==2 and w.visual_budget.locked and root.scaling_3d_scale <= .581, "memory warning survives another graphics request")
+	check(not w.lighting.frame.visible and root.msaa_3d == Viewport.MSAA_DISABLED, "no extra buffer in recovery")
 	w.queue_free()
 	await process_frame
 	quit(errors)

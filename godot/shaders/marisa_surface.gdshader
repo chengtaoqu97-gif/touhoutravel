@@ -102,10 +102,11 @@ void fragment() {
 		// nose-bridge skin gradient so closed eyes look 100% mainstream anime clean with zero white or shadow bleed.
 		float lid_mask = 0.0;
 		if (has_baked_ao && (close_eye_l > 0.01 || close_eye_r > 0.01)) {
-			vec3 grad_skin = texture(paint, vec2(clamp(UV.x, 0.26, 0.395), 0.655)).rgb * tint.rgb;
-			vec3 mid_skin = texture(paint, vec2(0.355, 0.655)).rgb * tint.rgb;
+			// A constant texture axis has singular derivatives with anisotropic sampling.
+			vec3 grad_skin = textureLod(paint, vec2(clamp(UV.x, 0.26, 0.395), 0.655), 1.0).rgb * tint.rgb;
+			vec3 mid_skin = textureLod(paint, vec2(0.355, 0.655), 1.0).rgb * tint.rgb;
 			if (close_eye_l > 0.01) {
-				float c_l = smoothstep(0.10, 0.52, close_eye_l);
+				float c_l = smoothstep(0.26, 0.72, close_eye_l);
 				float in_ball_l = step(0.86, UV.x) * step(0.80, UV.y);
 				float in_sock_l = 1.0 - smoothstep(0.76, 1.08, length((UV - vec2(0.335, 0.532)) / vec2(0.068, 0.080)));
 				float ml_ball = in_ball_l * c_l;
@@ -115,7 +116,7 @@ void fragment() {
 				lid_mask = max(lid_mask, max(ml_ball, ml_sock));
 			}
 			if (close_eye_r > 0.01) {
-				float c_r = smoothstep(0.10, 0.52, close_eye_r);
+				float c_r = smoothstep(0.26, 0.72, close_eye_r);
 				float in_ball_r = step(0.86, UV.x) * step(UV.y, 0.22);
 				float in_sock_r = 1.0 - smoothstep(0.76, 1.08, length((UV - vec2(0.335, 0.784)) / vec2(0.068, 0.080)));
 				float mr_ball = in_ball_r * c_r;
@@ -137,8 +138,9 @@ void fragment() {
 			float b_r = exp(-dot(d_r, d_r) * 1.85);
 			float blush_mask = clamp(b_l + b_r, 0.0, 1.0) * face_blush;
 			// Delicate anime blush hatches appear gently at strong shy/flustered blush (> 0.45).
-			float hatch = smoothstep(0.45, 0.95, face_blush) * clamp(b_l * b_l + b_r * b_r, 0.0, 1.0)
-				* smoothstep(0.55, 0.92, sin((UV.y * 195.0 + UV.x * 58.0) * TAU * 0.5));
+			float phase = (UV.y * 195.0 + UV.x * 58.0) * TAU * 0.5;
+			float hatch = (1.0 - smoothstep(1.2, 3.0, fwidth(phase))) * smoothstep(0.45, 0.95, face_blush) * clamp(b_l * b_l + b_r * b_r, 0.0, 1.0)
+				* smoothstep(0.55, 0.92, sin(phase));
 			color = mix(color, color * vec3(1.03, 0.62, 0.60) + vec3(0.10, 0.015, 0.025), blush_mask * 0.56);
 			color = mix(color, vec3(0.92, 0.40, 0.42), hatch * 0.34);
 		}
@@ -156,7 +158,9 @@ void fragment() {
 		float iris_gold = smoothstep(0.26, 0.58, pigment.r) * smoothstep(0.14, 0.42, pigment.g) * smoothstep(0.28, 0.62, sat);
 		float spark = clamp(eye_sparkle, -0.45, 1.0);
 		color = pigment * vec3(1.03, 1.02, 1.01);
-		color *= 1.0 + iris_gold * spark * vec3(0.26, 0.22, 0.10);
+		// Keep the iris gradient under bright noon light without dimming the glints.
+		color *= 1.0 - 0.14 * iris_gold * genso_daylight;
+		color *= 1.0 + iris_gold * spark * vec3(0.23, 0.19, 0.09);
 		rim_strength = .08;
 		rough = .22;
 	} else if (finish == FIGURE) {
@@ -256,7 +260,8 @@ void fragment() {
 	vec3 eye = mat3(INV_VIEW_MATRIX) * VIEW;
 	float edge = 1. - clamp(abs(dot(n, eye)), 0., 1.);
 	// Stylized mainstream anime two-step crisp silhouette rim light (masked cleanly by AO so crevices stay clean).
-	float rim_step = smoothstep(0.56, 0.86, edge) * smoothstep(0.35, 0.78, ao);
+	float rim_aa = min(0.14, 0.4 * fwidth(edge));
+	float rim_step = smoothstep(0.56 - rim_aa, 0.86 + rim_aa, edge) * smoothstep(0.35, 0.78, ao);
 	float solar = smoothstep(-.28, .72, dot(n, genso_sun_direction))
 			* (.52 + .48 * max(0., -dot(eye, genso_sun_direction)));
 	float lunar = smoothstep(-.28, .72, dot(n, genso_moon_direction))

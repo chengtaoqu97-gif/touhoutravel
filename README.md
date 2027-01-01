@@ -4,11 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.55.1 · 清影明眸**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=551) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.1/TouhouTravel-v0.55.1-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.1/TouhouTravel-v0.55.1-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.1/TouhouTravel-v0.55.1-ARM64.apk) · [更新详情](docs/release-v0.55.1.md)
+
+修复闭眼时的面部黑块，优化眨眼、视线与口型。分开处理手机和电脑抗锯齿，减少降档模糊、屋瓦闪烁与显存峰值。
+
+## 往期版本
+
 **v0.55.0 · 绘颜星华**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=550) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.0/TouhouTravel-v0.55.0-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.0/TouhouTravel-v0.55.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.0/TouhouTravel-v0.55.0-ARM64.apk) · [更新详情](docs/release-v0.55.0.md)
 
 全新实装雾雨魔理沙 **18 形态键动态与交互式二游表情系统**（默认自然平静告别固定微笑，支持战斗/极限火花/擦弹/受击/潜水/对话/开箱自动触发、`[`/`]`/`\` 随时切换与拍照 11 表情，附带 UV 锁定双颊腮红与无漏白闭眼着色器）；全面重制魔理沙二游级建模法线／AO／2048px 贴图与全角色轻量色彩融合描边，并将桌面端抗锯齿升级至 **8× MSAA + FXAA 3.11 极致档 + 16× 各向异性过滤 + A2C 柔滑植被**。同步提供 Windows 电脑版、Web 网页版与 Android 双 APK。
-
-## 往期版本
 
 **v0.54.0 · 星帽绘影**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=540) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-ARM64.apk) · [更新详情](docs/release-v0.54.0.md)
 

@@ -81,6 +81,10 @@ const SHAPE_NAMES := [
 	&"口角上げ", &"にやり", &"あ", &"お", &"むぅ", &"くいしばり",
 ]
 
+# The animated expression remains intact behind the short, independent blink.
+const LIDS := [&"ウィンク", &"笑う", &"じと目", &"びっくり", &"はうっ", &"キリッ"]
+const LIPS := [&"あ", &"お", &"くいしばり", &"むぅ"]
+var _expression: Dictionary = {}
 var _weights: Dictionary = {}
 var _blush := 0.0
 var _sparkle := 0.0
@@ -119,6 +123,7 @@ func bind(avatar: Node3D) -> void:
 	_gaze_solver.reset()
 	_shapes.clear()
 	_weights.clear()
+	_expression.clear()
 	_blush = 0.0
 	_sparkle = 0.0
 	_head = -1
@@ -144,6 +149,7 @@ func bind(avatar: Node3D) -> void:
 	if is_instance_valid(_face):
 		for key in SHAPE_NAMES:
 			_shapes[key] = _face.find_blend_shape_by_name(key)
+			_expression[key] = 0.0
 			_weights[key] = 0.0
 		if _face.mesh != null:
 			if _face.mesh.get_surface_count() > 0:
@@ -228,8 +234,6 @@ func _preset_profile(mood: int) -> Dictionary:
 
 func _evaluate_auto_targets(speed: float, mounted: bool, summoning: float) -> Dictionary:
 	var targets: Dictionary = {}
-	for key in SHAPE_NAMES:
-		targets[key] = 0.0
 	var blush := 0.0
 	var sparkle := 0.0
 	var gaze_bias := Vector2.ZERO
@@ -266,7 +270,7 @@ func _evaluate_auto_targets(speed: float, mounted: bool, summoning: float) -> Di
 
 	# Priority 4: Underwater breath-hold (puffed cheeks -> flustered when low oxygen!)
 	if diving_submerged:
-		var low_o2 := smoothstep(0.42, 0.12, oxygen_ratio)
+		var low_o2 := 1.0 - smoothstep(0.12, 0.42, oxygen_ratio)
 		targets[&"むぅ"] = lerpf(0.95, 0.45, low_o2)
 		targets[&"下"] = 0.24 * (1.0 - low_o2)
 		targets[&"困る"] = 0.85 * low_o2
@@ -319,16 +323,18 @@ func _evaluate_auto_targets(speed: float, mounted: bool, summoning: float) -> Di
 		targets[&"にやり"] = 0.88 * c
 		targets[&"片眉上げ"] = 0.68 * c
 		targets[&"キリッ"] = 0.44 * c
-		targets[&"ウィンク"] = 0.38 * smoothstep(0.55, 0.98, c)
+		targets[&"じと目"] = 0.24 * smoothstep(0.55, 0.98, c)
 		blush = 0.14 * c
 		sparkle = 0.45 * c
 		return {"shapes": targets, "blush": blush, "sparkle": sparkle, "gaze": gaze_bias, "suppress_blink": false}
 
 	# Priority 9: Dialogue active -> attentive listening & gentle animated lip-sync!
 	if talking:
-		var syllable := maxf(0.0, sin(_elapsed * 11.4) * 0.6 + sin(_elapsed * 17.8) * 0.4)
+		# Alternate rounded vowels with open ones and give the jaw a rest between phrases.
+		var phrase := smoothstep(-0.85, -0.25, sin(_elapsed * 3.6 + 0.45 * sin(_elapsed * 1.3)))
+		var syllable := phrase * maxf(0.0, sin(_elapsed * 16.4) * 0.65 + sin(_elapsed * 24.8) * 0.35)
 		targets[&"あ"] = 0.34 * syllable
-		targets[&"お"] = 0.20 * maxf(0.0, cos(_elapsed * 8.9))
+		targets[&"お"] = 0.23 * phrase * (1.0 - syllable) * maxf(0.0, cos(_elapsed * 12.9))
 		targets[&"にこり"] = 0.22
 		targets[&"口角上げ"] = 0.26
 		sparkle = 0.20
@@ -355,6 +361,8 @@ func _evaluate_auto_targets(speed: float, mounted: bool, summoning: float) -> Di
 		var cw := smoothstep(9.0, 10.0, cycle) * (1.0 - smoothstep(12.0, 13.0, cycle))
 		targets[&"にこり"] = 0.34 * cw
 		targets[&"お"] = 0.14 * cw
+		targets[&"片眉上げ"] = 0.24 * cw
+		gaze_bias = Vector2(0.048 * cos(cycle * 1.65), 0.026) * cw
 		sparkle = 0.22 * cw
 	elif cycle < 18.0:
 		# Classic Marisa relaxed / half-lidded じと目 daydream
@@ -404,12 +412,8 @@ func tick(delta: float, speed: float, bank: float, lift: float, mounted: bool,
 	var allow_blink := true
 
 	if manual_mood != Mood.AUTO and _hit_timer <= 0.0 and _shout_timer <= 0.0:
-		for key in SHAPE_NAMES:
-			targets[key] = 0.0
 		var prof := _preset_profile(manual_mood)
-		for key in SHAPE_NAMES:
-			if prof.has(key):
-				targets[key] = float(prof[key])
+		targets = prof
 		target_blush = float(prof.get("blush", 0.0))
 		target_sparkle = float(prof.get("sparkle", 0.0))
 		gaze_bias = prof.get("gaze", Vector2.ZERO)
@@ -432,33 +436,40 @@ func tick(delta: float, speed: float, bank: float, lift: float, mounted: bool,
 	var eff_blink := blink if allow_blink else 0.0
 	_gaze_solver.sample(_elapsed, ahead, Vector2.ZERO, _focus, alert, amusement, eff_blink, 1.0)
 
-	# Smoothly blend all 18 shape keys & shader parameters (snappy on hits/shouts, silky on mood drift!).
-	var rate := 18.0 if (_hit_timer > 0.0 or _shout_timer > 0.0 or _surprise_timer > 0.0) else 8.5
-	var k := 1.0 if delta <= 0.0 else (1.0 - exp(-delta * rate))
+	if not is_instance_valid(_face):
+		return
+	var reactive := _hit_timer > 0.0 or _shout_timer > 0.0 or _surprise_timer > 0.0
+	var blink_free := 1.0 - eff_blink
+	for key in SHAPE_NAMES:
+		var goal := float(targets.get(key, 0.0))
+		var lid: bool = key in LIDS
+		var lip: bool = key in LIPS
+		var rate := 13.0 if lid else (16.0 if lip else 8.5)
+		if reactive:
+			rate = 23.0 if lid else 18.0
+		var k := 1.0 if delta <= 0.0 else 1.0 - exp(-delta * rate)
+		var cur := lerpf(float(_expression[key]), goal, k)
+		if absf(cur - goal) < 0.0005:
+			cur = goal
+		_expression[key] = cur
+		# Mask AFTER easing. Otherwise the previous mood can still displace
+		# the eyelids when the blink is already fully closed.
+		var value := cur * blink_free if lid else cur
+		if key == &"まばたき":
+			value = eff_blink
+		if value != _weights[key]:
+			_weights[key] = value
+			_apply_shape_key(key, value)
 
-	if is_instance_valid(_face):
-		# Eyes: blink overrides open-eye shapes cleanly while preserving exact 5s/10s blink timing!
-		var eyes_closed := maxf(eff_blink, maxf(float(targets.get(&"笑う", 0.0)), float(targets.get(&"はうっ", 0.0))))
-		for key in SHAPE_NAMES:
-			if key == &"まばたき":
-				_weights[key] = eff_blink
-				_apply_shape_key(key, eff_blink)
-				continue
-			var goal := float(targets.get(key, 0.0))
-			# Prevent conflicting eyelid shapes from stacking double displacement during a blink!
-			if key in [&"ウィンク", &"笑う", &"じと目", &"びっくり", &"キリッ"]:
-				goal *= (1.0 - eff_blink)
-			var cur := float(_weights.get(key, 0.0))
-			cur = lerpf(cur, goal, k)
-			_weights[key] = cur
-			_apply_shape_key(key, cur)
+	# Warmth lingers a little longer than the smile. Catchlights respond first.
+	_blush = lerpf(_blush, target_blush, 1.0 if delta <= 0.0 else 1.0 - exp(-delta * 4.8))
+	_sparkle = lerpf(_sparkle, target_sparkle, 1.0 if delta <= 0.0 else 1.0 - exp(-delta * 12.0))
+	_apply_shader_params(_blush, _sparkle)
+	_gaze = _gaze.lerp(_gaze_solver.gaze, 1.0 if delta <= 0.0 else 1.0 - exp(-delta * 10.0))
+	_pose_eyes(_gaze * (1.0 - _closed_weight()))
 
-		_blush = lerpf(_blush, target_blush, k)
-		_sparkle = lerpf(_sparkle, target_sparkle, k)
-		_apply_shader_params(_blush, _sparkle)
-
-		_gaze = _gaze.lerp(_gaze_solver.gaze, 1.0 if delta <= 0.0 else (1.0 - exp(-delta * 10.0)))
-		_pose_eyes(_gaze * clampf(1.0 - eyes_closed, 0.0, 1.0))
+func _closed_weight() -> float:
+	return clampf(float(_weights[&"まばたき"]) + float(_weights[&"笑う"]) + float(_weights[&"はうっ"]), 0.0, 1.0)
 
 func _blink_weight() -> float:
 	# Full closure includes the 5-second boundary. Closing is faster than
@@ -474,12 +485,8 @@ func _apply_shape_key(key: StringName, value: float) -> void:
 		_face.set_blend_shape_value(idx, value)
 
 func _apply_shader_params(blush: float, sparkle: float) -> void:
-	var both_closed := maxf(
-		float(_weights.get(&"まばたき", 0.0)),
-		maxf(float(_weights.get(&"笑う", 0.0)), float(_weights.get(&"はうっ", 0.0)))
-	)
-	var close_l := clampf(maxf(both_closed, float(_weights.get(&"ウィンク", 0.0))), 0.0, 1.0)
-	var close_r := clampf(both_closed, 0.0, 1.0)
+	var close_r := _closed_weight()
+	var close_l := minf(1.0, close_r + float(_weights[&"ウィンク"]))
 	if is_instance_valid(_skin_mat):
 		_skin_mat.set_shader_parameter("face_blush", blush)
 		_skin_mat.set_shader_parameter("close_eye_l", close_l)
@@ -511,6 +518,7 @@ func pose_photo(expression: int) -> void:
 	var prof := _preset_profile(mood)
 	for key in SHAPE_NAMES:
 		var val := float(prof.get(key, 0.0))
+		_expression[key] = val
 		_weights[key] = val
 		_apply_shape_key(key, val)
 	_blush = float(prof.get("blush", 0.0))
@@ -521,6 +529,7 @@ func pose_photo(expression: int) -> void:
 func end_photo() -> void:
 	if is_instance_valid(_face):
 		for key in SHAPE_NAMES:
+			_expression[key] = 0.0
 			_weights[key] = 0.0
 			_apply_shape_key(key, 0.0)
 		_blush = 0.0

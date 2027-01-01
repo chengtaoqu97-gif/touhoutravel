@@ -4,6 +4,8 @@ signal android_stage(label: String)
 signal android_ready
 
 var android_recovery := false
+var _memory_pressure := false
+var _web_handheld := false
 
 const Geography = preload("res://scripts/env/landscape.gd")
 const Habitat = preload("res://scripts/env/habitat.gd")
@@ -255,6 +257,8 @@ func _start_android() -> void:
 func _configure(options: Dictionary) -> void:
 	low = bool(options.get("low",false))
 	mobile = options.get("device","desktop") == "mobile"
+	if OS.has_feature("web"):
+		_web_handheld = bool(options.get("handheld", mobile))
 	sensitivity = float(options.get("sensitivity",1.0))
 	audio_enabled = bool(options.get("audio", true))
 	_configure_visuals(str(options.get("quality","low" if low and not _native_ui else "auto")))
@@ -515,7 +519,8 @@ func _command(args: Array) -> void:
 				touch_turn+=Vector2(float(args[4]),float(args[5]))
 				if touch_move.length_squared()>.0025 or touch_rise!=0 or touch_turn.length_squared()>.000001:_set_tour(false)
 		"quality":
-			android_recovery = false
+			# A startup fallback can be dismissed, an OS memory warning cannot.
+			android_recovery = _memory_pressure
 			_configure_visuals(str(args[1]))
 		"lighting":
 			lighting_preview=clampi(int(args[1]),-1,3)
@@ -1643,6 +1648,7 @@ func _enter_mansion() -> void:
 	visit.left.connect(_leave_mansion)
 	visit.room_changed.connect(_on_mansion_room)
 	_park_outside()
+	lighting.frame.hide()
 	_sync_root_viewport()
 	_reset_motion_input()
 	combat.set_enabled(false)
@@ -2181,7 +2187,8 @@ func _process(dt:float) -> void:
 		_nearby()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_OS_MEMORY_WARNING and not android_recovery and is_inside_tree():
+	if what == NOTIFICATION_OS_MEMORY_WARNING and not _memory_pressure and is_inside_tree():
+		_memory_pressure = true
 		android_recovery = true
 		_reduce_memory.call_deferred()
 
@@ -2195,7 +2202,8 @@ func _reduce_memory() -> void:
 func _configure_visuals(profile: String) -> void:
 	var was_portable: bool = lighting.portable
 	var changed := visual_budget.profile != profile
-	lighting.portable = _native_ui or mobile
+	# Windows also launches through AndroidHUD. Control scheme does not identify the GPU.
+	lighting.portable = OS.has_feature("android") or _web_handheld or "--native-ui" in OS.get_cmdline_user_args()
 	_apply_tier(visual_budget.configure(profile,lighting.portable,android_recovery,_visual_fixed),changed or was_portable != lighting.portable)
 
 func _apply_tier(tier: int, force := false) -> void:
@@ -2221,52 +2229,49 @@ static func android_safe_scale(tier: int, pixels: Vector2i, base_scale: float) -
 	var t := clampi(tier, 0, 2)
 	var short_edge := maxi(1, mini(pixels.x, pixels.y))
 	var long_edge := maxi(1, maxi(pixels.x, pixels.y))
-	if short_edge <= 720:
-		return clampf(base_scale, 0.25, 1.0)
-	var short_cap: float = [900.0, 800.0, 680.0][t]
-	var long_cap: float = [1920.0, 1680.0, 1280.0][t]
-	var max_scale: float = [0.85, 0.75, 0.65][t]
-	return clampf(minf(base_scale, minf(max_scale, minf(short_cap / float(short_edge), long_cap / float(long_edge)))), 0.25, max_scale)
+	var short_cap: float = [900.0, 800.0, 720.0][t]
+	var long_cap: float = [2040.0, 1780.0, 1600.0][t]
+	return clampf(minf(base_scale, minf(short_cap / float(short_edge), long_cap / float(long_edge))), 0.25, 1.0)
 
 func _apply_deferred_render_scale() -> void:
-	if _pending_render_scale <= 0.0: return
-	var target := _pending_render_scale
+	var scale := _pending_render_scale
 	_pending_render_scale = -1.0
-	var viewport := get_viewport()
-	if viewport != null and not is_equal_approx(viewport.scaling_3d_scale, target):
-		viewport.scaling_3d_scale = target
-	if is_instance_valid(mansion_visit):
-		mansion_visit.adjust_size()
-
-func _update_render_scale() -> void:
-	if _perf_tier < 0: return
-	# Budget physical 3D pixels only; CanvasLayer input and HUD remain sharp.
+	if not is_inside_tree() or scale <= 0.0: return
 	var viewport := get_viewport()
 	var pixels := get_window().size
 	if pixels.x <= 0 or pixels.y <= 0: return
-	var scale := VisualBudget.scale_for(_perf_tier,pixels,_native_ui or mobile,android_recovery,visual_budget.profile=="high")
+	var area := pixels.x * pixels.y
+	var samples := VisualBudget.samples(_perf_tier, roundi(area * scale * scale), lighting.portable, OS.has_feature("web"), android_recovery)
+	# Release samples before enlarging a buffer. Never allocate the intermediate
+	# combination of old high MSAA and new 4K size during a settings change.
+	if viewport.msaa_3d > samples:
+		viewport.msaa_3d = samples
+	if not is_equal_approx(viewport.scaling_3d_scale, scale):
+		viewport.scaling_3d_scale = scale
+	if viewport.msaa_3d != samples:
+		viewport.msaa_3d = samples
+	if is_instance_valid(mansion_visit):
+		mansion_visit.adjust_size()
+	# The screen copy is at output size even when the 3D pass is scaled.
+	var compact := lighting.portable or _perf_tier == 2
+	var can_filter := not android_recovery and visual_budget.profile != "low" and not is_instance_valid(mansion_visit)
+	if compact:
+		can_filter = can_filter and area <= 2800000 and not lighting.limited_shadows
+	lighting.frame.visible = can_filter
+	lighting.film.set_shader_parameter("edge_filter", can_filter)
+	lighting.film.set_shader_parameter("compact", compact)
+	lighting.film.set_shader_parameter("source_scale", scale)
+
+func _update_render_scale() -> void:
+	if _perf_tier < 0 or not is_inside_tree(): return
+	var pixels := get_window().size
+	if pixels.x <= 0 or pixels.y <= 0: return
+	var scale := VisualBudget.scale_for(_perf_tier,pixels,lighting.portable,android_recovery,visual_budget.profile=="high")
 	if OS.has_feature("android"):
 		scale = android_safe_scale(_perf_tier, pixels, scale)
-		if _pending_render_scale < 0.: call_deferred("_apply_deferred_render_scale")
-		_pending_render_scale = scale
-	else:
-		_pending_render_scale = -1.0
-		if not is_equal_approx(viewport.scaling_3d_scale, scale):
-			viewport.scaling_3d_scale = scale
-	# Enhanced anti-aliasing: Desktop High uses 8x MSAA + FXAA 3.11 Extreme, Desktop Balanced uses 4x MSAA + FXAA 3.11,
-	# Desktop WebGL 2 High uses 2x MSAA + FXAA 3.11; keep Android GLES3 free of MSAA FBO overhead so quality toggles stay crash-free.
-	var desktop_native := not (_native_ui or mobile or OS.has_feature("web") or OS.has_feature("android"))
-	var desktop_web := OS.has_feature("web") and not (_native_ui or mobile)
-	var target_msaa := Viewport.MSAA_DISABLED
-	if desktop_native:
-		target_msaa = Viewport.MSAA_8X if _perf_tier == 0 else (Viewport.MSAA_4X if _perf_tier == 1 else Viewport.MSAA_DISABLED)
-	elif desktop_web and _perf_tier == 0:
-		target_msaa = Viewport.MSAA_2X
-	if viewport.msaa_3d != target_msaa:
-		viewport.msaa_3d = target_msaa
-	# Run FXAA 3.11 Extreme alongside MSAA to also anti-alias alpha-cutout foliage, grass blades, specular edges, and fine anime ink contours.
-	lighting.film.set_shader_parameter("edge_filter", lighting.frame.visible and _perf_tier < 2)
-
+	# Coalesce resize, profile and load updates into a single allocation.
+	if _pending_render_scale < 0.: _apply_deferred_render_scale.call_deferred()
+	_pending_render_scale = scale
 	# Keep the readout honest on resize and on thermal/load-related changes.
 	if OS.has_feature("web") and api and api.graphicsTier:
 		api.graphicsTier(_perf_tier,roundi(pixels.x*scale),roundi(pixels.y*scale))

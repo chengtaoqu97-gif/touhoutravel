@@ -21,10 +21,11 @@ void vertex() {
 	float depth = max(-p.z, .001);
 	float ppm = VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]) * .5 / depth;
 	float mask = use_smooth_normal ? COLOR.a : 1.0;
-	// Delicate Genshin / HSR style hairline width: ~0.48 px far to ~1.05 px close-up.
+	// Reduce high-contrast subpixel gaps at chase distance.
 	float dist_taper = smoothstep(55.0, 190.0, ppm);
 	float px_width = clamp(0.42 + ppm * 0.00088, 0.46, 1.08) * weight * mask * mix(0.62, 1.0, dist_taper);
-	float width = min(px_width / ppm, 0.0038);
+	float resolved_width = max(px_width, mix(.61,.76,dist_taper) * mask);
+	float width = min(resolved_width / ppm, 0.0046);
 	distance_fade = fine_strands ? 1. - smoothstep(130., 560., ppm) : (1. - smoothstep(90., 320., ppm)) * 0.35;
 	width *= smoothstep(.08, .32, depth);
 	vec3 n_local = NORMAL;
@@ -64,7 +65,7 @@ void fragment() {
 	}
 	vec3 line_col = mix(ink, target, tint_mix);
 	// Soften slightly on distant sub-pixel strands and match night/dusk exposure naturally.
-	line_col = mix(line_col, line_col * 1.28 + vec3(0.05, 0.035, 0.025), distance_fade * 0.55);
+	line_col = mix(line_col, base * .80, distance_fade * .68);
 	line_col *= mix(0.52, 1.0, genso_daylight);
 	ALBEDO = line_col;
 }
