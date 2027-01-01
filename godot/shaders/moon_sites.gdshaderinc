@@ -4,6 +4,12 @@ vec2 moon_local(vec2 world) {
 	return vec2(-.866025404*d.x+.5*d.y,-.5*d.x-.866025404*d.y);
 }
 float precinct_height(vec2 p,float base) {
+	if (p.y>3200.) {
+		vec2 edge=abs(p-vec2(-1590.,3668.))-vec2(204.,168.);
+		float rim=max(edge.x,edge.y);
+		float bed=mix(243.,267.-.065*(p.y-3668.),smoothstep(-10.,-.1,rim));
+		return mix(bed,base,smoothstep(12.,270.,rim));
+	}
 	vec2 t=abs(p-vec2(-2295.,-1410.))-vec2(57.,80.);
 	if(max(t.x,t.y)<90.) return mix(29.927,base,smoothstep(0.,90.,max(t.x,t.y)));
 	vec2 q=abs(moon_local(p)-vec2(0.,27.))-vec2(90.,97.);

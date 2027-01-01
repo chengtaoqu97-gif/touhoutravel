@@ -1,5 +1,9 @@
 extends RefCounted
 ## Metres. Z points south. The 06 village gate faces the northwest, the 08 gate faces south.
+const SUN := Vector2(-1590.,3680.)
+const SUN_Y := 250.
+const SUN_MAP:Image = preload("res://architecture/sun/slope.res")
+const SUN_PATH := [0,0,-2,-6,-9,-6,0,6,6,3,0,-1,-1,-3,-7,-7,-4,4,8,8,8,9,10,7,0,-7,-10,-9,-8,-8,-7,-3,3,7,6,3,0,0,0,-3,-6,-4,0,0,0]
 const TEMPLE := Vector2(-2295., -1410.)
 const ESTATE := Vector2(-145., 2386.)
 const BAMBOO := Vector2(-350.31,2100.39)
@@ -41,6 +45,7 @@ static func on_path(p:Vector2, pad:float) -> bool:
 	return q.y>=26. and q.y<=1804. and absf(q.x-forest_x(q.y))<pad+2.15
 
 static func clear(p:Vector2,r:float) -> bool:
+	if p.y>3400. and sun_edge(p)<r:return true
 	var t:=(p-TEMPLE).abs()
 	if t.x<56.+r and t.y<80.+r:return true
 	if p.y>850. and p.x> -1390. and p.x<1000. and grove(p)<1.02:return true
@@ -50,13 +55,29 @@ static func in_court(q:Vector2) -> bool:
 	return absf(q.x)<25. and q.y> -26. and q.y<35.
 
 static func area(p:Vector2) -> String:
+	if p.y>3460. and sun_edge(p)<0.:return "sun"
 	if p.distance_squared_to(TEMPLE)<106.*106.:return "myouren"
 	if p.y>850. and p.x> -1390. and p.x<1000. and grove(p)<1.02:
 		if in_court(local(p)):return "eientei"
 		return "bamboo"
 	return ""
 
+static func sun_edge(p:Vector2) -> float:
+	var v:=(p-SUN+Vector2(0,12)).abs()-Vector2(204,168)
+	return maxf(v.x,v.y)
+
 static func height(p:Vector2,base:float) -> float:
+	if p.y>3200.:
+		var rim:=sun_edge(p)
+		if rim>=270.:return base
+		if rim>=0.:
+			var shoulder:=SUN_Y+17.-.065*(p.y-SUN.y+12.)
+			return lerpf(shoulder,base,smoothstep(12.,270.,rim))
+		var uv:=p-SUN+Vector2(204,180)
+		var cell:=Vector2i(uv).clamp(Vector2i.ZERO,Vector2i(407,335))
+		var top:=lerpf(SUN_MAP.get_pixelv(cell).r,SUN_MAP.get_pixelv(cell+Vector2i.RIGHT).r,uv.x-cell.x)
+		var bottom:=lerpf(SUN_MAP.get_pixelv(cell+Vector2i.DOWN).r,SUN_MAP.get_pixelv(cell+Vector2i.ONE).r,uv.x-cell.x)
+		return SUN_Y+lerpf(top,bottom,uv.y-cell.y)
 	if absf(p.x-TEMPLE.x)<148. and absf(p.y-TEMPLE.y)<171.:
 		var d:=(p-TEMPLE).abs()-Vector2(57.,80.)
 		return lerpf(TERRACE-.073,base,smoothstep(0.,90.,maxf(d.x,d.y)))

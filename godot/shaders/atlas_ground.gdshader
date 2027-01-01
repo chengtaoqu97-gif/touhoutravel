@@ -239,7 +239,7 @@ void vertex() {
 		float dz = village_height(vq + vec2(0.0, 0.42), terrain.x - normal.z / ny_safe * 0.42);
 		normal = normalize(vec3(y - dx, 0.42, y - dz));
 	}
-	if((abs(p.x+2295.)<149. && abs(p.y+1410.)<172.) || (abs(p.x+145.)<370. && abs(p.y-2386.)<385.)) {
+	if((abs(p.x+1590.)<475. && abs(p.y-3668.)<439.) || (abs(p.x+2295.)<149. && abs(p.y+1410.)<172.) || (abs(p.x+145.)<370. && abs(p.y-2386.)<385.)) {
 		float base=y;
 		y=precinct_height(p,base);
 		float dx=precinct_height(p+vec2(.42,0.),base-.42*normal.x/max(.035,normal.y));
@@ -867,6 +867,17 @@ void fragment() {
 	dry_rough = mix(dry_rough, 0.54 + 0.12 * wash.b, clamp(bare, 0.0, 1.0) * (1.0 - biome.z));
 	ROUGHNESS = mix(dry_rough, .22 + .14 * wash.b, wet * (1. - off_atlas));
 	float grass_sheen_mask = (1.0 - clamp(max(mineral_m, beach), 0.0, 1.0)) * (1.0 - off_atlas) * (1.0 - clamp(wet, 0.0, 1.0));
+	// Feather the planted apron into the surrounding hillside in world space.
+	vec2 edge_sun=abs(p-vec2(-1590.,3668.))-vec2(204.,168.);
+	float rim_sun=max(edge_sun.x,edge_sun.y);
+	if (rim_sun<68. && rim_sun> -20.) {
+		float feather=1.-smoothstep(2.,64.,rim_sun+12.*(brush.r-.5));
+		float fleck=textureLod(brush_atlas,p*.071,clamp(log2(max(.01,eye_dist)*.065),0.,7.)).g;
+		vec3 bank=mix(vec3(.118,.171,.097),vec3(.221,.285,.163),fleck);
+		vec3 fill=bounce_tint+mix(vec3(.093,.126,.186),vec3(.23,.221,.19),genso_daylight);
+		ALBEDO=mix(ALBEDO,sky_shade(bank,cloud_penumbra),feather);
+		EMISSION=mix(EMISSION,bank*fill,feather);
+	}
 	BACKLIGHT = vec3(rt_shadow, rt_ao, grass_sheen_mask);
 }
 

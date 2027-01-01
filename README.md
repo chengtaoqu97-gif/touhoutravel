@@ -4,11 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.56.0 · 日轮花野**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=560) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-ARM64.apk) · [更新详情](docs/release-v0.56.0.md)
+
+[太阳花田与山野实景](docs/release-v0.56.0.md)　从迷途竹林往西南飞，到北岭降落，沿花径穿过山门就能看到夜会舞台。新增北岭、夜会舞台、南径三处魔法阵。
+
+## 往期版本
+
 **v0.55.1 · 清影明眸**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=551) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.1/TouhouTravel-v0.55.1-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.1/TouhouTravel-v0.55.1-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.1/TouhouTravel-v0.55.1-ARM64.apk) · [更新详情](docs/release-v0.55.1.md)
 
 修复闭眼时的面部黑块，优化眨眼、视线与口型。分开处理手机和电脑抗锯齿，减少降档模糊、屋瓦闪烁与显存峰值。
-
-## 往期版本
 
 **v0.55.0 · 绘颜星华**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=550) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.0/TouhouTravel-v0.55.0-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.0/TouhouTravel-v0.55.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.55.0/TouhouTravel-v0.55.0-ARM64.apk) · [更新详情](docs/release-v0.55.0.md)
 

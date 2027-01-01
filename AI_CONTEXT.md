@@ -1,5 +1,12 @@
 # AI_CONTEXT
 
+## v0.56.0 · 日轮花野
+
+- 由 main e0fb346、gh-pages 8f26a36 接续。[实景与路线](docs/release-v0.56.0.md) · [07 号原工程出处、许可边界、坐标和重建命令](tools/sun/README.md)。按开源项目编号补上 06 和 08 之间的太阳花田与山野。地图北朝上，中心 (-1590, 250, 3680)，从迷途竹林往西南。地理草案只作为相对方位参考。
+- sun_field.gd 与 moon_precinct.gd 共用建筑材质、树干空间索引和扫掠碰撞。moon_sites.gd、moon_sites.gdshaderinc、atlas_ground.gdshader 与 tools/sun/bake.py 的地形坐标必须成套修改。舞台前阶、西阶与山门可通行。提琴、太鼓和灯笼为陈设，无新增剧情或演奏交互。
+- 大地图显示花田、小径和建筑。原 31 个魔法阵顺序保留，追加 sun_pass、sun_stage、sun_trail 至 34 个。同步 Android 和 Web 地区名称及两份中文子集。延续并行版包名与签名，Android code 560，Web v56.0 增量复用 v55.1。导出仍按之前的流程补回红美铃资源与署名。
+- 验证入口为 tests/sun_garden.gd、moon_sites.gd、v551_clarity.gd、visual_budget.gd 和 scarlet_android_hud.gd -- --native-ui。测试验证游览路线、落点、网格接缝和植被释放。手机性能仍需真机测量。
+
 ## v0.55.1 · 清影明眸
 
 - 同步 main d6e3928 和 gh-pages 86474e5。[本次说明](docs/release-v0.55.1.md)。补接 [v0.54.0 新模型、场景、Windows](docs/release-v0.54.0.md) 和 [v0.55.0 表情与抗锯齿](docs/release-v0.55.0.md)。Godot 4.6.3 Compatibility。Android Parallel 551，签名和存档键不变。

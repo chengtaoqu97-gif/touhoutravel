@@ -1,4 +1,4 @@
-Gensokyo 3D • 06-Bamboo-Forest and 08-Myouren-Temple
+Gensokyo 3D • 06-Bamboo-Forest, 07-Garden-of-the-Sun and 08-Myouren-Temple
 Adapted surface architecture, gardens, plant positions and steps.
 Original Touhou Project setting and place names: ZUN / Team Shanghai Alice.
 Original distribution and third party asset notices:

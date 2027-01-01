@@ -11,7 +11,7 @@ const JADE := Color("#75ffe3")
 const REGIONS := {
 	"妖怪之山": Vector2(-5120,-4080), "红魔馆": Geo.Scarlet.ORIGIN,
 	"人间之里": Geo.VILLAGE, "命莲寺": Geo.Moon.TEMPLE,
-	"迷途竹林": Geo.Moon.BAMBOO, "永远亭": Geo.Moon.ESTATE, "魔法森林": Geo.FOREST,
+	"迷途竹林": Geo.Moon.BAMBOO, "永远亭": Geo.Moon.ESTATE, "魔法森林": Geo.FOREST, "太阳花田": Geo.Moon.SUN,
 	"雾之湖": Vector2(-80,-472), "博丽神社": Geo.SHRINE,
 }
 const LANE := [Vector2(0,98),Vector2(0,296),Vector2(0,406),Vector2(0,422)]
@@ -23,6 +23,7 @@ var circles: Array
 var trail := PackedVector2Array()
 var temple_road:=PackedVector2Array()
 var bamboo_path:=PackedVector2Array()
+var flower_path:=PackedVector2Array()
 var bamboo_edge:=PackedVector2Array()
 var fingers := {}
 var pressed := ""
@@ -47,6 +48,8 @@ func setup(world: Node) -> void:
 		var z:=-1004.-i*10.
 		temple_road.append(Vector2(Geo.Moon.temple_x(z),z))
 	temple_road.append(Geo.Moon.TEMPLE+Vector2(0,6))
+	for i in Geo.Moon.SUN_PATH.size():
+		flower_path.append(Geo.Moon.SUN+Vector2(Geo.Moon.SUN_PATH[i],i*6-144))
 	for i in range(27,1803,5):
 		bamboo_path.append(Geo.Moon.outside(Vector2(Geo.Moon.forest_x(i),i)))
 	if absf(player.x-center.x)>4750. or absf(player.y-center.y)>2850.:
@@ -165,11 +168,17 @@ func _precincts() -> void:
 	if bamboo_edge.size()>=3:
 		draw_colored_polygon(bamboo_edge,Color("#174a3c9b"))
 		draw_polyline(bamboo_edge,Color("#91dba397"),1.0/u,true)
-	for path:PackedVector2Array in [temple_road,bamboo_path]:
+	draw_circle(Geo.Moon.SUN,126.,Color("#e8b229a8"))
+	draw_arc(Geo.Moon.SUN,126.,0.,TAU,48,BRASS,1./u,true)
+	for path:PackedVector2Array in [temple_road,bamboo_path,flower_path]:
 		if path.size()<2: continue
 		draw_polyline(path,Color("#1a282ccb"),3.2/u,true)
 		draw_polyline(path,Color("#f0daa7"),1.52/u,true)
 	if zoom>=6.:
+		draw_set_transform(project(Geo.Moon.SUN),0.,Vector2.ONE*u)
+		draw_rect(Rect2(-17,-9,10,8),Color("#6c2925"))
+		draw_rect(Rect2(-17,-9,10,8),BRASS,false,1./u)
+		draw_rect(Rect2(5,-35,5,9),Color("#255449"))
 		draw_set_transform(project(Geo.Moon.TEMPLE),0.,Vector2.ONE*u)
 		draw_rect(Rect2(-30,-18,60,52),Color("#372921ab"))
 		draw_rect(Rect2(-30,-18,60,52),BRASS,false,1./u)
@@ -317,7 +326,7 @@ func _tap(id: String) -> void:
 		_:
 			if id in REGIONS:
 				center = REGIONS[id]
-				zoom = 15. if id=="人间之里" else (33. if id in ["永远亭","命莲寺"] else 5.)
+				zoom = 15. if id in ["人间之里","太阳花田"] else (33. if id in ["永远亭","命莲寺"] else 5.)
 			elif id!="":
 				selected = id
 	_limit()

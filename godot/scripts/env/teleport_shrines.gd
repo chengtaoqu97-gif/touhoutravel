@@ -39,6 +39,9 @@ const DEFINITIONS := [
 	{"id": "eientei_gate", "name": "永远亭 · 竹门", "short": "永远亭竹门", "xz": Vector2(-170.53,2363.79)},
 	{"id": "myouren_sando", "name": "命莲寺 · 山门前", "short": "山门前", "xz": Vector2(-2295,-1354)},
 	{"id": "myouren_hall", "name": "命莲寺 · 本堂西", "short": "本堂西", "xz": Vector2(-2309,-1408)},
+	{"id": "sun_pass", "name": "太阳花田 · 北岭", "short": "北岭", "xz": Vector2(-1598, 3562)},
+	{"id": "sun_stage", "name": "太阳花田 · 夜会舞台", "short": "夜会舞台", "xz": Vector2(-1595, 3677)},
+	{"id": "sun_trail", "name": "太阳花田 · 南径", "short": "南径", "xz": Vector2(-1590, 3788)},
 ]
 
 var stage: Node

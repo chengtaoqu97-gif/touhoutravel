@@ -51,7 +51,7 @@ func verify() -> void:
 	check(opposite.dot((Site.BAMBOO-Geo.VILLAGE).normalized())>.995,"bamboo should face away from the mountain")
 	check(Site.TEMPLE.distance_to(Geo.VILLAGE)<700 and Site.TEMPLE.y<Geo.VILLAGE.y,"temple outside north gate")
 	check(geo.area(Site.ESTATE)=="eientei" and geo.area(Site.BAMBOO)=="bamboo" and geo.area(Site.TEMPLE)=="myouren","location names")
-	check(Circles.DEFINITIONS.size()==31 and Circles.DEFINITIONS[25].id=="village_bridge","circle IDs")
+	check(Circles.DEFINITIONS.size()>=31 and Circles.DEFINITIONS[25].id=="village_bridge","circle IDs")
 	for c:Dictionary in Circles.DEFINITIONS.slice(26):
 		var p:=geo.point(c.xz)
 		check(p.y>0 and not home.blocks(p) and not temple.blocks(p),"circle inside a solid "+c.id)

@@ -33,17 +33,7 @@ func place(camera:Camera3D,at_temple:bool,lite:bool) -> void:
 	var site:=Site.TEMPLE if temple else Site.ESTATE
 	position=Vector3(site.x,Site.TERRACE if temple else Site.GARDEN,site.y)
 	rotation.y=0. if temple else Site.ROTATION
-	structures=ShaderMaterial.new()
-	structures.shader=preload("res://shaders/moon_precinct.gdshader")
-	structures.set_shader_parameter("temple",temple)
-	structures.set_shader_parameter("brush",preload("res://atlas_brush.png"))
-	structures.set_shader_parameter("glaze",preload("res://shrine_clay.webp"))
-	structures.set_shader_parameter("timber",preload("res://shrine_timber.webp"))
-	structures.set_shader_parameter("granite",preload("res://shrine_granite.webp"))
-	structures.set_shader_parameter("bark_tex",preload("res://forest_bark.webp"))
-	structures.set_shader_parameter("foliage_atlas",preload("res://architecture/moon/foliage_atlas.png"))
-	leaves=structures.duplicate()
-	leaves.set_shader_parameter("planted",true)
+	_materials()
 	far=_make(code+"distant")
 	far.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	far.visibility_range_end=1080.
@@ -72,6 +62,19 @@ func place(camera:Camera3D,at_temple:bool,lite:bool) -> void:
 		shader.set_shader_parameter("court",preload("res://architecture/moon/mirror.png"))
 		pond.material_override=shader
 		add_child(pond)
+
+func _materials() -> void:
+	structures=ShaderMaterial.new()
+	structures.shader=preload("res://shaders/moon_precinct.gdshader")
+	structures.set_shader_parameter("temple",temple)
+	structures.set_shader_parameter("brush",preload("res://atlas_brush.png"))
+	structures.set_shader_parameter("glaze",preload("res://shrine_clay.webp"))
+	structures.set_shader_parameter("timber",preload("res://shrine_timber.webp"))
+	structures.set_shader_parameter("granite",preload("res://shrine_granite.webp"))
+	structures.set_shader_parameter("bark_tex",preload("res://forest_bark.webp"))
+	structures.set_shader_parameter("foliage_atlas",preload("res://architecture/moon/foliage_atlas.png"))
+	leaves=structures.duplicate()
+	leaves.set_shader_parameter("planted",true)
 
 func _lanterns(points:PackedVector3Array) -> void:
 	if points.is_empty():return

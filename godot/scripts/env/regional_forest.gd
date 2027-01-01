@@ -207,6 +207,10 @@ func _tree(ix: int, iz: int, far_tree: bool) -> TreePlacement:
 		return null
 	if elevation > 180.:
 		var slope := absf(float(geo.height(p + Vector2(6., 7.))) - elevation) / 9.22
+		# Keep the high pass clear of billboard canopies cantilevered over cliffs.
+		if p.y>3190. and Geography.Moon.sun_edge(p)<295.:
+			var cross_slope:=absf(float(geo.height(p+Vector2(7.,-6.)))-elevation)/9.22
+			if maxf(cross_slope,slope)>(.28 if far_tree else .49):return null
 		if slope > 1.03:
 			return null
 	var variation := _hash(noise)

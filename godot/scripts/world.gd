@@ -22,6 +22,7 @@ const Terrain = preload("res://scripts/env/atlas_terrain.gd")
 const RegionalForest = preload("res://scripts/env/regional_forest.gd")
 const ScarletVisit = preload("res://scripts/interior/scarlet_visit.gd")
 const ScarletEstate = preload("res://scripts/env/scarlet_exterior.gd")
+const SunField = preload("res://scripts/env/sun_field.gd")
 const Precinct = preload("res://scripts/env/moon_precinct.gd")
 const HumanVillage = preload("res://scripts/env/human_village.gd")
 const Water = preload("res://scripts/env/atlas_water.gd")
@@ -83,6 +84,7 @@ var nature: Nature
 var shrine: Shrine
 var scarlet: ScarletEstate
 var village: HumanVillage
+var sunfield: SunField
 var new_sites: Array[Precinct]=[]
 var mansion_visit: ScarletVisit
 var boot_render_pending := false
@@ -560,7 +562,8 @@ func _build(id:String) -> void:
 	if not is_instance_valid(land) or low!=last_low:
 		_assemble_world()
 	var origins:= {"forest": geo.forest_entry, "lake": geo.lake_spawn, "shrine": Geography.SHRINE + Vector2(29, 39), "village": Geography.VILLAGE + Vector2(3.84, 24.2),
-		"bamboo": Geography.Moon.outside(Vector2(-20.652,1040.)), "eientei":Geography.Moon.outside(Vector2(11,32)), "myouren":Geography.Moon.TEMPLE+Vector2(0,56)}
+		"bamboo": Geography.Moon.outside(Vector2(-20.652,1040.)), "eientei":Geography.Moon.outside(Vector2(11,32)), "myouren":Geography.Moon.TEMPLE+Vector2(0,56),
+		"sun":Geography.Moon.SUN+Vector2(-5,-3)}
 	var p:Vector2=origins.get(id,origins.lake)
 	var target:Vector3
 	var seat:=geo.point(p)
@@ -573,6 +576,8 @@ func _build(id:String) -> void:
 		target=shrine.position+Vector3(14.5,2.3,-14.0)
 	elif id=="eientei" or id=="bamboo":
 		target=geo.point(Geography.Moon.outside(Vector2(11.,25.) if id=="eientei" else Vector2(-18.,1021.)))+Vector3.UP*2.2
+	elif id=="sun":
+		target=seat+Vector3(-7.,2.45,-1.)
 	elif id=="myouren":
 		target=seat+Vector3(0,3.45,-22)
 	elif id == "village":
@@ -625,6 +630,9 @@ func _restore_position() -> void:
 		if site.blocks(Vector3(p.x,maxf(base,p.y) if flying else base,p.z)):
 			p=site.to_global(Vector3(0.,0.,42.) if site.temple else Vector3(11.,0.,32.))
 			base=_land_floor(p)
+	if is_instance_valid(sunfield) and sunfield.blocks(Vector3(p.x,maxf(base,p.y) if flying else base,p.z)):
+		p=sunfield.to_global(Vector3(-5.,0.,-3.))
+		base=_land_floor(p)
 	if is_instance_valid(village) and Geography.Village.on_deck(Vector2(p.x,p.z)) and village.blocks(Vector3(p.x,maxf(base,p.y) if flying else base,p.z)):
 		# A 480 save can land inside a newly placed shop.
 		p = village.position + Vector3(3.84,0.,24.2)
@@ -1062,6 +1070,10 @@ func _hakurei_sacred_grove() -> void:
 	nature.rng.state=held_seed
 
 func _village() -> void:
+	sunfield=SunField.new()
+	sunfield.name="GardenOfTheSun"
+	land.add_child(sunfield)
+	sunfield.place_sun(cam,low)
 	new_sites.clear()
 	for temple:bool in [false,true]:
 		var site:=Precinct.new()
@@ -2344,6 +2356,9 @@ func _tree_hit(a: Vector3,b: Vector3,radius: float) -> Vector4:
 	if is_instance_valid(village):
 		var town:= village.contact(a, b, radius)
 		if town.w < hit.w: hit = town
+	if is_instance_valid(sunfield):
+		var sun_hit:=sunfield.contact(a,b,radius)
+		if sun_hit.w<hit.w:hit=sun_hit
 	for site in new_sites:
 		var detail:=site.contact(a,b,radius)
 		if detail.w<hit.w:hit=detail
@@ -2504,6 +2519,7 @@ func _walk_blocked(pos:Vector3) -> bool:
 	return _solid_scenery(pos)
 
 func _solid_scenery(pos:Vector3) -> bool:
+	if is_instance_valid(sunfield) and sunfield.blocks(pos):return true
 	for site in new_sites:
 		if site.blocks(pos):return true
 	if is_instance_valid(scarlet) and scarlet.blocks(pos): return true
@@ -2526,6 +2542,7 @@ func _camera_floor(pos:Vector3)->float:
 
 func _land_floor(pos:Vector3)->float:
 	var floor_y:=_height(pos.x,pos.z)
+	if is_instance_valid(sunfield):floor_y=maxf(floor_y,sunfield.walk_height(pos))
 	for site in new_sites:
 		floor_y=maxf(floor_y,site.walk_height(pos))
 	if is_instance_valid(scarlet):
