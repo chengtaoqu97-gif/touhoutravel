@@ -22,7 +22,7 @@ var busy := false
 var prop := Node3D.new()
 var face_frame := Transform3D.IDENTITY
 var top := HBoxContainer.new()
-var choices := HBoxContainer.new()
+var choices := VBoxContainer.new()
 var sides := VBoxContainer.new()
 var note: Label
 var timer := Timer.new()
@@ -58,7 +58,7 @@ func _ready() -> void:
 		stage.add_child(tear)
 		tears.append(tear)
 	for row in [top,choices,sides]:
-		row.add_theme_constant_override("separation",8)
+		row.add_theme_constant_override("separation",6)
 		add_child(row)
 	UI.button(sides,"＋",_zoom.bind(.15),false,43,21)
 	UI.button(sides,"快门",_shutter,true,65,20)
@@ -78,9 +78,9 @@ func _ready() -> void:
 func _layout() -> void:
 	top.position = Vector2(26,19)
 	sides.position = Vector2(size.x-sides.size.x-24.,(size.y-sides.size.y)*.5)
-	choices.position = Vector2((size.x-choices.size.x)*.5,size.y-choices.size.y-18.)
+	choices.position = Vector2((size.x-choices.size.x)*.5,size.y-choices.size.y-16.)
 	note.size = Vector2(size.x,32)
-	note.position = Vector2(0.,size.y-114.)
+	note.position = Vector2(0.,size.y-choices.size.y-56.)
 
 func _message(text: String) -> void:
 	note.text = text
@@ -98,10 +98,20 @@ func _update_controls() -> void:
 	UI.button(top,"自拍",_switch.bind(true),selfie,44,17)
 	choices.visible = selfie
 	if selfie:
-		for i in 3:
-			UI.button(choices,["微笑","Wink","哭笑"][i],_expression.bind(i),expression==i)
-		UI.button(choices,"剪刀手 · 胸前",_raise.bind(false),not raised)
-		UI.button(choices,"剪刀手 · 头左上",_raise.bind(true),raised)
+		var labels: Array = stage.face.PHOTO_LABELS
+		var expr_row := HBoxContainer.new()
+		expr_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		expr_row.add_theme_constant_override("separation",6)
+		var expr_row2 := HBoxContainer.new()
+		expr_row2.alignment = BoxContainer.ALIGNMENT_CENTER
+		expr_row2.add_theme_constant_override("separation",6)
+		choices.add_child(expr_row)
+		choices.add_child(expr_row2)
+		for i in labels.size():
+			var target_row := expr_row if i < 6 else expr_row2
+			UI.button(target_row,String(labels[i]),_expression.bind(i),expression==i,36,15)
+		UI.button(expr_row2,"剪刀手·胸前",_raise.bind(false),not raised,36,15)
+		UI.button(expr_row2,"剪刀手·头左上",_raise.bind(true),raised,36,15)
 	top.reset_size()
 	sides.reset_size()
 	choices.reset_size()

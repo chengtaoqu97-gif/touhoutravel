@@ -33,25 +33,32 @@ static func _finish(part: StringName, material_name: String) -> Finish:
 			return Finish.BROOM
 	return Finish.PAINT
 
-# The expression decals, lashes and irises lie over the face. Outlining
-# those coplanar layers darkens the eyes and breaks the blink shape.
+# Delicate mainstream anime-game contour weights. Eyes, lashes and irises stay
+# outline-free so close-ups and blinks remain clean and luminous.
 static func _stroke(part: StringName, surface: int, finish: Finish, material_name: String) -> float:
 	if finish == Finish.PAINT:
 		return 0.
 	if finish == Finish.BROOM:
-		return .62
+		return .52
 	if material_name == "MarisaHeadDetails":
 		return 0.
 	if part == &"脸" and surface != 0:
 		return 0.
+	match material_name:
+		"HatIvoryLace", "HatOrchidShadow", "HatVioletLining":
+			return .46
+		"HatPearlSatin":
+			return .60
+		"HatOldGold", "StarChampagne", "StarLight":
+			return .62
 	match part:
-		&"脸", &"头", &"Head": return .86
-		&"Hair", &"Spring_01_braid", &"Spring_02_long_r", &"Spring_03_long_l", &"Spring_04_long_back": return .84
-		&"身", &"纽扣", &"束带": return .92
-		&"Body", &"Spring_06_bow_tails", &"Spring_07_neck_tails": return 1.04
-		&"帽", &"裙", &"Midnight Hat", &"Spring_05_skirt": return 1.15
-		&"Star pendant": return .95
-	return 1.
+		&"脸", &"头", &"Head": return .72
+		&"Hair", &"Spring_01_braid", &"Spring_02_long_r", &"Spring_03_long_l", &"Spring_04_long_back": return .76
+		&"身", &"纽扣", &"束带": return .78
+		&"Body", &"Spring_06_bow_tails", &"Spring_07_neck_tails": return .84
+		&"帽", &"裙", &"Midnight Hat", &"Spring_05_skirt": return .88
+		&"Star pendant": return .62
+	return .80
 
 static func _is_new_marisa_part(part: StringName) -> bool:
 	return part in [&"Body", &"Head", &"Midnight Hat", &"Star pendant",
@@ -66,7 +73,7 @@ static func paint_model(model: Node) -> void:
 		var part := child as MeshInstance3D
 		if part.mesh == null:
 			continue
-		var smooth_outline := has_new_body and (part.name == &"Hair" or _is_new_marisa_part(part.name))
+		var is_new_part := has_new_body and (part.name == &"Hair" or _is_new_marisa_part(part.name))
 		for surface in part.mesh.get_surface_count():
 			var source := part.get_active_material(surface) as StandardMaterial3D
 			if source == null or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
@@ -78,11 +85,13 @@ static func paint_model(model: Node) -> void:
 			var finish := _finish(part.name, mat_name)
 			var stroke := _stroke(part.name, surface, finish, mat_name)
 			var under_brim := part.name in [&"脸", &"头", &"Head"]
-			var key := "%d_%d_%.2f_%d_%d" % [source.get_instance_id(), finish, stroke, int(under_brim), int(smooth_outline)]
+			var has_ao: bool = is_new_part and part.mesh is ArrayMesh and (int((part.mesh as ArrayMesh).surface_get_format(surface)) & int(Mesh.ARRAY_FORMAT_TEX_UV2)) != 0
+			var key := "%d_%d_%.2f_%d_%d_%d" % [source.get_instance_id(), finish, stroke, int(under_brim), int(is_new_part), int(has_ao)]
 			if not painted.has(key):
 				var material := ShaderMaterial.new()
 				material.shader = PORTRAIT
 				material.set_shader_parameter("has_paint", has_tex)
+				material.set_shader_parameter("has_baked_ao", has_ao)
 				material.set_shader_parameter("tint", source.albedo_color)
 				if has_tex:
 					material.set_shader_parameter("paint", source.albedo_texture)
@@ -93,7 +102,12 @@ static func paint_model(model: Node) -> void:
 					line.shader = INK
 					line.set_shader_parameter("weight", stroke)
 					line.set_shader_parameter("fine_strands", finish == Finish.HAIR)
-					line.set_shader_parameter("use_smooth_normal", smooth_outline)
+					line.set_shader_parameter("use_smooth_normal", is_new_part)
+					line.set_shader_parameter("has_paint", has_tex)
+					line.set_shader_parameter("tint", source.albedo_color)
+					if has_tex:
+						line.set_shader_parameter("paint", source.albedo_texture)
+					line.set_shader_parameter("tint_mix", 0.86 if has_tex else 0.72)
 					material.next_pass = line
 				painted[key] = material
 			part.set_surface_override_material(surface, painted[key])

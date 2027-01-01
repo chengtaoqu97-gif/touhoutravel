@@ -1,22 +1,31 @@
 shader_type spatial;
 render_mode unshaded, cull_front, shadows_disabled, skip_vertex_transform;
 
-// Skinned in the same draw list as the colour pass, including facial morphs.
-// Measure width in screen space. Both near portraits and the chase camera
-// need a crisp black anime ink contour without distant strands turning noisy.
+global uniform float genso_daylight;
+
+// Mainstream anime-game delicate color-harmonized micro-ink contour.
+// Measured in screen space so portraits stay hairline-fine (~0.5–1.0 px)
+// and chase-camera silhouettes read cleanly without heavy black marker bloat.
 uniform float weight = 1.;
 uniform bool fine_strands = false;
 uniform bool use_smooth_normal = false;
+uniform bool has_paint = false;
+uniform sampler2D paint : source_color, filter_linear_mipmap;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float tint_mix = 0.80;
+uniform vec3 ink : source_color = vec3(.048, .038, .068);
 varying float distance_fade;
-uniform vec3 ink : source_color = vec3(.018, .015, .024);
 
 void vertex() {
 	vec3 p = (MODELVIEW_MATRIX * vec4(VERTEX, 1.)).xyz;
 	float depth = max(-p.z, .001);
 	float ppm = VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]) * .5 / depth;
 	float mask = use_smooth_normal ? COLOR.a : 1.0;
-	float width = min(clamp(.96 + ppm * .0028, 1.18, 2.95) * weight * mask / ppm, .0125);
-	distance_fade = fine_strands ? 1. - smoothstep(140., 620., ppm) : 0.;
+	// Delicate Genshin / HSR style hairline width: ~0.48 px far to ~1.05 px close-up.
+	float dist_taper = smoothstep(55.0, 190.0, ppm);
+	float px_width = clamp(0.42 + ppm * 0.00088, 0.46, 1.08) * weight * mask * mix(0.62, 1.0, dist_taper);
+	float width = min(px_width / ppm, 0.0038);
+	distance_fade = fine_strands ? 1. - smoothstep(130., 560., ppm) : (1. - smoothstep(90., 320., ppm)) * 0.35;
 	width *= smoothstep(.08, .32, depth);
 	vec3 n_local = NORMAL;
 	if (use_smooth_normal) {
@@ -27,11 +36,35 @@ void vertex() {
 		}
 	}
 	vec3 n_view = normalize(MODELVIEW_NORMAL_MATRIX * n_local);
-	// Bias gently along the viewing ray to keep the ink contour strictly behind the lit pass.
-	VERTEX = (p + n_view * width) * (1. + 1.15 * width / depth);
+	VERTEX = (p + n_view * width) * (1. + 1.05 * width / depth);
 }
 
 void fragment() {
-	// Soften contrast slightly only on sub-pixel hair strand tips far from camera.
-	ALBEDO = mix(ink, vec3(.14, .085, .048), distance_fade * .72);
+	vec3 base = has_paint ? texture(paint, UV).rgb * tint.rgb : tint.rgb;
+	float value = dot(base, vec3(0.25, 0.60, 0.15));
+	float maxc = max(base.r, max(base.g, base.b));
+	float minc = min(base.r, min(base.g, base.b));
+	float sat = (maxc - minc) / max(maxc, 0.001);
+
+	// Harmonized anime colored ink: warm rosy-brown on skin, warm umber on blonde hair,
+	// soft slate-lavender on white lace/apron, deep velvety indigo on dark cloth.
+	vec3 chroma_ink = pow(max(base, vec3(0.03)), vec3(1.42)) * 0.34 + vec3(0.022, 0.018, 0.038);
+	float is_skin = smoothstep(0.38, 0.62, value) * smoothstep(1.06, 1.24, base.r / max(base.b, 0.02)) * (1.0 - smoothstep(0.40, 0.56, sat));
+	float is_white = smoothstep(0.50, 0.72, value) * (1.0 - smoothstep(0.14, 0.28, sat));
+
+	vec3 skin_ink = mix(base * vec3(0.44, 0.25, 0.23), vec3(0.32, 0.16, 0.14), 0.45);
+	vec3 lace_ink = base * vec3(0.30, 0.27, 0.38);
+	vec3 hair_ink = pow(max(base, vec3(0.04)), vec3(1.30)) * vec3(0.36, 0.22, 0.12);
+
+	vec3 target = chroma_ink;
+	target = mix(target, lace_ink, is_white * 0.85);
+	target = mix(target, skin_ink, is_skin * 0.90);
+	if (fine_strands) {
+		target = mix(target, hair_ink, 0.85);
+	}
+	vec3 line_col = mix(ink, target, tint_mix);
+	// Soften slightly on distant sub-pixel strands and match night/dusk exposure naturally.
+	line_col = mix(line_col, line_col * 1.28 + vec3(0.05, 0.035, 0.025), distance_fade * 0.55);
+	line_col *= mix(0.52, 1.0, genso_daylight);
+	ALBEDO = line_col;
 }

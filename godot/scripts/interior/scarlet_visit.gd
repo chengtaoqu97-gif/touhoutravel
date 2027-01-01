@@ -318,6 +318,8 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	camera.make_current()
 	rider.set_mounted(false)
 	face.bind(rider)
+	if is_instance_valid(stage) and stage.get("face") != null:
+		face.manual_mood = stage.face.manual_mood
 	var target := point("EntryLook")
 	if target == null: target = point("FoyerFocus")
 	if target != null: aim_at(target.global_position)
@@ -593,6 +595,10 @@ func _animate_rider(dt: float, motion: Vector3, sprint: bool, axes: Vector2 = Ve
 			var tip := broom_visual.to_global(Vector3(0, 0, 1.25))
 			gold_trail.update_trail(dt, tip, rider.visible and not is_summoning(), flown, camera.global_position)
 		face.combat_strength = 0.8 if fighting else 0.0
+		face.focus_mode = stage.combat.focus_weight if (fighting and is_instance_valid(stage) and stage.get("combat") != null) else 0.0
+		face.talking = is_instance_valid(stage) and stage.dialogue_active
+		if brace:
+			face.trigger_shout(0.45)
 		face.tick(dt, speed, bank, clampf(lift_pitch / 0.16, -1.0, 1.0), true, boost_weight, 0.0)
 		camera.fov = lerpf(camera.fov, 69.5 + 6.5 * boost_weight, 1.0 - exp(-dt * 4.6))
 		return
@@ -611,6 +617,10 @@ func _animate_rider(dt: float, motion: Vector3, sprint: bool, axes: Vector2 = Ve
 		rider.set_view_down(smoothstep(0.52, 1.35, -look_pitch) if first_person else 0.0)
 	rider.pose_ground(dt, speed, motion.length(), sprint, not walker.is_on_floor(), walker.velocity.y)
 	face.combat_strength = 0.8 if fighting else 0.0
+	face.focus_mode = stage.combat.focus_weight if (fighting and is_instance_valid(stage) and stage.get("combat") != null) else 0.0
+	face.talking = is_instance_valid(stage) and stage.dialogue_active
+	if brace:
+		face.trigger_shout(0.45)
 	face.tick(dt, speed, 0., 0., false)
 	var target_fov := 68.5 if (sprint and speed > 1.8) else 64.0
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-dt * 4.6))
@@ -952,6 +962,27 @@ func handle(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 			KEY_V:
 				set_first_person(not first_person)
+				get_viewport().set_input_as_handled()
+			KEY_BRACKETLEFT:
+				var label := face.cycle_manual_mood(-1)
+				if is_instance_valid(stage) and stage.get("face") != null:
+					stage.face.manual_mood = face.manual_mood
+				if is_instance_valid(stage) and stage.api:
+					stage.api.message("✦ 表情：" + label + ("（动态自动切换）" if face.manual_mood == 0 else "（按 \\ 恢复自动）"))
+				get_viewport().set_input_as_handled()
+			KEY_BRACKETRIGHT:
+				var label := face.cycle_manual_mood(1)
+				if is_instance_valid(stage) and stage.get("face") != null:
+					stage.face.manual_mood = face.manual_mood
+				if is_instance_valid(stage) and stage.api:
+					stage.api.message("✦ 表情：" + label + ("（动态自动切换）" if face.manual_mood == 0 else "（按 \\ 恢复自动）"))
+				get_viewport().set_input_as_handled()
+			KEY_BACKSLASH:
+				face.set_manual_mood(0)
+				if is_instance_valid(stage) and stage.get("face") != null:
+					stage.face.manual_mood = 0
+				if is_instance_valid(stage) and stage.api:
+					stage.api.message("✦ 表情：自动（随情境自然变化）")
 				get_viewport().set_input_as_handled()
 			KEY_SPACE:
 				if not mounted:

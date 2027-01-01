@@ -949,6 +949,8 @@ func _complete_real_open(e: Dictionary) -> void:
 	stage.combat.pool.burst(e.pos + Vector3.UP * 0.7, false, true)
 	stage.combat.pool.flare(e.pos + Vector3.UP * 0.7, Pool.Flare.BREAK, 2.2 + float(tier) * 1.1, 0.55)
 	stage.combat._sound("pickup")
+	if stage.get("face") != null:
+		stage.face.trigger_celebrate(2.8)
 	stage._sync_journal()
 	if stage.api:
 		var parts: Array[String] = []

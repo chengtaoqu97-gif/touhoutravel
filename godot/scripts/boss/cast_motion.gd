@@ -34,17 +34,21 @@ var _response := PackedVector3Array()
 var _inverse: Array[Basis] = []
 var _reader: AnimationPlayer
 
-static func line(weight: float, fine: bool = false) -> ShaderMaterial:
+static func line(weight: float, fine: bool = false, src: StandardMaterial3D = null) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = Ink
-	mat.set_shader_parameter("weight",weight)
-	mat.set_shader_parameter("fine_strands",fine)
+	mat.set_shader_parameter("weight", weight)
+	mat.set_shader_parameter("fine_strands", fine)
+	if src != null:
+		var has_tex := src.albedo_texture != null
+		mat.set_shader_parameter("has_paint", has_tex)
+		mat.set_shader_parameter("tint", src.albedo_color)
+		if has_tex:
+			mat.set_shader_parameter("paint", src.albedo_texture)
+		mat.set_shader_parameter("tint_mix", 0.84 if has_tex else 0.76)
 	return mat
 
 func _outline(model: Node3D) -> void:
-	var thin := line(.86)
-	var heavy := line(1.10)
-	var strand := line(.84, true)
 	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		if not mesh.skin or mesh.material_override: continue
 		for i in mesh.mesh.get_surface_count():
@@ -58,11 +62,11 @@ func _outline(model: Node3D) -> void:
 			if src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and role != Role.AYA: continue
 			var copy := src.duplicate() as StandardMaterial3D
 			if "hair" in nameplate:
-				copy.next_pass = strand
+				copy.next_pass = line(.70, true, src)
 			elif "face" in nameplate or "skin" in nameplate or "natural" in nameplate:
-				copy.next_pass = thin
+				copy.next_pass = line(.58, false, src)
 			else:
-				copy.next_pass = heavy
+				copy.next_pass = line(.78, false, src)
 			mesh.set_surface_override_material(i,copy)
 
 func bind(model: Node3D, rig: Skeleton3D, who: Role, player: AnimationPlayer = null) -> void:

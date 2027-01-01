@@ -2009,6 +2009,15 @@ func _input(e:InputEvent) -> void:
 				if not api:
 					lighting_preview=(lighting_preview+2)%5-1
 					_lighting()
+			KEY_BRACKETLEFT:
+				var label := face.cycle_manual_mood(-1)
+				if api: api.message("✦ 表情：" + label + ("（动态自动切换）" if face.manual_mood == 0 else "（按 \\ 恢复自动）"))
+			KEY_BRACKETRIGHT:
+				var label := face.cycle_manual_mood(1)
+				if api: api.message("✦ 表情：" + label + ("（动态自动切换）" if face.manual_mood == 0 else "（按 \\ 恢复自动）"))
+			KEY_BACKSLASH:
+				face.set_manual_mood(0)
+				if api: api.message("✦ 表情：自动（随情境自然变化）")
 			KEY_1, KEY_2, KEY_3, KEY_4:
 				if not api: _build(["forest", "lake", "shrine", "village"][e.keycode - KEY_1])
 	if e is InputEventMouseButton:
@@ -2123,6 +2132,12 @@ func _process(dt:float) -> void:
 	_step_perf_governor(dt)
 	_lighting(dt)
 	var planar_speed:=Vector2(pilot.velocity.x,pilot.velocity.z).length()
+	face.focus_mode = combat.focus_weight
+	face.diving_submerged = pilot.swim.active and pilot.swim.submerged
+	face.oxygen_ratio = clampf(pilot.swim.oxygen / 30.0, 0.0, 1.0)
+	face.talking = dialogue_active
+	if chests.is_mimic_trapped():
+		face.trigger_hit(0.35)
 	face.tick(dt, planar_speed, pilot.bank, clampf(pilot.lift_pitch / .16, -1., 1.),
 		pilot.mounted, pilot.boost_weight, pilot.summon_smile)
 	var powered_flight := pilot.mounted and not pilot.is_summoning() and not overview and cinematic <= 0.0
@@ -2238,15 +2253,18 @@ func _update_render_scale() -> void:
 		_pending_render_scale = -1.0
 		if not is_equal_approx(viewport.scaling_3d_scale, scale):
 			viewport.scaling_3d_scale = scale
-	# Enhanced anti-aliasing: Desktop High uses 4x MSAA + FXAA 3.11, Desktop Balanced uses 2x MSAA + FXAA 3.11,
-	# Web uses FXAA 3.11; keep Android GLES3 free of MSAA FBO overhead so quality toggles stay crash-free.
+	# Enhanced anti-aliasing: Desktop High uses 8x MSAA + FXAA 3.11 Extreme, Desktop Balanced uses 4x MSAA + FXAA 3.11,
+	# Desktop WebGL 2 High uses 2x MSAA + FXAA 3.11; keep Android GLES3 free of MSAA FBO overhead so quality toggles stay crash-free.
 	var desktop_native := not (_native_ui or mobile or OS.has_feature("web") or OS.has_feature("android"))
+	var desktop_web := OS.has_feature("web") and not (_native_ui or mobile)
 	var target_msaa := Viewport.MSAA_DISABLED
 	if desktop_native:
-		target_msaa = Viewport.MSAA_4X if _perf_tier == 0 else (Viewport.MSAA_2X if _perf_tier == 1 else Viewport.MSAA_DISABLED)
+		target_msaa = Viewport.MSAA_8X if _perf_tier == 0 else (Viewport.MSAA_4X if _perf_tier == 1 else Viewport.MSAA_DISABLED)
+	elif desktop_web and _perf_tier == 0:
+		target_msaa = Viewport.MSAA_2X
 	if viewport.msaa_3d != target_msaa:
 		viewport.msaa_3d = target_msaa
-	# Run FXAA 3.11 alongside MSAA to also anti-alias alpha-cutout foliage, grass blades, specular edges, and ink contours.
+	# Run FXAA 3.11 Extreme alongside MSAA to also anti-alias alpha-cutout foliage, grass blades, specular edges, and fine anime ink contours.
 	lighting.film.set_shader_parameter("edge_filter", lighting.frame.visible and _perf_tier < 2)
 
 	# Keep the readout honest on resize and on thermal/load-related changes.

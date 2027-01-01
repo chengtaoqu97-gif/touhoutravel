@@ -4,10 +4,10 @@ render_mode cull_disabled, ambient_light_disabled;
 #include "res://shaders/foliage_lighting.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_visual_quality;
-uniform sampler2D sprigs : source_color, filter_linear_mipmap, repeat_disable;
-uniform sampler2D needles : repeat_disable, filter_linear_mipmap;
-uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
-uniform sampler2D bark : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D sprigs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D needles : repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D bark : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 
 varying vec3 wp;
 varying vec3 local;
@@ -36,6 +36,9 @@ void fragment() {
 	NORMAL=mat3(VIEW_MATRIX)*normal;
 	vec3 paint=COLOR.rgb;
 	float facing=clamp(normal.y,0.,1.);
+	ALPHA = 1.0;
+	ALPHA_SCISSOR_THRESHOLD = 0.34;
+	ALPHA_ANTIALIASING_EDGE = 0.25;
 	if(kind<.5) {
 		vec2 uv=vec2(wp.x*.53+wp.z*.75,wp.y*.24);
 		vec3 wood=texture(bark,uv+vec2(.026*sin(wp.y*3.6+local.z),0.)).rgb;
@@ -47,12 +50,13 @@ void fragment() {
 		paint*=mix(vec3(.52,.69,.51),vec3(1.),smoothstep(.11,1.77,local.y));
 	} else if(kind<1.5) {
 		vec4 leaf=texture(sprigs,UV);
-		if (leaf.a<.34) { discard; }
+		ALPHA = leaf.a;
 		paint*=mix(vec3(.55,.69,.64),vec3(1.17,1.10,1.),leaf.g);
 		paint=woodland_leaf(paint,leaf.g,smoothstep(1.,6.,local.y),genso_daylight);
 	} else if(kind<2.5) {
 		float coverage=texture(needles,UV).r;
-		if(coverage<.287) { discard; }
+		ALPHA = coverage;
+		ALPHA_SCISSOR_THRESHOLD = 0.287;
 		float high=smoothstep(3.,15.,local.y);
 		paint*=mix(vec3(.84,.89,.85),vec3(1.07,1.04,.98),high);
 		paint*=.52+.89*coverage;

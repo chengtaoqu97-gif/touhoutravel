@@ -58,12 +58,13 @@ cat > "$WIN_STAGE/README-Windows.txt" <<EOF
 1. 请将压缩包内全部文件完整解压至同一文件夹（保持 TouhouTravel.exe 与 TouhouTravel.pck 同目录）。
 2. 双击 TouhouTravel.exe 即可直接启动，无需安装额外运行库。
 3. 推荐环境：Windows 10 / 11 (64位)，支持 OpenGL 3.3+ 显卡。
-4. 画质与抗锯齿：桌面端「精致」画质默认开启 4x MSAA + FXAA 3.11 + 8x 各向异性过滤，
-   可在游戏内设置面板自由调节画质档位与镜头视距。
+4. 画质与抗锯齿：桌面端「精致」画质默认开启 8x MSAA + FXAA 3.11 + 16x 各向异性过滤，
+   「均衡」画质开启 4x MSAA，可在游戏内设置面板自由调节画质档位与镜头视距。
 5. 常用键位：
    - WASD 移动 / Shift 奔跑或冲刺 / Space 跳跃或上浮 / C 下降
    - B 或 Tab 召唤/收起扫帚飞行 / 左键 弹幕射击 / 右键或 Q 释放符卡
    - F / E 互动 / V 切换第一/第三人称 / 滚轮拉近拉远镜头 / M 打开地图
+   - [ / ] 随时切换魔理沙表情（11种表情），\ 恢复自动动态表情（战斗/擦弹/受击/潜水/自拍联动）
 EOF
 WIN_ZIP="$OUT_DIR/TouhouTravel-v${VERSION}-Windows-x64.zip"
 rm -f "$WIN_ZIP"

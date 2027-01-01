@@ -4,13 +4,13 @@ extends RefCounted
 const OUTLINE_SHADER: Shader = preload("res://shaders/marisa_ink.gdshader")
 const SNAPSHOT_KEY: StringName = &"_patchouli_outline_overrides"
 const WIDTH_BY_PART := {
-	&"Face": .86,
-	&"Silk": 1.16,
-	&"Satin": 1.08,
-	&"Hair": .86,
+	&"Face": .58,
+	&"Silk": .78,
+	&"Satin": .74,
+	&"Hair": .70,
 }
 
-static func enable(root: Node, strength: float = 1.0, ink: Color = Color(.018, .015, .024)) -> int:
+static func enable(root: Node, strength: float = 1.0, ink: Color = Color(.048, .038, .068)) -> int:
 	if not is_instance_valid(root):
 		return 0
 	var work: Array[Node] = [root]
@@ -32,11 +32,18 @@ static func enable(root: Node, strength: float = 1.0, ink: Color = Color(.018, .
 			if current == null or not current is BaseMaterial3D or current.next_pass != null:
 				continue
 			var restore := part.get_surface_override_material(surface)
-			var base_copy := current.duplicate() as Material
+			var base_copy := current.duplicate() as BaseMaterial3D
 			var pass_material := ShaderMaterial.new()
 			pass_material.shader = OUTLINE_SHADER
 			pass_material.set_shader_parameter(&"weight", float(WIDTH_BY_PART[part_name]) * clampf(strength, 0.0, 2.0))
+			pass_material.set_shader_parameter(&"fine_strands", part_name == &"Hair")
 			pass_material.set_shader_parameter(&"ink", ink)
+			var has_tex := base_copy.albedo_texture != null
+			pass_material.set_shader_parameter(&"has_paint", has_tex)
+			pass_material.set_shader_parameter(&"tint", base_copy.albedo_color)
+			if has_tex:
+				pass_material.set_shader_parameter(&"paint", base_copy.albedo_texture)
+			pass_material.set_shader_parameter(&"tint_mix", 0.84 if has_tex else 0.76)
 			base_copy.next_pass = pass_material
 			part.set_surface_override_material(surface, base_copy)
 			ledger.append({"surface": surface, "previous": restore, "outline_copy": base_copy})

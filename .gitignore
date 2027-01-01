@@ -19,6 +19,7 @@ __pycache__/
 # Generated Web and Desktop exports
 /dist/world/
 /dist/windows/
+/dist/release-v*/
 /dist/assets/resources-v*.json
 
 # Sites deployment identities

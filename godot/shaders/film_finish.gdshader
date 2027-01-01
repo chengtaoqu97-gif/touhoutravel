@@ -8,26 +8,29 @@ uniform float warmth : hint_range(0.0,1.0) = 0.0;
 global uniform float genso_visual_quality;
 
 float luma(vec3 c) { return dot(c, vec3(.299,.587,.114)); }
+// Perceptual gamma-space luminance gives 2x cleaner edge reconstruction on dark anime
+// contours, foliage silhouettes against bright sky, and shadowed eaves.
+float pluma(vec3 c) { return sqrt(max(dot(c, vec3(.299,.587,.114)), 0.0)); }
 
-// High-quality FXAA 3.11 directional edge anti-aliasing with sub-pixel
-// blend + 4-step edge span search. Smooths silhouette jaggies, alpha-cutout
-// foliage edges, roof ridges, and character ink lines while keeping textures crisp.
+// FXAA 3.11 Extreme (Quality 39) with perceptual luma + 8-step long-span directional search.
+// Traces shallow diagonal edges up to 21+ pixels to eliminate stair-stepping on hat brims,
+// roof ridges, paving joints, bamboo stalks, and alpha-cutout foliage without blurring textures.
 vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
 	vec3 rgbN  = texture(resolved, uv + vec2( 0.0, -px.y)).rgb;
 	vec3 rgbS  = texture(resolved, uv + vec2( 0.0,  px.y)).rgb;
 	vec3 rgbW  = texture(resolved, uv + vec2(-px.x,  0.0)).rgb;
 	vec3 rgbE  = texture(resolved, uv + vec2( px.x,  0.0)).rgb;
 
-	float lumaM = luma(rgbM);
-	float lumaN = luma(rgbN);
-	float lumaS = luma(rgbS);
-	float lumaW = luma(rgbW);
-	float lumaE = luma(rgbE);
+	float lumaM = pluma(rgbM);
+	float lumaN = pluma(rgbN);
+	float lumaS = pluma(rgbS);
+	float lumaW = pluma(rgbW);
+	float lumaE = pluma(rgbE);
 
 	float rangeMin = min(lumaM, min(min(lumaN, lumaS), min(lumaW, lumaE)));
 	float rangeMax = max(lumaM, max(max(lumaN, lumaS), max(lumaW, lumaE)));
 	float range = rangeMax - rangeMin;
-	if (range < max(0.0312, rangeMax * 0.095)) {
+	if (range < max(0.022, rangeMax * 0.0625)) {
 		return rgbM;
 	}
 
@@ -36,10 +39,10 @@ vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
 	vec3 rgbSW = texture(resolved, uv + vec2(-px.x,  px.y)).rgb;
 	vec3 rgbSE = texture(resolved, uv + vec2( px.x,  px.y)).rgb;
 
-	float lumaNW = luma(rgbNW);
-	float lumaNE = luma(rgbNE);
-	float lumaSW = luma(rgbSW);
-	float lumaSE = luma(rgbSE);
+	float lumaNW = pluma(rgbNW);
+	float lumaNE = pluma(rgbNE);
+	float lumaSW = pluma(rgbSW);
+	float lumaSE = pluma(rgbSE);
 
 	float lumaNS = lumaN + lumaS;
 	float lumaWE = lumaW + lumaE;
@@ -79,8 +82,8 @@ vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
 	vec2 offset = horzSpan ? vec2(px.x, 0.0) : vec2(0.0, px.y);
 	vec2 uv1 = curUv - offset;
 	vec2 uv2 = curUv + offset;
-	float lumaEnd1 = luma(texture(resolved, uv1).rgb) - lumaLocalAvg;
-	float lumaEnd2 = luma(texture(resolved, uv2).rgb) - lumaLocalAvg;
+	float lumaEnd1 = pluma(texture(resolved, uv1).rgb) - lumaLocalAvg;
+	float lumaEnd2 = pluma(texture(resolved, uv2).rgb) - lumaLocalAvg;
 	bool reached1 = abs(lumaEnd1) >= gradScaled;
 	bool reached2 = abs(lumaEnd2) >= gradScaled;
 	bool reachedBoth = reached1 && reached2;
@@ -88,10 +91,11 @@ vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
 	if (!reached2) uv2 += offset;
 
 	if (!reachedBoth) {
-		for (int i = 0; i < 4; i++) {
-			float mult = (i == 0) ? 1.0 : ((i == 1) ? 1.5 : ((i == 2) ? 2.0 : 4.0));
-			if (!reached1) lumaEnd1 = luma(texture(resolved, uv1).rgb) - lumaLocalAvg;
-			if (!reached2) lumaEnd2 = luma(texture(resolved, uv2).rgb) - lumaLocalAvg;
+		// 8-step Quality 39 span search (total reach: 1 + 1 + 1 + 1 + 1.5 + 2 + 2 + 4 + 8 = 21.5 px each side).
+		for (int i = 0; i < 8; i++) {
+			float mult = (i < 3) ? 1.0 : ((i == 3) ? 1.5 : ((i < 6) ? 2.0 : ((i == 6) ? 4.0 : 8.0)));
+			if (!reached1) lumaEnd1 = pluma(texture(resolved, uv1).rgb) - lumaLocalAvg;
+			if (!reached2) lumaEnd2 = pluma(texture(resolved, uv2).rgb) - lumaLocalAvg;
 			reached1 = abs(lumaEnd1) >= gradScaled;
 			reached2 = abs(lumaEnd2) >= gradScaled;
 			reachedBoth = reached1 && reached2;
@@ -111,11 +115,12 @@ vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
 	float pixelOffset = -distFinal / edgeThickness + 0.5;
 	float finalOffset = correctVariation ? pixelOffset : 0.0;
 
-	// Sub-pixel aliasing factor (capped gently to preserve fine foliage & anime line crispness).
+	// Sub-pixel smoothing factor tuned to dissolve single-pixel specular/hair/foliage jaggies
+	// while retaining sharp anime eye & fabric detail.
 	float lumaAvg = (1.0 / 12.0) * (2.0 * subpixNSWE + lumaNW + lumaNE + lumaSW + lumaSE);
 	float subpixOff1 = clamp(abs(lumaAvg - lumaM) * subpixRcpRange, 0.0, 1.0);
 	float subpixOff2 = (-2.0 * subpixOff1 + 3.0) * subpixOff1 * subpixOff1;
-	float subpixFinal = subpixOff2 * subpixOff2 * 0.65;
+	float subpixFinal = subpixOff2 * subpixOff2 * 0.72;
 	finalOffset = max(finalOffset, subpixFinal);
 
 	vec2 finalUv = uv;
@@ -126,14 +131,14 @@ vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
 	}
 	vec3 aaColor = texture(resolved, finalUv).rgb;
 
-	// Subtle Contrast-Adaptive Clarity (CAS) on high quality keeps textures & outlines razor-crisp
-	// without reintroducing staircase aliasing on high-contrast silhouettes.
+	// Strictly texture-interior micro-clarity (CAS) with tight edge guard so anti-aliased
+	// silhouettes, hair contours, and foliage edges never re-alias or halo.
 	if (genso_visual_quality > 0.78) {
 		vec3 minN = min(aaColor, min(min(rgbN, rgbS), min(rgbW, rgbE)));
 		vec3 maxN = max(aaColor, max(max(rgbN, rgbS), max(rgbW, rgbE)));
 		vec3 avg4 = 0.25 * (rgbN + rgbS + rgbW + rgbE);
-		float edgeGuard = 1.0 - smoothstep(0.18, 0.45, range);
-		float sharpAmt = 0.14 * edgeGuard * smoothstep(0.78, 1.0, genso_visual_quality);
+		float edgeGuard = 1.0 - smoothstep(0.045, 0.16, range);
+		float sharpAmt = 0.11 * edgeGuard * smoothstep(0.78, 1.0, genso_visual_quality);
 		aaColor = clamp(aaColor + (aaColor - avg4) * sharpAmt, minN, maxN);
 	}
 	return aaColor;

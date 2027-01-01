@@ -4,7 +4,7 @@ render_mode unshaded, cull_front, shadows_disabled, specular_disabled;
 // distance so the silhouette stays readable without thickening close-ups.
 #include "res://shaders/wild/npr_common.gdshaderinc"
 uniform bool lift_mode = false;
-uniform float width = .0092;
+uniform float width = .0048;
 varying flat vec4 inst;
 varying vec4 paint;
 
@@ -13,10 +13,11 @@ void vertex() {
 	paint = COLOR;
 	vec3 v = npr_deform(VERTEX, COLOR, INSTANCE_CUSTOM, TIME, lift_mode);
 	float dist = length((MODELVIEW_MATRIX * vec4(v, 1.0)).xyz);
-	VERTEX = v + NORMAL * width * COLOR.a * clamp(.75 + dist * .055, .75, 2.75);
+	VERTEX = v + NORMAL * width * COLOR.a * clamp(.65 + dist * .038, .65, 1.65);
 }
 
 void fragment() {
 	if (paint.a < .01 || npr_ign(FRAGCOORD.xy) > inst.z) discard;
-	ALBEDO = vec3(.020, .016, .026) * npr_exposure();
+	vec3 tinted = pow(max(paint.rgb, vec3(.03)), vec3(1.4)) * .30 + vec3(.026, .022, .042);
+	ALBEDO = mix(vec3(.048, .038, .065), tinted, .72) * npr_exposure();
 }

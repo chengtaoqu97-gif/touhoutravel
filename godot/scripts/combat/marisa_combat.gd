@@ -269,6 +269,8 @@ func take_hit(field: Node, allow_shield := true) -> bool:
 		return true
 	hp = maxi(0, hp - 1)
 	player_hit(field)
+	if is_instance_valid(stage) and stage.get("face") != null:
+		stage.face.trigger_hit(0.95)
 	_notify()
 	encounter.publish()
 	return hp > 0
@@ -355,6 +357,8 @@ func update_focus_state(dt: float, in_combat: bool, allow_hold := true) -> bool:
 func pulse_graze() -> void:
 	_waist_markers.pulse_graze()
 	danmaku_guide.pulse_graze()
+	if is_instance_valid(stage) and stage.get("face") != null:
+		stage.face.trigger_graze(0.85)
 	if _graze_vfx_cd <= 0.0 and is_instance_valid(stage):
 		_graze_vfx_cd = 0.085
 		var pos := encounter.core() + Vector3(_rng.randf_range(-0.42, 0.42), _rng.randf_range(-0.28, 0.34), _rng.randf_range(-0.42, 0.42))
@@ -400,6 +404,8 @@ func command(action: String) -> void:
 			rainbow.cast()
 			peaceful = 0.
 			presence = 1.0
+			if is_instance_valid(stage) and stage.get("face") != null:
+				stage.face.trigger_shout(1.45)
 		"wind":
 			if mode!="idle" or is_frozen() or not gale.ready_to_cast() or not spend_skill_power(action):return
 			_refresh_muzzle(0.)
@@ -408,6 +414,8 @@ func command(action: String) -> void:
 			pulse=1.
 			presence=1.
 			_sound("wind")
+			if is_instance_valid(stage) and stage.get("face") != null:
+				stage.face.trigger_shout(1.1)
 			_notify()
 		"moon":
 			if stage.pack.moon_unlocked and stage.pack.is_skill_equipped("moon") and rumia.moon_cd<=EPS and mode=="idle" and not is_frozen() and can_pay_skill(action):
@@ -419,6 +427,8 @@ func command(action: String) -> void:
 				pulse=1.
 				presence=1.
 				_sound("moon")
+				if is_instance_valid(stage) and stage.get("face") != null:
+					stage.face.trigger_shout(0.95)
 				encounter.publish()
 		"ice":
 			if stage.pack.ice_unlocked and stage.pack.is_skill_equipped("ice") and encounter.ice_cd <= EPS and mode=="idle" and not is_frozen() and can_pay_skill(action):
@@ -430,6 +440,8 @@ func command(action: String) -> void:
 				pulse = 1.
 				presence = 1.
 				_sound("ice")
+				if is_instance_valid(stage) and stage.get("face") != null:
+					stage.face.trigger_shout(0.95)
 				encounter.publish()
 		"press":
 			if not held:
@@ -451,6 +463,8 @@ func command(action: String) -> void:
 				spark_cd = 4.0
 				_sound("spell_declare")
 				_start("charge")
+				if is_instance_valid(stage) and stage.get("face") != null:
+					stage.face.trigger_shout(2.15)
 				if stage.api:
 					stage.api.spellCutin("marisa", "恋符「极限火花」")
 		"autolock":

@@ -13,8 +13,8 @@ varying vec3 bounce_tint;
 uniform vec4 range_m = vec4(0., 0., 85., 100.);
 uniform int detail_level = 0;
 uniform bool compact_profile = false;
-uniform sampler2D sprigs : source_color, filter_linear_mipmap, repeat_disable;
-uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D sprigs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D bark : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 world_p;
 varying vec3 local_p;
 varying float surface_type;
@@ -89,9 +89,12 @@ void fragment() {
 			pigment = mix(vec3(.128,.225,.124),vec3(.345,.462,.232),tone);
 		}
 	}
+	ALPHA = 1.0;
+	ALPHA_SCISSOR_THRESHOLD = detail_level == 2 ? .24 : .34;
+	ALPHA_ANTIALIASING_EDGE = 0.25;
 	if (surface_type > .75) {
 		vec4 leaves = texture(sprigs, UV);
-		if (leaves.a < (detail_level==2 ? .24 : .34)) { discard; }
+		ALPHA = leaves.a;
 		float paper = dot(leaves.rgb, vec3(.29,.59,.12));
 		vec3 leaf_ink = mix(vec3(.56,.66,.64), vec3(1.26,1.25,1.06), paper);
 		leaf_ink += vec3(.055,.046,.010) * smoothstep(.62,.88,paper);

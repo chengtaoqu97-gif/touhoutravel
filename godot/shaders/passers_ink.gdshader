@@ -27,12 +27,12 @@ void vertex() {
 	vec3 p = (MODELVIEW_MATRIX * vec4(v, 1.)).xyz;
 	float depth = max(-p.z, .001);
 	float ppm = VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]) * .5 / depth;
-	float width = min(clamp(.85 + ppm * .0022, .95, 2.35) / ppm, .014);
-	width *= smoothstep(.2, .8, depth) * (1. - smoothstep(45., 78., depth));
+	float width = min(clamp(.42 + ppm * .00085, .45, 1.02) / ppm, .0048);
+	width *= smoothstep(.2, .8, depth) * (1. - smoothstep(38., 66., depth));
 	vec3 n_view = normalize(MODELVIEW_NORMAL_MATRIX * n);
-	VERTEX = (p + n_view * width) * (1. + 1.15 * width / depth);
+	VERTEX = (p + n_view * width) * (1. + 1.05 * width / depth);
 }
 
 void fragment() {
-	ALBEDO = vec3(.020, .016, .026);
+	ALBEDO = vec3(.062, .052, .082);
 }

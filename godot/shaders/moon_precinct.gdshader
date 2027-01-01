@@ -8,11 +8,11 @@ global uniform float genso_dusk;
 global uniform vec3 genso_sun_direction;
 global uniform float genso_visual_quality;
 uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
-uniform sampler2D timber : repeat_enable, filter_linear_mipmap;
-uniform sampler2D granite : repeat_enable, filter_linear_mipmap;
-uniform sampler2D glaze : repeat_enable, filter_linear_mipmap;
-uniform sampler2D bark_tex : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D foliage_atlas : source_color, repeat_disable, filter_linear_mipmap;
+uniform sampler2D timber : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D granite : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D glaze : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D bark_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D foliage_atlas : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform bool temple = false;
 uniform bool planted = false;
 
@@ -87,6 +87,9 @@ void fragment() {
 	vec3 sss_col = vec3(1.0);
 	vec3 glow = vec3(0.0);
 	int k = kind;
+	ALPHA = 1.0;
+	ALPHA_SCISSOR_THRESHOLD = 0.34;
+	ALPHA_ANTIALIASING_EDGE = 0.25;
 
 	if (k == 0) {
 		// Authentic Japanese glazed clay roof tiles (marugawara & hiragawara) with real normal relief.
@@ -254,15 +257,13 @@ void fragment() {
 		sss_amt = 0.55;
 		sss_col = vec3(1.0, 0.82, 0.56);
 	} else if (k == 9) {
-		// Photorealistic botanical foliage (alpha-tested atlas for bamboo/cedar/sakura/fern/cherry,
+		// Photorealistic botanical foliage (alpha-to-coverage anti-aliased atlas for bamboo/cedar/sakura/fern/cherry,
 		// plus natural backlit shading for Eientei maple clusters & fallen petals).
 		float paper = 0.68;
 		bool is_pink = (col.r > col.g * 1.15 && col.b > col.g * 1.02);
 		if (has_leaf_uv > 0.5) {
 			vec4 tex = texture(foliage_atlas, leaf_uv);
-			if (tex.a < 0.34) {
-				discard;
-			}
+			ALPHA = tex.a;
 			paper = dot(tex.rgb, vec3(0.28, 0.58, 0.14));
 			// Preserve delicate Somei-Yoshino pink petal detail without noon highlight blowout.
 			vec3 atlas_tint = is_pink ? mix(vec3(0.64, 0.56, 0.62), tex.rgb * 0.86, 0.85)
