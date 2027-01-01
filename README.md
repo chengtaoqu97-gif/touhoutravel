@@ -4,7 +4,7 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
-**v0.54.0 · 星帽绘影**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=540) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.54.0/TouhouTravel-v0.54.0-ARM64.apk) · [更新详情](docs/release-v0.54.0.md)
+**v0.54.0 · 星帽绘影**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=540) · [Windows 电脑版 (.exe)](https://drive.google.com/file/d/1pBGKDWtvuB9leZaTzRvSmqUgI7znaIw-/view?usp=sharing) · [安卓通用包 APK](https://drive.google.com/file/d/1aGywd-qJPy7GvnjNxGaMcSh_YcOO053d/view?usp=sharing) · [安卓 ARM64 小包](https://drive.google.com/file/d/1dkCk3_Nd7E5tLGdne0B9Oc_ionCPYhrK/view?usp=sharing) · [更新详情](docs/release-v0.54.0.md)
 
 全面实装全新高精度雾雨魔理沙模型（含 131 根全套发丝／裙摆／飘带／帽星动态骨骼与眨眼眼神），升级全角色动漫墨黑描边、桌面 4× MSAA + FXAA 3.11 + 8× 各向异性抗锯齿、永远亭／命莲寺／树草写实化重制，并自本版本起永久同步提供 Windows x64 电脑版（.exe）。
 
