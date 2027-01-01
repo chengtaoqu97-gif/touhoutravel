@@ -37,7 +37,7 @@ func _material(key: String) -> Material:
 	var spec_mode:= "" if use_spec else ", specular_disabled"
 	var code:= """
 shader_type spatial;
-render_mode cull_disabled, diffuse_toon, ambient_light_disabled""" + spec_mode + """;
+render_mode cull_disabled, diffuse_lambert_wrap, ambient_light_disabled""" + spec_mode + """;
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/canopy_raytrace.gdshaderinc"
 global uniform float genso_daylight;
@@ -118,7 +118,7 @@ void fragment() {
 	var lens := "*leaf_visibility(wp,CAMERA_POSITION_WORLD)" if key in ["sprig","willow","plant"] else ""
 	code = code.replace("@LENS@", lens)
 	code = code.replace("@CROWN_OCC@", "mix(0.44, 1.0, smoothstep(0.15, 0.85, local_pos.y))" if key in ["sprig", "willow"] else "1.0")
-	code = code.replace("@ROUGH@", "0.48" if key in ["sprig", "willow", "plant"] else ("0.68" if key == "stone" else "0.86"))
+	code = code.replace("@ROUGH@", "0.46" if key in ["sprig", "willow", "plant"] else ("0.68" if key == "stone" else "0.88"))
 	var movement := ""
 	var brush := ""
 	match key:
@@ -133,30 +133,27 @@ void fragment() {
 		}"""
 			brush = """
 	vec3 n=normalize(face_world);
-	// The two near-vertical projections use different grain directions.
-	// Wrinkles, edge glints and moss are pigments, leaving the stepped
-	// outline of the trunk lighting readable.
-	float bend=sin(wp.y*.51+wp.x*.39-wp.z*.24)*.074;
+	float bend=sin(wp.y*.51+wp.x*.39-wp.z*.24)*.058;
 	vec2 sample_xy=vec2(wp.x*.91+wp.z*.27+bend,wp.y*.27);
 	vec2 sample_zy=vec2(wp.z*.93-wp.x*.20-bend,wp.y*.31);
 	vec3 bark=mix(texture(paint,sample_xy).rgb,texture(paint,sample_zy).rgb,smoothstep(.30,.82,abs(n.x)));
 	float grain=dot(bark,vec3(.23,.66,.11));
-	float seam=1.0-smoothstep(.19,.39,grain);
-	float ridge=smoothstep(.36,.55,grain);
-	pigment=bark*mix(vec3(.59,.67,.69),vec3(1.11,1.07,1.02),pigment*1.38);
-	pigment*=1.0-seam*.39;
-	pigment+=ridge*vec3(.095,.072,.050);
-	pigment=mix(pigment,vec3(.19,.17,.148),.13);
+	float seam=1.0-smoothstep(.12,.34,grain);
+	float ridge=smoothstep(.38,.60,grain);
+	pigment=bark*mix(vec3(.78,.82,.82),vec3(1.24,1.18,1.10),pigment*1.25);
+	pigment*=1.0-seam*.22;
+	pigment+=ridge*vec3(.085,.068,.048);
+	pigment=mix(pigment,vec3(.24,.21,.18),.10);
 	float pockets=texture(strokes,wp.xz*.092+wp.y*.036).g+.34*texture(strokes,wp.xz*.45+wp.y*.12).b;
 	float foot=(1.0-smoothstep(.012,.21,local_pos.y))*.46;
 	float moss=smoothstep(.94-foot,1.14-foot,pockets+max(n.y,0.0)*.20);
-	vec3 growth=mix(vec3(.17,.245,.165),vec3(.44,.48,.26),ridge*.65+grain*.35);
-	pigment=mix(pigment,growth,moss*.85);
+	vec3 growth=mix(vec3(.17,.26,.15),vec3(.40,.46,.24),ridge*.65+grain*.35);
+	pigment=mix(pigment,growth,moss*.82);
 	float lichen=smoothstep(1.03,1.22,pockets)*(1.0-moss*.70)*ridge;
-	pigment+=lichen*vec3(.085,.11,.07);
-	pigment*=mix(vec3(.54,.62,.69),vec3(1.),smoothstep(.006,.10,local_pos.y));
-	pigment+=vec3(.045,.029,.012)*ridge*(1.-moss);
-	NORMAL=brushed_normal(NORMAL,VERTEX,grain*.025*(1.-moss*.58)*(1.-smoothstep(13.,42.,-VERTEX.z)));"""
+	pigment+=lichen*vec3(.078,.102,.066);
+	pigment*=mix(vec3(.66,.70,.72),vec3(1.),smoothstep(.006,.10,local_pos.y));
+	pigment+=vec3(.042,.028,.014)*ridge*(1.-moss);
+	NORMAL=brushed_normal(NORMAL,VERTEX,grain*.038*(1.-moss*.52)*(1.-smoothstep(14.,44.,-VERTEX.z)));"""
 		"stone":
 			brush = """
 	vec3 n=normalize(face_world);
@@ -171,7 +168,7 @@ void fragment() {
 	pigment=mix(stone*(.72+.29*pigment),moss,pad*.94);
 	pigment+=vec3(.065,.065,.044)*step(.60,stipple)*step(.81,wash)*pad;
 	float fleck=dot(stone,vec3(.28,.54,.18));
-	NORMAL=brushed_normal(NORMAL,VERTEX,(fleck+.18*stipple)*.026);
+	NORMAL=brushed_normal(NORMAL,VERTEX,(fleck+.18*stipple)*.032);
 	pigment*=mix(vec3(.62,.75,.84),vec3(1.),smoothstep(.06,.73,wp.y));"""
 		"plant":
 			movement = """
@@ -213,14 +210,17 @@ void fragment() {
 		wp+=sway;""".replace("@TIP@", "UV.y*1.85" if key=="willow" else "UV2.y")
 		code=code.replace("varying vec3 wp;","uniform sampler2D atlas : source_color,filter_linear_mipmap,repeat_disable;\nvarying vec3 wp;")
 		brush="""vec4 spray=texture(atlas,UV);
-		if(spray.a<.33){discard;}
-		vec3 foliage_ink=mix(vec3(.41,.55,.63),vec3(1.23,1.25,1.12),spray.rgb);
+		if(spray.a<.34){discard;}
+		vec3 foliage_ink=mix(vec3(.48,.58,.58),vec3(1.22,1.22,1.10),spray.rgb);
 		float warm=smoothstep(.025,.235,pigment.r-pigment.g);
 		pigment*=mix(foliage_ink,vec3(dot(foliage_ink,vec3(.24,.63,.13))),warm);
 		float paper=dot(spray.rgb,vec3(.24,.63,.13));
 		pigment=woodland_leaf(pigment,paper,local_pos.y,genso_daylight);
-		float gap=smoothstep(.28,.81,local_pos.y*.82+paper*.26);
-		pigment*=mix(vec3(.72,.83,.91),vec3(.94,.99,.95),gap);"""
+		float gap=smoothstep(.26,.82,local_pos.y*.80+paper*.28);
+		pigment*=mix(vec3(.74,.82,.84),vec3(.96,1.00,.95),gap);
+		if (genso_visual_quality>.45 && -VERTEX.z<32.) {
+			NORMAL=brushed_normal(NORMAL,VERTEX,paper*.012*(1.-smoothstep(12.,32.,-VERTEX.z)));
+		}"""
 	if key in ["sprig","willow","plant","wood","stone"]:
 		var foliage := key in ["sprig","willow","plant"]
 		if foliage:
@@ -233,22 +233,23 @@ void light(){
 	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*(vec3(woodland_diffuse(side))+glow)/3.14159;
 	if (side > 0.02 && genso_visual_quality > 0.25) {
 		vec3 h = normalize(VIEW + LIGHT);
-		float ndh = max(0.0, dot(NORMAL, h));
-		float spec = pow(ndh, 22.0) * side * 0.24;
-		float f = 0.04 + 0.28 * pow(1.0 - max(0.0, dot(h, VIEW)), 4.0);
-		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(1.0, 0.96, 0.80) * (spec * f * 2.5);
+		float ndh = max(0.0001, dot(NORMAL, h));
+		float spec = pow(ndh, 24.0) * side * 0.24;
+		float f = 0.04 + 0.26 * pow(max(0.0001, 1.0 - clamp(dot(h, VIEW), 0.0, 1.0)), 4.0);
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(1.0, 0.97, 0.84) * (spec * f * 2.5);
 	}
 }"""
 		else:
 			code += """void light(){
 	float sun=dot(NORMAL,LIGHT);
-	float band=.11+.54*smoothstep(-.11,.22,sun)+.28*smoothstep(.46,.72,sun);
-	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*band/3.14159;
+	float wrap=clamp((sun+0.14)/1.14,0.0,1.0);
+	float diff=0.08+0.92*(0.52*wrap+0.48*wrap*wrap);
+	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*diff/3.14159;
 	if (sun > 0.02 && genso_visual_quality > 0.25) {
 		vec3 h = normalize(VIEW + LIGHT);
-		float ndh = max(0.0, dot(NORMAL, h));
-		float p = ROUGHNESS < 0.75 ? 24.0 : 12.0;
-		float g = ROUGHNESS < 0.75 ? 0.20 : 0.09;
+		float ndh = max(0.0001, dot(NORMAL, h));
+		float p = ROUGHNESS < 0.75 ? 28.0 : 14.0;
+		float g = ROUGHNESS < 0.75 ? 0.22 : 0.08;
 		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(0.96, 0.95, 0.90) * (pow(ndh, p) * sun * g);
 	}
 }"""

@@ -4,13 +4,13 @@ extends RefCounted
 const OUTLINE_SHADER: Shader = preload("res://shaders/marisa_ink.gdshader")
 const SNAPSHOT_KEY: StringName = &"_patchouli_outline_overrides"
 const WIDTH_BY_PART := {
-	&"Face": .74,
-	&"Silk": 1.04,
-	&"Satin": .94,
-	
+	&"Face": .86,
+	&"Silk": 1.16,
+	&"Satin": 1.08,
+	&"Hair": .86,
 }
 
-static func enable(root: Node, strength: float = 1.0, ink: Color = Color(.073,.060,.091)) -> int:
+static func enable(root: Node, strength: float = 1.0, ink: Color = Color(.018, .015, .024)) -> int:
 	if not is_instance_valid(root):
 		return 0
 	var work: Array[Node] = [root]

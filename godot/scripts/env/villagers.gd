@@ -38,6 +38,9 @@ var robe_weight := 0.
 func _ready() -> void:
 	material.shader = preload("res://shaders/passers.gdshader")
 	material.set_shader_parameter("street_light",preload("res://architecture/village/street_light.png"))
+	var ink_pass := ShaderMaterial.new()
+	ink_pass.shader = preload("res://shaders/passers_ink.gdshader")
+	material.next_pass = ink_pass
 	for kind in 4:
 		var mesh := MultiMesh.new()
 		mesh.transform_format = MultiMesh.TRANSFORM_3D

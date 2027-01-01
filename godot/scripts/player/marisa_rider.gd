@@ -42,6 +42,7 @@ var _hems: Array[PackedInt32Array] = []
 var _dynamics := preload("res://scripts/player/marisa_dynamics.gd").new()
 var _hat_bones := PackedInt32Array()
 var _hat_root := -1
+var _hat_contact := HAT_CONTACT
 var _secondary := Vector3.ZERO
 var _secondary_velocity := Vector3.ZERO
 var _flutter_phase := 0.0
@@ -128,7 +129,10 @@ func _ready() -> void:
 	_chest_bones = _indices(["DEF-breast.L", "DEF-breast.R"])
 	_hat_bones = _indices(["HatC0","HatC1","Hat.Fr","Hat.Bk","Hat.R","Hat.L"])
 	_hat_root = _skeleton.find_bone("HatHandle")
-	for side in ["L","R"]:
+	var use_swing_skirt := _skeleton.find_bone("Swing_Skirt_00_1") >= 0
+	_hat_contact = Vector3(.230, 1.472, .122) if use_swing_skirt else HAT_CONTACT
+	for s_idx in 2:
+		var side := "L" if s_idx == 0 else "R"
 		_arms.append(_indices(["DEF-upper_arm." + side, "DEF-forearm." + side,
 			"DEF-hand." + side, "ORG-hand." + side, "DEF-f_index.01." + side,
 			"DEF-f_middle.01." + side, "DEF-f_pinky.01." + side,
@@ -136,12 +140,17 @@ func _ready() -> void:
 		_legs.append(_indices(["DEF-thigh." + side, "DEF-shin." + side,
 			"DEF-foot." + side, "DEF-toe." + side]))
 		var sections := PackedInt32Array()
-		for i in range(1, 11):
-			sections.append(_skeleton.find_bone("Skirt%02d.%s" % [i, side]))
-		_skirts.append(sections)
 		var hems := PackedInt32Array()
-		for i in range(1,11):
-			hems.append(_skeleton.find_bone("Skirt%02d.005.%s" % [i,side]))
+		if use_swing_skirt:
+			var panel_ids := [1, 2, 3, 4, 5] if s_idx == 0 else [11, 10, 9, 8, 7]
+			for p_id in panel_ids:
+				sections.append(_skeleton.find_bone("Swing_Skirt_%02d_1" % p_id))
+				hems.append(_skeleton.find_bone("Swing_Skirt_%02d_3" % p_id))
+		else:
+			for i in range(1, 11):
+				sections.append(_skeleton.find_bone("Skirt%02d.%s" % [i, side]))
+				hems.append(_skeleton.find_bone("Skirt%02d.005.%s" % [i, side]))
+		_skirts.append(sections)
 		_hems.append(hems)
 		_prepare_hand(side)
 	_dynamics.bind(_skeleton)
@@ -505,7 +514,8 @@ func _pose_ground_arm(i: int, landing: float) -> void:
 	lower = lower.normalized()
 	var upper_length := _rest_world[arm[0]].origin.distance_to(_rest_world[arm[1]].origin)
 	var lower_length := _rest_world[arm[1]].origin.distance_to(_rest_world[arm[2]].origin)
-	var relaxed := Vector3(side*.166, shoulder.y-.360, shoulder.z+.052)
+	var arm_len := upper_length + lower_length
+	var relaxed := Vector3(side * (0.148 + arm_len * 0.065), shoulder.y - arm_len * 0.905, shoulder.z + .048)
 	var wrist := relaxed.lerp(shoulder + upper*upper_length + lower*lower_length, action)
 	wrist.x += side*(.012+.012*sin(beat-.4))*action
 	wrist.y -= .016*follow*action
@@ -536,11 +546,12 @@ func _pose_ground_skirt(i: int, knee: Vector3) -> void:
 	var side := 1.0 if i == 0 else -1.0
 	var lift := smoothstep(.45, .64, knee.y)
 	var flare := smoothstep(.115, .32, knee.z) * (.52 + .52 * lift)
+	var panel_max := maxf(1.0, float(_skirts[i].size() - 1))
 	for section in _skirts[i].size():
 		var id: int = _skirts[i][section]
 		if id < 0:
 			continue
-		var front := pow(1.0 - section / 9.0, .68)
+		var front := pow(1.0 - float(section) / panel_max, .68)
 		var f := sin(_flutter_phase - section * .38 + i * 1.6)
 		var lag := sin(_phase*TAU-.4-section*.14)*side*_gait_weight
 		f += .78*lag + .62*side*_lean_turn
@@ -713,7 +724,7 @@ func _pose_arm(i: int, broom: Transform3D) -> void:
 	if i == 0 and maxf(_boost,side_weight) > .001 and _hat_root >= 0:
 		var hold := maxf(side_weight,smoothstep(.08,.89,_boost) * (1.0 - _casting.strength))
 		var hat := _bone_world(_hat_root) * _rest_world[_hat_root].affine_inverse()
-		var rim := hat * HAT_CONTACT
+		var rim := hat * _hat_contact
 		grip = grip.lerp(rim,hold) + Vector3(.153,.018,.021) * sin(hold*PI)
 		var knuckle := (_rest_world[arm[5]].origin - _rest_world[arm[2]].origin).normalized()
 		var span := (_rest_world[arm[4]].origin - _rest_world[arm[6]].origin).normalized()
@@ -760,13 +771,14 @@ func _pose_leg(i: int, saddle_swing: float, seat: float) -> void:
 
 func _pose_skirt(i: int, saddle_swing: float) -> void:
 	var sign_x := 1.0 if i == 0 else -1.0
+	var panel_span := float(_skirts[i].size() + 1)
 	for section in _skirts[i].size():
 		var id: int = _skirts[i][section]
 		if id < 0:
 			continue
 		# The waist pitches with the torso. Hang the fabric in saddle space
 		# so the knees stay covered, even when leaning into the slipstream.
-		var forward := .5 + .5*cos(PI*(section+1)/11.)
+		var forward := .5 + .5*cos(PI*float(section+1)/panel_span)
 		var gust := sin(_flutter_phase - section*.43 + i*.47)
 		var flare := sign_x*(.107 + .128*forward + .07*saddle_swing)
 		var pitch := lerpf(.75+.20*_boost, -.24-.05*_boost, smoothstep(.14,.79,forward))

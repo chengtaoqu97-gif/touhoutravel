@@ -31,9 +31,9 @@ func setup(geo: Geography, lite: bool, knee_height: float) -> void:
 	var fade := Vector2(24.0, 38.0) if compact else Vector2(40.0, 56.0)
 	material.set_shader_parameter("fade_distance", fade)
 	reach = fade.y
-	mesh = _blade_tuft(3 if compact else 4)
+	mesh = _blade_tuft(5 if compact else 8)
 	mesh.surface_set_material(0, material)
-	blooms = _daisies(1 if compact else 2)
+	blooms = _daisies(2 if compact else 3)
 	blooms.surface_set_material(0, material)
 	# Read the shared brush field once at build time. No extra shader
 	# texture read is needed per vertex or pixel on a phone.
@@ -227,29 +227,58 @@ static func _batch(parent: Node3D, mesh: ArrayMesh, placements: Array[Transform3
 
 
 static func _blade_tuft(count: int) -> ArrayMesh:
+	# Photorealistic natural grass clump: slender, curved, 3-segment tapered blades
+	# with varied height, outward parabolic droop, and subtle curved edge normals.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for index in count:
-		var angle := float(index) * 2.39996
+		var angle := float(index) * 2.399963 + 0.17 * sin(float(index) * 3.1)
 		var forward := Vector3(cos(angle), 0.0, sin(angle))
 		var across := Vector3(-forward.z, 0.0, forward.x)
-		var root:= forward * (0.036 + 0.028 * float(index % 3))
-		var height:= 0.21 + 0.052 * float((index * 3) % 5)
-		var lean:= 0.19 + 0.048 * float(index % 4)
-		var base:= across * 0.025
-		var middle:= across * (0.03 + float(index % 3) * 0.005)
-		var knee := root + Vector3.UP * height * .87 + forward * lean * .43
-		# A bent, diagonally clipped tip makes a rounded silhouette at low angles.
-		var tip := root + Vector3.UP * height * .93 + forward * lean
-		var normal := (Vector3.UP * .89 - forward * .32).normalized()
-		var points := [root-base, root+base, knee+middle, knee-middle,
-			tip + across*.008, tip - across*.007 - forward*.022 + Vector3.UP*.009]
-		var uv := [Vector2(0,0),Vector2(1,0),Vector2(1,.65),Vector2(0,.65),Vector2(.62,1),Vector2(.35,.95)]
-		for v: int in [0,1,2, 0,2,3, 3,2,4, 3,4,5]:
-			surface.set_uv(uv[v])
-			surface.set_uv2(Vector2.ZERO)
-			surface.set_normal(normal)
-			surface.add_vertex(points[v])
+		var spread := 0.035 + 0.095 * (float(index % 4) / 3.0)
+		var root := forward * spread + across * (0.038 * sin(float(index) * 4.7))
+		var height := 0.22 + 0.044 * float((index * 3) % 5) + (0.035 if index % 3 == 0 else 0.0)
+		var lean := 0.14 + 0.052 * float((index * 2) % 4)
+		var droop := 0.018 + 0.028 * float(index % 3)
+		var w0 := 0.0155 + 0.0030 * float(index % 3)
+		var w1 := w0 * 0.82
+		var w2 := w0 * 0.48
+
+		var p1 := root + Vector3.UP * (height * 0.40) + forward * (lean * 0.22)
+		var p2 := root + Vector3.UP * (height * 0.78) + forward * (lean * 0.62)
+		var tip := root + Vector3.UP * (height - droop) + forward * (lean * 1.12)
+
+		var n_base := (Vector3.UP * 0.75 - forward * 0.55).normalized()
+		var n_mid  := (Vector3.UP * 0.86 - forward * 0.36).normalized()
+		var n_tip  := (Vector3.UP * 0.94 + forward * 0.18).normalized()
+		# Slight cross-blade V-normal tilt lets sunlight catch blade ridges naturally.
+		var n0_l := (n_base - across * 0.28).normalized()
+		var n0_r := (n_base + across * 0.28).normalized()
+		var n1_l := (n_mid - across * 0.24).normalized()
+		var n1_r := (n_mid + across * 0.24).normalized()
+		var n2_l := (n_mid * 0.5 + n_tip * 0.5 - across * 0.18).normalized()
+		var n2_r := (n_mid * 0.5 + n_tip * 0.5 + across * 0.18).normalized()
+
+		# Encode per-blade dry-tip variety in UV2.y (0..0.38, safely below flower threshold 0.45)
+		var blade_var := Vector2(0.0, float((index * 7) % 10) * 0.036)
+		var pts := [
+			root - across * w0, root + across * w0,
+			p1 - across * w1,   p1 + across * w1,
+			p2 - across * w2,   p2 + across * w2,
+			tip,
+		]
+		var nrms := [n0_l, n0_r, n1_l, n1_r, n2_l, n2_r, n_tip]
+		var uvs := [
+			Vector2(0.0, 0.0), Vector2(1.0, 0.0),
+			Vector2(0.0, 0.38), Vector2(1.0, 0.38),
+			Vector2(0.0, 0.74), Vector2(1.0, 0.74),
+			Vector2(0.5, 1.0),
+		]
+		for v: int in [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4, 4, 5, 6]:
+			surface.set_uv(uvs[v])
+			surface.set_uv2(blade_var)
+			surface.set_normal(nrms[v])
+			surface.add_vertex(pts[v])
 	surface.index()
 	return surface.commit()
 
@@ -258,24 +287,24 @@ static func _daisies(count: int) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in count:
-		var angle := 2.39996 * float(i)
-		var direction := Vector3(cos(angle),0,sin(angle))
-		var side := Vector3(-direction.z,0,direction.x)
-		var root := direction * (.05 + .067*float(i))
-		var centre := root + direction * .068 + Vector3.UP * (.20 + .043*float(i))
-		_triangle(surface,root-side*.007,root+side*.007,centre, 0.0, .0, 1.0)
-		for j in 5:
-			var phi := TAU*float(j)/5.0 + angle
-			var radial := Vector3(cos(phi),.16+direction.z*.12,sin(phi))
-			var tangent := Vector3(-sin(phi),0,cos(phi))
-			var tip := centre + radial*.052
-			var left := centre + radial*.031 - tangent*.016
-			var right := centre + radial*.034 + tangent*.016
-			_triangle(surface,centre,left,tip,.65,1.0,1.0)
-			_triangle(surface,centre,right,tip,.65,1.0,1.0)
-			var next := phi+TAU/5.0
-			var pivot := centre + Vector3.UP*.005
-			_triangle(surface,pivot,pivot+radial*.015,pivot+Vector3(cos(next),0,sin(next))*.015,1.0,1.0,1.0)
+		var angle := 2.39996 * float(i) + 0.4
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var side := Vector3(-direction.z, 0.0, direction.x)
+		var root := direction * (0.04 + 0.055 * float(i))
+		var centre := root + direction * 0.062 + Vector3.UP * (0.21 + 0.038 * float(i))
+		_triangle(surface, root - side * 0.0045, root + side * 0.0045, centre, 0.0, 0.0, 1.0)
+		for j in 6:
+			var phi := TAU * float(j) / 6.0 + angle
+			var radial := Vector3(cos(phi), 0.14 + direction.z * 0.10, sin(phi))
+			var tangent := Vector3(-sin(phi), 0.0, cos(phi))
+			var tip := centre + radial * 0.042
+			var left := centre + radial * 0.024 - tangent * 0.011
+			var right := centre + radial * 0.026 + tangent * 0.011
+			_triangle(surface, centre, left, tip, 0.65, 1.0, 1.0)
+			_triangle(surface, centre, right, tip, 0.65, 1.0, 1.0)
+			var next := phi + TAU / 6.0
+			var pivot := centre + Vector3.UP * 0.004
+			_triangle(surface, pivot, pivot + radial * 0.012, pivot + Vector3(cos(next), 0.0, sin(next)) * 0.012, 1.0, 1.0, 1.0)
 	surface.index()
 	return surface.commit()
 

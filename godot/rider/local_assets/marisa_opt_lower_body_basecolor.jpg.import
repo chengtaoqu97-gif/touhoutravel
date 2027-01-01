@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dwjcs38w3vh45"
-path="res://.godot/imported/marisa_Expressions.png-a6838ad6e02980647efbe8a5c7b79bd6.ctex"
+uid="uid://bib81xc35g0d7"
+path="res://.godot/imported/marisa_opt_lower_body_basecolor.jpg-b753cfaa9df72d26314d7af68dca201e.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "5a3502dc1c2fcc45da4a337540156c61"
+"md5": "eb3c95020bcc668fd8d820f47f617ae4"
 }
 
 [deps]
 
-source_file="res://rider/local_assets/marisa_Expressions.png"
-dest_files=["res://.godot/imported/marisa_Expressions.png-a6838ad6e02980647efbe8a5c7b79bd6.ctex"]
+source_file="res://rider/local_assets/marisa_opt_lower_body_basecolor.jpg"
+dest_files=["res://.godot/imported/marisa_opt_lower_body_basecolor.jpg-b753cfaa9df72d26314d7af68dca201e.ctex"]
 
 [params]
 

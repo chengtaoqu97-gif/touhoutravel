@@ -42,9 +42,9 @@ static func line(weight: float, fine: bool = false) -> ShaderMaterial:
 	return mat
 
 func _outline(model: Node3D) -> void:
-	var thin := line(.71)
-	var heavy := line(.96)
-	var strand := line(.75,true)
+	var thin := line(.86)
+	var heavy := line(1.10)
+	var strand := line(.84, true)
 	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		if not mesh.skin or mesh.material_override: continue
 		for i in mesh.mesh.get_surface_count():

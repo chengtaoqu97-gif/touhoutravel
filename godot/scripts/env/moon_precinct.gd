@@ -2,6 +2,7 @@ extends Node3D
 ## Load a distant silhouette first. Decorative meshes are released outside their cell.
 const Site=preload("res://scripts/env/moon_sites.gd")
 const Bounds=preload("res://scripts/env/moon_bounds.gd")
+const Dressing=preload("res://scripts/env/moon_dressing.gd")
 const ROOT:="res://architecture/moon/"
 const MISS:=Vector4(0.,0.,0.,2.)
 var temple:bool
@@ -39,6 +40,8 @@ func place(camera:Camera3D,at_temple:bool,lite:bool) -> void:
 	structures.set_shader_parameter("glaze",preload("res://shrine_clay.webp"))
 	structures.set_shader_parameter("timber",preload("res://shrine_timber.webp"))
 	structures.set_shader_parameter("granite",preload("res://shrine_granite.webp"))
+	structures.set_shader_parameter("bark_tex",preload("res://forest_bark.webp"))
+	structures.set_shader_parameter("foliage_atlas",preload("res://architecture/moon/foliage_atlas.png"))
 	leaves=structures.duplicate()
 	leaves.set_shader_parameter("planted",true)
 	far=_make(code+"distant")
@@ -47,6 +50,14 @@ func place(camera:Camera3D,at_temple:bool,lite:bool) -> void:
 	bounds_by_id=far.mesh.get_meta("details")
 	bounds.setup(temple,far.mesh.get_meta("stairs"))
 	_lanterns(far.mesh.get_meta("lamps",PackedVector3Array()))
+	# Single batched high-craft architectural & garden dressing mesh per precinct.
+	var dress:=MeshInstance3D.new()
+	dress.name=code+"dressing"
+	dress.mesh=Dressing.build(temple)
+	dress.material_override=structures
+	dress.visibility_range_end=165. if low else 260.
+	dress.layers |= 4
+	add_child(dress)
 	if not temple:
 		_make(code+"bank").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var pond:=MeshInstance3D.new()

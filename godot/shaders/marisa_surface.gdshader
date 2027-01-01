@@ -18,8 +18,11 @@ const int POLISH = 4;
 const int BROOM = 5;
 const int SKIRT = 6;
 const int BRASS = 7;
+const int FIGURE = 8;
 uniform int finish = 0;
 uniform bool under_brim = false;
+uniform bool has_paint = true;
+uniform vec4 tint : source_color = vec4(1.0);
 uniform sampler2D paint : source_color, filter_linear_mipmap;
 varying vec3 paint_world;
 varying vec3 strand_axis;
@@ -38,7 +41,7 @@ void vertex() {
 		vec3 axis = vec3(0., -1., .13);
 		vec3 flow = axis - NORMAL * dot(NORMAL, axis);
 		strand_axis = mat3(MODELVIEW_MATRIX) * flow * inversesqrt(max(dot(flow, flow), .001));
-		strand_height = smoothstep(1.05, 1.53, VERTEX.y);
+		strand_height = smoothstep(1.02, 1.54, VERTEX.y);
 	} else if (finish == BROOM) {
 		// Shaft at local -Z, bound straw at +Z in the original broom mesh.
 		strand_height = smoothstep(.41, .72, VERTEX.z);
@@ -56,26 +59,37 @@ float twill(vec2 uv) {
 }
 
 void fragment() {
-	vec3 pigment = texture(paint, UV).rgb;
+	vec3 pigment = has_paint ? texture(paint, UV).rgb * tint.rgb : tint.rgb;
 	float value = dot(pigment, vec3(.25, .60, .15));
 	vec3 color = pigment;
 	// Compress pale cloth before the directional light reaches the film curve.
-	color*=1.-.12*smoothstep(.56,.99,value);
+	color*=1.-.11*smoothstep(.58,.99,value);
 	float stitch = 0.;
-	float rim_strength = .12;
-	float rough = .96;
+	float rim_strength = .14;
+	float rough = .92;
 	if (finish == HAIR) {
-		color = mix(vec3(value), pigment, .72)*vec3(.94,.905,.876);
-		color *= mix(vec3(1., .99, .91), vec3(.91, .84, .74), strand_height);
-		color += vec3(.014, .017, .029) * (1. - value);
-		color *= vec3(.96, .94, .92);
-		rim_strength = .34;
-		rough = .56;
+		color = mix(vec3(value), pigment, .86)*vec3(.99,.965,.93);
+		color *= mix(vec3(1.02, .99, .92), vec3(.93, .87, .79), strand_height);
+		color += vec3(.014, .016, .026) * (1. - value);
+		rim_strength = .38;
+		rough = .52;
+	} else if (finish == FIGURE) {
+		// Multi-zone character atlas (warm skin, pearl ruffles, warm leather, deep wool & gold trim).
+		float dark_cloth = 1. - smoothstep(.14, .42, value);
+		float warm_skin = smoothstep(.42, .82, value) * smoothstep(.02, .16, pigment.r - pigment.b);
+		color = mix(color * vec3(.95, .94, .95), color * vec3(.88, .86, .95) + vec3(.020, .016, .028), dark_cloth);
+		// Keep bare arms/legs warm peach matching Head skin rather than chalk-white in bright sun.
+		color = mix(color, color * vec3(.98, .93, .89), warm_skin * .65);
+		if (genso_visual_quality > .79) {
+			color *= 1. + twill(UV) * (.012 * (0.35 + 0.65 * dark_cloth));
+		}
+		rim_strength = mix(.13, .28, dark_cloth);
+		rough = mix(.80, .89, dark_cloth);
 	} else if (finish == CLOTH || finish == SKIRT) {
-		// Preserve white lace, tint black felt inky instead of crushing it.
-		float felt = 1. - smoothstep(.16, .47, value);
-		color = color * mix(vec3(.82, .81, .84), vec3(.76, .78, .90), felt);
-		color += vec3(.072,.067,.092)*felt;
+		// Preserve white lace, keep black witch-hat velvet deep midnight-indigo instead of washed purple.
+		float felt = 1. - smoothstep(.14, .45, value);
+		color = color * mix(vec3(.89, .88, .91), vec3(.78, .77, .88), felt);
+		color += vec3(.018, .015, .028) * felt;
 		if (finish == SKIRT) {
 			color *= mix(vec3(.73,.76,.84), vec3(1.), smoothstep(.65,1.,COLOR.r));
 			float footprint = max(.001,fwidth(COLOR.g));
@@ -88,13 +102,15 @@ void fragment() {
 		if (genso_visual_quality > .79) {
 			color *= 1. + twill(UV) * .016;
 		}
-		rim_strength = mix(.11, .29, felt);
-		rough = .90;
+		rim_strength = mix(.12, .26, felt);
+		rough = .88;
 	} else if (finish == BRASS) {
 		// Enamel centre, burnished bevel and a small glint on the sun side.
 		float bevel = smoothstep(.23,.88,abs(dot(NORMAL, VIEW)));
-		color = mix(vec3(.37,.19,.098), vec3(.86,.59,.24), bevel);
-		rough = .27;
+		vec3 base_gold = has_paint ? vec3(.86,.59,.24) : max(pigment, vec3(.45,.26,.08));
+		color = mix(base_gold * vec3(.58,.46,.38), base_gold * 1.12, bevel);
+		rough = .25;
+		rim_strength = .36;
 	} else if (finish == POLISH) {
 		rough = .34;
 		rim_strength = .35;
@@ -102,8 +118,8 @@ void fragment() {
 		rough = mix(.45, .94, strand_height);
 		rim_strength = mix(.23, .40, strand_height);
 	} else if (finish == SKIN) {
-		color *= vec3(1.,.98,.95);
-		rim_strength = .095;
+		color *= vec3(1.,.985,.965);
+		rim_strength = .10;
 	}
 	ALBEDO = color;
 	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
@@ -122,24 +138,27 @@ void fragment() {
 	vec3 bounce = hemisphere_fill(n, paint_world, genso_daylight, color);
 	if (finish == SKIN) {
 		// Warm reflected light on the face softens the cast hat shadow.
-		bounce += color * vec3(.294,.229,.209) * (.71 + .29 * genso_daylight);
+		bounce += color * vec3(.285,.226,.210) * (.72 + .28 * genso_daylight);
 		if (under_brim) {
-			bounce += color * vec3(.17,.17,.158) * (.57+.43*genso_daylight);
+			bounce += color * vec3(.165,.165,.155) * (.57+.43*genso_daylight);
 		}
 	} else if (finish == HAIR) {
 		// A crisp angel-ring band of reflected sky remains visible below the brim.
 		float arc = abs(dot(strand_axis, VIEW) - .14);
-		bounce += color * vec3(.28,.24,.16) + vec3(.24,.185,.115) *
+		bounce += color * vec3(.27,.23,.16) + vec3(.25,.195,.120) *
 				(1. - smoothstep(.020,.14,arc)) * (.35+.65*genso_daylight);
 	} else if (finish == PAINT) {
-		bounce += color * .36;
+		bounce += color * .42;
 	} else if (finish == BRASS) {
-		bounce += color * vec3(.35,.32,.24);
+		bounce += color * vec3(.40,.34,.22);
+	} else if (finish == FIGURE) {
+		vec3 fill = mix(vec3(.28,.24,.26), vec3(.25,.21,.19), smoothstep(.2,.6,value));
+		bounce += color * fill * (.70+.30*genso_daylight);
 	} else if (finish == CLOTH || finish == SKIRT) {
-		vec3 fill = mix(vec3(.36,.29,.28),vec3(.29,.25,.21), smoothstep(.2,.6,value));
+		vec3 fill = mix(vec3(.24,.21,.25), vec3(.26,.23,.21), smoothstep(.2,.6,value));
 		bounce += color * fill * (.72+.28*genso_daylight);
 	}
-	EMISSION = bounce + rim * (edge * edge * smoothstep(.42,.95,edge) * rim_strength * 1.40 * (1. - stitch));
+	EMISSION = bounce + rim * (edge * edge * smoothstep(.42,.95,edge) * rim_strength * 1.42 * (1. - stitch));
 }
 
 void light() {

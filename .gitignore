@@ -16,8 +16,9 @@ __pycache__/
 !/godot/rider/local_assets/marisa*.jpg.import
 !/godot/rider/local_assets/marisa*.png.import
 
-# Generated Web export
+# Generated Web and Desktop exports
 /dist/world/
+/dist/windows/
 /dist/assets/resources-v*.json
 
 # Sites deployment identities

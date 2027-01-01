@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cy50hakcmjbsy"
-path="res://.godot/imported/marisa_Face_Tex.jpg-44efa073a8641d11b41715606ae14eb2.ctex"
+uid="uid://75lo8kl1rt0k"
+path="res://.godot/imported/marisa_opt_accessories_basecolor.jpg-1726dad17f4751b1ae7a60079b0c2b49.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "df1c6b0a0ffeb59d2b92c06d02bae5b6"
+"md5": "896a22e88aac4d26e18bfb6cb8392ce7"
 }
 
 [deps]
 
-source_file="res://rider/local_assets/marisa_Face_Tex.jpg"
-dest_files=["res://.godot/imported/marisa_Face_Tex.jpg-44efa073a8641d11b41715606ae14eb2.ctex"]
+source_file="res://rider/local_assets/marisa_opt_accessories_basecolor.jpg"
+dest_files=["res://.godot/imported/marisa_opt_accessories_basecolor.jpg-1726dad17f4751b1ae7a60079b0c2b49.ctex"]
 
 [params]
 

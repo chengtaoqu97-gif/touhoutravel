@@ -51,11 +51,25 @@ var _edge := Spring.new()
 var _tails := Spring.new()
 var _rows: Array[PackedInt32Array] = []
 var _locks: Array[PackedInt32Array] = []
+var _sashes: Array[PackedInt32Array] = []
+var _ties: Array[PackedInt32Array] = []
+var _star := PackedInt32Array()
+var _braid_start := 3
+var _seam_indices: Array[int] = [0, 11]
+var _hem_level := 5
 var _axes: Array[Basis] = []
 var _around := PackedVector2Array()
 var _previous := Vector3.ZERO
 
 func bind(rig: Skeleton3D) -> void:
+	_axes.clear()
+	_soft.clear()
+	_rows.clear()
+	_locks.clear()
+	_sashes.clear()
+	_ties.clear()
+	_star.clear()
+	_around.clear()
 	for i in rig.get_bone_count():
 		_axes.append(rig.get_bone_global_rest(i).basis.orthonormalized().transposed())
 	for side: String in [".L", ".R"]:
@@ -63,20 +77,50 @@ func bind(rig: Skeleton3D) -> void:
 		for prefix: String in ["SoftArm","SoftCalf","Sleeve","Cuff","Waist","Bowknot","Ribbon","DEF-breast.01"]:
 			ids.append(rig.find_bone(prefix + side))
 		_soft.append(ids)
-	# Include the front and back centre seams between the two fans.
-	for i in 22:
-		var panel := mini(i, 22-i)
-		var side := "L" if i <= 10 else "R"
-		if i == 0: side = "Fr"
-		if i == 11: side = "Bk"
-		_rows.append(_chain(rig, "Skirt%02d" % (panel % 11), "." + side, 8))
-		var angle := TAU*i/22.
-		_around.append(Vector2(sin(angle), cos(angle)))
-	_locks.append(_chain(rig, "Hair08", "", 5))
-	_locks.append(_chain(rig, "Hair09", ".L", 5))
-	_locks.append(_chain(rig, "Hair09", ".R", 5))
-	_locks.append(_chain(rig, "Hair07", ".L", 9))
-	_locks.append(_chain(rig, "Hair07", ".R", 2))
+	if rig.find_bone("Swing_Skirt_00_1") >= 0:
+		_seam_indices = [0, 6]
+		_hem_level = 2
+		for i in 12:
+			_rows.append(_swing_chain(rig, "Swing_Skirt_%02d" % i, 3))
+			var angle := TAU * i / 12.
+			_around.append(Vector2(sin(angle), cos(angle)))
+		_locks.append(_swing_chain(rig, "Swing_Back_C", 4))
+		_locks.append(_swing_chain(rig, "Swing_Back_L", 4))
+		_locks.append(_swing_chain(rig, "Swing_Back_R", 4))
+		_locks.append(_swing_chain(rig, "Swing_Side_L", 4))
+		_locks.append(_swing_chain(rig, "Swing_Side_R", 4))
+		_braid_start = _locks.size()
+		_locks.append(_swing_chain(rig, "Swing_Braid", 4))
+		_locks.append(_swing_chain(rig, "Swing_Forelock", 3))
+		_sashes.append(_swing_chain(rig, "Swing_Sash_L", 3))
+		_sashes.append(_swing_chain(rig, "Swing_Sash_R", 3))
+		_ties.append(_swing_chain(rig, "Swing_Tie_L", 2))
+		_ties.append(_swing_chain(rig, "Swing_Tie_R", 2))
+		_star = _swing_chain(rig, "Swing_Star", 2)
+	else:
+		_seam_indices = [0, 11]
+		_hem_level = 5
+		_braid_start = 3
+		# Include the front and back centre seams between the two fans.
+		for i in 22:
+			var panel := mini(i, 22-i)
+			var side := "L" if i <= 10 else "R"
+			if i == 0: side = "Fr"
+			if i == 11: side = "Bk"
+			_rows.append(_chain(rig, "Skirt%02d" % (panel % 11), "." + side, 8))
+			var angle := TAU*i/22.
+			_around.append(Vector2(sin(angle), cos(angle)))
+		_locks.append(_chain(rig, "Hair08", "", 5))
+		_locks.append(_chain(rig, "Hair09", ".L", 5))
+		_locks.append(_chain(rig, "Hair09", ".R", 5))
+		_locks.append(_chain(rig, "Hair07", ".L", 9))
+		_locks.append(_chain(rig, "Hair07", ".R", 2))
+
+func _swing_chain(rig: Skeleton3D, prefix: String, count: int) -> PackedInt32Array:
+	var ids := PackedInt32Array()
+	for i in range(1, count + 1):
+		ids.append(rig.find_bone("%s_%d" % [prefix, i]))
+	return ids
 
 func _chain(rig: Skeleton3D, root: String, side: String, count: int) -> PackedInt32Array:
 	var ids := PackedInt32Array([rig.find_bone(root + side)])
@@ -119,6 +163,7 @@ func apply(a: Node3D, dt: float) -> void:
 	_body(a, dt, hip, tail, phase)
 	_skirt(a, hip, mid, hem, phase)
 	_hair(a, hip, tail, phase)
+	_accessories(a, hip, tail, phase)
 
 func _body(a: Node3D, dt: float, flow: Vector3, tail: Vector3, phase: float) -> void:
 	var spine: Transform3D = a._bone_world(a._body_bones[2])
@@ -150,10 +195,33 @@ func _body(a: Node3D, dt: float, flow: Vector3, tail: Vector3, phase: float) -> 
 		_bend(a, ids[5], Vector3(.15*flow.z + ripple, -.10*flow.x, .12*flow.x + side*.064*flow.z))
 		_bend(a, ids[6], Vector3(.22*tail.z - .085*tail.y, .043*side*tail.z, .2*tail.x - ripple))
 
+func _accessories(a: Node3D, root: Vector3, ends: Vector3, phase: float) -> void:
+	for s_idx in _sashes.size():
+		var side := 1. if s_idx == 0 else -1.
+		var chain := _sashes[s_idx]
+		for j in chain.size():
+			var t := float(j + 1) / float(chain.size())
+			var f := root.lerp(ends, t)
+			var wave := sin(phase * 1.1 - 2.2 * t + side * .8) * (.016 + .055 * f.z) * t
+			_bend(a, chain[j], Vector3(.20 * f.z - .07 * f.y + wave, .04 * side * f.z, .16 * f.x + side * .045 * f.z + wave * .6))
+	for t_idx in _ties.size():
+		var side := 1. if t_idx == 0 else -1.
+		var chain := _ties[t_idx]
+		for j in chain.size():
+			var t := float(j + 1) / float(chain.size())
+			var f := root.lerp(ends, t)
+			var flutter := sin(phase * 1.25 - 1.9 * t + side) * (.012 + .032 * f.z) * t
+			_bend(a, chain[j], Vector3(-.045 * f.z + flutter, 0., .085 * f.x + side * .028 * f.z + flutter * .5))
+	for j in _star.size():
+		var t := float(j + 1) / float(maxi(1, _star.size()))
+		var f := root.lerp(ends, t)
+		var swing := sin(phase * 1.35 - 1.6 * t) * (.025 + .07 * f.z) * t
+		_bend(a, _star[j], Vector3(.26 * f.z + swing, 0., .24 * f.x + swing * .7))
+
 func _hair(a: Node3D, root: Vector3, ends: Vector3, phase: float) -> void:
 	for k in _locks.size():
 		var chain := _locks[k]
-		var braid := k >= 3
+		var braid := k >= _braid_start
 		for j in chain.size():
 			var t := float(j+1)/chain.size()
 			var f := root.lerp(ends,t)
@@ -170,9 +238,11 @@ func _hair(a: Node3D, root: Vector3, ends: Vector3, phase: float) -> void:
 # Interpolate the *rotation from rest* as the neighbouring roots have
 # different local axes. A pinned centre would cut a deep V into the apron.
 func _seam(a: Node3D, i: int, level: int) -> void:
+	var n := _rows.size()
+	if n < 3 or level >= _rows[i].size(): return
 	var id := _rows[i][level]
-	var left := _rows[(i+1)%22][level]
-	var right := _rows[(i+21)%22][level]
+	var left := _rows[(i + 1) % n][level]
+	var right := _rows[(i + n - 1) % n][level]
 	if mini(id, mini(left,right)) < 0: return
 	var l: Transform3D = a._pose.get(left, a._rest[left])
 	var r: Transform3D = a._pose.get(right, a._rest[right])
@@ -183,21 +253,25 @@ func _seam(a: Node3D, i: int, level: int) -> void:
 	a._pose[id] = center
 
 func _skirt(a: Node3D, hip: Vector3, mid: Vector3, hem: Vector3, phase: float) -> void:
-	for i in [0,11]:
+	var n := _rows.size()
+	if n == 0: return
+	for i in _seam_indices:
 		_seam(a, i, 0)
-		_seam(a, i, 5)
-	for i in _rows.size():
+		_seam(a, i, _hem_level)
+	for i in n:
 		var row := _rows[i]
+		var segs := row.size()
 		var normal := _around[i]
 		# Only the leeward panels billow fully. Keep the apron clear of
 		# the knees and damp its motion over the joined legs in side saddle.
 		var rear := (1.-normal.y)*.5
 		var ease: float = (1.-.62*a.side_weight) * (.42+.58*rear)
 		var wave := phase + normal.x*2.4 + normal.y*1.35
-		var fold := cos(TAU*5.*i/22. + phase*.375)
-		for j in range(1,8):
-			var t := j / 7.
-			var f := hip.lerp(mid,t*2.) if j < 4 else mid.lerp(hem,t*2.-1.)
+		var fold := cos(TAU*5.*i/float(n) + phase*.375)
+		var denom := float(maxi(1, segs - 1))
+		for j in range(1, segs):
+			var t := float(j) / denom
+			var f := hip.lerp(mid,t*2.) if t < .5 else mid.lerp(hem,t*2.-1.)
 			var ripple := sin(wave - 3.5*t) * (.007+.037*f.z) * t
 			var flare := (.018*f.z + .023*f.y + .012*fold*f.z + ripple) * (.26+t)
 			var pitch := .033*f.z*rear + .022*(mid.z-hip.z) - normal.y*flare
@@ -205,6 +279,6 @@ func _skirt(a: Node3D, hip: Vector3, mid: Vector3, hem: Vector3, phase: float) -
 			# On the broom the back panels leave the tilted waist, curve
 			# around the seat, then fall under their own weight.
 			var drape := 0.
-			if a._mounted and j < 4:
+			if a._mounted and t < .55:
 				drape = -(1.-a.side_weight) * smoothstep(.40,.94,rear) * (.213-.049*minf(1.,f.z))
 			_bend(a,row[j],Vector3(pitch*ease + drape, .008*f.x*t, sway*ease))

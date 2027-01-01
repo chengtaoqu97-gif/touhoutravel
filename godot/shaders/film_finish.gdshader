@@ -9,18 +9,134 @@ global uniform float genso_visual_quality;
 
 float luma(vec3 c) { return dot(c, vec3(.299,.587,.114)); }
 
-// Quad derivatives detect high-contrast edges with the centre fetch alone.
-// Only an edge pays for the two directional bilinear taps. Flat mist and
-// open water stay at one scene sample and retain their display resolution.
-vec3 smooth_edge(vec2 uv, vec2 px, vec3 center) {
-	float c=luma(center);
-	vec2 gradient=vec2(dFdx(c),dFdy(c));
-	float contrast=max(abs(gradient.x),abs(gradient.y));
-	if (contrast < max(.036,c*.105)) { return center; }
-	vec2 along=vec2(-gradient.y,gradient.x)/max(.001,contrast);
-	vec2 offset=along*px*.68;
-	vec3 pair=.5*(texture(resolved,uv-offset).rgb+texture(resolved,uv+offset).rgb);
-	return mix(center,pair,.65);
+// High-quality FXAA 3.11 directional edge anti-aliasing with sub-pixel
+// blend + 4-step edge span search. Smooths silhouette jaggies, alpha-cutout
+// foliage edges, roof ridges, and character ink lines while keeping textures crisp.
+vec3 fxaa_311(vec2 uv, vec2 px, vec3 rgbM) {
+	vec3 rgbN  = texture(resolved, uv + vec2( 0.0, -px.y)).rgb;
+	vec3 rgbS  = texture(resolved, uv + vec2( 0.0,  px.y)).rgb;
+	vec3 rgbW  = texture(resolved, uv + vec2(-px.x,  0.0)).rgb;
+	vec3 rgbE  = texture(resolved, uv + vec2( px.x,  0.0)).rgb;
+
+	float lumaM = luma(rgbM);
+	float lumaN = luma(rgbN);
+	float lumaS = luma(rgbS);
+	float lumaW = luma(rgbW);
+	float lumaE = luma(rgbE);
+
+	float rangeMin = min(lumaM, min(min(lumaN, lumaS), min(lumaW, lumaE)));
+	float rangeMax = max(lumaM, max(max(lumaN, lumaS), max(lumaW, lumaE)));
+	float range = rangeMax - rangeMin;
+	if (range < max(0.0312, rangeMax * 0.095)) {
+		return rgbM;
+	}
+
+	vec3 rgbNW = texture(resolved, uv + vec2(-px.x, -px.y)).rgb;
+	vec3 rgbNE = texture(resolved, uv + vec2( px.x, -px.y)).rgb;
+	vec3 rgbSW = texture(resolved, uv + vec2(-px.x,  px.y)).rgb;
+	vec3 rgbSE = texture(resolved, uv + vec2( px.x,  px.y)).rgb;
+
+	float lumaNW = luma(rgbNW);
+	float lumaNE = luma(rgbNE);
+	float lumaSW = luma(rgbSW);
+	float lumaSE = luma(rgbSE);
+
+	float lumaNS = lumaN + lumaS;
+	float lumaWE = lumaW + lumaE;
+	float subpixRcpRange = 1.0 / range;
+	float subpixNSWE = lumaNS + lumaWE;
+	float edgeHorz = abs((-2.0 * lumaW) + lumaNW + lumaSW)
+		+ abs((-2.0 * lumaM) + lumaNS) * 2.0
+		+ abs((-2.0 * lumaE) + lumaNE + lumaSE);
+	float edgeVert = abs((-2.0 * lumaN) + lumaNW + lumaNE)
+		+ abs((-2.0 * lumaM) + lumaWE) * 2.0
+		+ abs((-2.0 * lumaS) + lumaSW + lumaSE);
+	bool horzSpan = edgeHorz >= edgeVert;
+
+	float luma1 = horzSpan ? lumaN : lumaW;
+	float luma2 = horzSpan ? lumaS : lumaE;
+	float grad1 = abs(luma1 - lumaM);
+	float grad2 = abs(luma2 - lumaM);
+	bool is1Steepest = grad1 >= grad2;
+	float gradScaled = 0.25 * max(grad1, grad2);
+
+	float stepLen = horzSpan ? px.y : px.x;
+	float lumaLocalAvg = 0.0;
+	if (is1Steepest) {
+		stepLen = -stepLen;
+		lumaLocalAvg = 0.5 * (luma1 + lumaM);
+	} else {
+		lumaLocalAvg = 0.5 * (luma2 + lumaM);
+	}
+
+	vec2 curUv = uv;
+	if (horzSpan) {
+		curUv.y += stepLen * 0.5;
+	} else {
+		curUv.x += stepLen * 0.5;
+	}
+
+	vec2 offset = horzSpan ? vec2(px.x, 0.0) : vec2(0.0, px.y);
+	vec2 uv1 = curUv - offset;
+	vec2 uv2 = curUv + offset;
+	float lumaEnd1 = luma(texture(resolved, uv1).rgb) - lumaLocalAvg;
+	float lumaEnd2 = luma(texture(resolved, uv2).rgb) - lumaLocalAvg;
+	bool reached1 = abs(lumaEnd1) >= gradScaled;
+	bool reached2 = abs(lumaEnd2) >= gradScaled;
+	bool reachedBoth = reached1 && reached2;
+	if (!reached1) uv1 -= offset;
+	if (!reached2) uv2 += offset;
+
+	if (!reachedBoth) {
+		for (int i = 0; i < 4; i++) {
+			float mult = (i == 0) ? 1.0 : ((i == 1) ? 1.5 : ((i == 2) ? 2.0 : 4.0));
+			if (!reached1) lumaEnd1 = luma(texture(resolved, uv1).rgb) - lumaLocalAvg;
+			if (!reached2) lumaEnd2 = luma(texture(resolved, uv2).rgb) - lumaLocalAvg;
+			reached1 = abs(lumaEnd1) >= gradScaled;
+			reached2 = abs(lumaEnd2) >= gradScaled;
+			reachedBoth = reached1 && reached2;
+			if (!reached1) uv1 -= offset * mult;
+			if (!reached2) uv2 += offset * mult;
+			if (reachedBoth) break;
+		}
+	}
+
+	float dist1 = horzSpan ? (uv.x - uv1.x) : (uv.y - uv1.y);
+	float dist2 = horzSpan ? (uv2.x - uv.x) : (uv2.y - uv.y);
+	bool isDir1 = dist1 < dist2;
+	float distFinal = min(dist1, dist2);
+	float edgeThickness = max(dist1 + dist2, 0.0001);
+	bool isLumaCenterSmaller = lumaM < lumaLocalAvg;
+	bool correctVariation = ((isDir1 ? lumaEnd1 : lumaEnd2) < 0.0) != isLumaCenterSmaller;
+	float pixelOffset = -distFinal / edgeThickness + 0.5;
+	float finalOffset = correctVariation ? pixelOffset : 0.0;
+
+	// Sub-pixel aliasing factor (capped gently to preserve fine foliage & anime line crispness).
+	float lumaAvg = (1.0 / 12.0) * (2.0 * subpixNSWE + lumaNW + lumaNE + lumaSW + lumaSE);
+	float subpixOff1 = clamp(abs(lumaAvg - lumaM) * subpixRcpRange, 0.0, 1.0);
+	float subpixOff2 = (-2.0 * subpixOff1 + 3.0) * subpixOff1 * subpixOff1;
+	float subpixFinal = subpixOff2 * subpixOff2 * 0.65;
+	finalOffset = max(finalOffset, subpixFinal);
+
+	vec2 finalUv = uv;
+	if (horzSpan) {
+		finalUv.y += finalOffset * stepLen;
+	} else {
+		finalUv.x += finalOffset * stepLen;
+	}
+	vec3 aaColor = texture(resolved, finalUv).rgb;
+
+	// Subtle Contrast-Adaptive Clarity (CAS) on high quality keeps textures & outlines razor-crisp
+	// without reintroducing staircase aliasing on high-contrast silhouettes.
+	if (genso_visual_quality > 0.78) {
+		vec3 minN = min(aaColor, min(min(rgbN, rgbS), min(rgbW, rgbE)));
+		vec3 maxN = max(aaColor, max(max(rgbN, rgbS), max(rgbW, rgbE)));
+		vec3 avg4 = 0.25 * (rgbN + rgbS + rgbW + rgbE);
+		float edgeGuard = 1.0 - smoothstep(0.18, 0.45, range);
+		float sharpAmt = 0.14 * edgeGuard * smoothstep(0.78, 1.0, genso_visual_quality);
+		aaColor = clamp(aaColor + (aaColor - avg4) * sharpAmt, minN, maxN);
+	}
+	return aaColor;
 }
 
 float bayer2(ivec2 v) { return float(((v.x ^ v.y) << 1) + v.y); }
@@ -50,7 +166,7 @@ vec3 sun_scatter(vec2 uv,vec3 color,float noise) {
 void fragment() {
 	vec2 uv=SCREEN_UV;
 	vec3 color=texture(resolved,uv).rgb;
-	if (edge_filter) { color=smooth_edge(uv,SCREEN_PIXEL_SIZE,color); }
+	if (edge_filter) { color=fxaa_311(uv,SCREEN_PIXEL_SIZE,color); }
 	vec2 field=2.0*uv-1.0;
 	float corner=smoothstep(.30,1.92,dot(field,field));
 	ivec2 pixel=ivec2(FRAGCOORD.xy);
@@ -61,14 +177,14 @@ void fragment() {
 	// Crisp Endfield S-curve split-tone: deep cool-teal shadows, rich golden sunlit peaks.
 	float y=luma(color);
 	float key=smoothstep(.06,.92,y);
-	vec3 stock=mix(vec3(y),color,.945+.04*key);
-	stock=stock*(.969+.106*key)+vec3(.008,.014,.023)*(1.-key);
-	vec3 shoulder=max(stock-.748,vec3(0.));
-	stock=stock-shoulder+shoulder/(1.+shoulder*1.13);
+	vec3 stock=mix(vec3(y),color,.955+.04*key);
+	stock=stock*(.972+.108*key)+vec3(.008,.014,.022)*(1.-key);
+	vec3 shoulder=max(stock-.752,vec3(0.));
+	stock=stock-shoulder+shoulder/(1.+shoulder*1.12);
 	color=mix(color,stock,genso_visual_quality);
 	float shadow_grade=(1.0-smoothstep(.09,.54,y))*smoothstep(.012,.11,y);
 	float highlight_grade=smoothstep(.44,.86,y)*(1.0-smoothstep(.93,1.0,y));
 	color+=genso_visual_quality*(shadow_grade*vec3(-.004,.008,.019)
 		+highlight_grade*mix(vec3(.018,.012,-.008),vec3(.036,.014,-.014),warmth));
-	COLOR=vec4(clamp(color*(1.-.072*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
+	COLOR=vec4(clamp(color*(1.-.068*corner)+(threshold-.5)/255.0,0.0,1.0),1.0);
 }

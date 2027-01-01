@@ -16,12 +16,16 @@ func run() -> void:
 	var pilot: Node3D = w.pilot
 	var avatar:Node3D=pilot.rider_visual
 	var rig:Skeleton3D=avatar.find_children("*","Skeleton3D",true,false)[0]
-	expect(rig.get_bone_count()==310 and rig.find_bone("Cuff.L")>=298,"298 original joints and 12 weighted soft attachments load")
+	var is_new_marisa := rig.find_bone("Swing_Skirt_00_1") >= 0
+	if is_new_marisa:
+		expect(rig.get_bone_count() >= 120 and rig.find_bone("Swing_Braid_1") >= 0 and rig.find_bone("DEF-spine.005") >= 0, "new Marisa humanoid + spring rig loads")
+	else:
+		expect(rig.get_bone_count()==310 and rig.find_bone("Cuff.L")>=298,"298 original joints and 12 weighted soft attachments load")
 	expect(not ResourceLoader.exists("res://rider/sketch_rider.tscn"),"sketch rider removed")
 	expect(is_instance_valid(pilot.broom_visual) and not pilot.broom_visual.visible and pilot.grounded,"on-ground start, authored broom hidden")
-	var body:GeometryInstance3D=avatar.find_child("身",true,false)
-	var head:GeometryInstance3D=avatar.find_child("脸",true,false)
-	var shoes:GeometryInstance3D=avatar.find_child("鞋",true,false)
+	var body:GeometryInstance3D=avatar.find_child("Body" if is_new_marisa else "身",true,false)
+	var head:GeometryInstance3D=avatar.find_child("Head" if is_new_marisa else "脸",true,false)
+	var shoes:GeometryInstance3D=avatar.find_child("Spring_05_skirt" if is_new_marisa else "鞋",true,false)
 	expect(body!=null and shoes!=null and (body.layers&1)!=0 and (shoes.layers&1)!=0 and head.layers==8,"first-person visibility only hides head geometry")
 	w._command(["camera",true])
 	expect(pilot.first_person and not w.cam.get_cull_mask_value(4),"first person camera culls head layer")

@@ -40,8 +40,8 @@ void fragment() {
 		vec2 uv=vec2(wp.x*.53+wp.z*.75,wp.y*.24);
 		vec3 wood=texture(bark,uv+vec2(.026*sin(wp.y*3.6+local.z),0.)).rgb;
 		float height=dot(wood,vec3(.31,.60,.09));
-		if (genso_visual_quality>.40) {
-			NORMAL=bark_normal(NORMAL,VERTEX,height*.021*(1.-smoothstep(9.,29.,-VERTEX.z)));
+		if (genso_visual_quality>.36) {
+			NORMAL=bark_normal(NORMAL,VERTEX,height*.038*(1.-smoothstep(10.,34.,-VERTEX.z)));
 		}
 		paint*=.27+wood*1.91;
 		paint*=mix(vec3(.52,.69,.51),vec3(1.),smoothstep(.11,1.77,local.y));

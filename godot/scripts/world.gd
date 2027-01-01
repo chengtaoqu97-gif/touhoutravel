@@ -2238,13 +2238,16 @@ func _update_render_scale() -> void:
 		_pending_render_scale = -1.0
 		if not is_equal_approx(viewport.scaling_3d_scale, scale):
 			viewport.scaling_3d_scale = scale
-	# The desktop path already used 2x MSAA; do not stack it onto the mobile
-	# bandwidth bottleneck or GLES3 Android FBOs.
-	var target_msaa := Viewport.MSAA_2X if _perf_tier == 0 and not (_native_ui or mobile or OS.has_feature("web") or OS.has_feature("android")) else Viewport.MSAA_DISABLED
+	# Enhanced anti-aliasing: Desktop High uses 4x MSAA + FXAA 3.11, Desktop Balanced uses 2x MSAA + FXAA 3.11,
+	# Web uses FXAA 3.11; keep Android GLES3 free of MSAA FBO overhead so quality toggles stay crash-free.
+	var desktop_native := not (_native_ui or mobile or OS.has_feature("web") or OS.has_feature("android"))
+	var target_msaa := Viewport.MSAA_DISABLED
+	if desktop_native:
+		target_msaa = Viewport.MSAA_4X if _perf_tier == 0 else (Viewport.MSAA_2X if _perf_tier == 1 else Viewport.MSAA_DISABLED)
 	if viewport.msaa_3d != target_msaa:
 		viewport.msaa_3d = target_msaa
-	# Use the existing edge-adaptive finish where hardware MSAA is disabled and the post pass is active.
-	lighting.film.set_shader_parameter("edge_filter", lighting.frame.visible and _perf_tier < 2 and viewport.msaa_3d == Viewport.MSAA_DISABLED)
+	# Run FXAA 3.11 alongside MSAA to also anti-alias alpha-cutout foliage, grass blades, specular edges, and ink contours.
+	lighting.film.set_shader_parameter("edge_filter", lighting.frame.visible and _perf_tier < 2)
 
 	# Keep the readout honest on resize and on thermal/load-related changes.
 	if OS.has_feature("web") and api and api.graphicsTier:

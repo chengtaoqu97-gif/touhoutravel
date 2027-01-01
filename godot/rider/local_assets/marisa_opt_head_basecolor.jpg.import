@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://drf5n0xlono1s"
-path="res://.godot/imported/marisa_Hair_Tex.jpg-679d8d06aff7b9f94d0263fc7dd4f8af.ctex"
+uid="uid://b5ggbfhl5cmjw"
+path="res://.godot/imported/marisa_opt_head_basecolor.jpg-8ee63183687989dfa2240268a4a96620.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "05a8065c45b850eb42e7d9ba8e6d0e6e"
+"md5": "84e140615b6c06bc1edaf8fd1c4632fd"
 }
 
 [deps]
 
-source_file="res://rider/local_assets/marisa_Hair_Tex.jpg"
-dest_files=["res://.godot/imported/marisa_Hair_Tex.jpg-679d8d06aff7b9f94d0263fc7dd4f8af.ctex"]
+source_file="res://rider/local_assets/marisa_opt_head_basecolor.jpg"
+dest_files=["res://.godot/imported/marisa_opt_head_basecolor.jpg-8ee63183687989dfa2240268a4a96620.ctex"]
 
 [params]
 

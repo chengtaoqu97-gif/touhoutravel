@@ -789,38 +789,77 @@ void fragment() {
 		side_light=vec3(.139,.216,.292)*sides.x+vec3(.131,.195,.071)*sides.y;
 		side_light*=blend*(.35+.65*genso_daylight)*(1.-.53*rt_shadow);
 	}
-	vec2 front=abs(p-vec2(-2295.,-1410.));
-	if(front.x<265. && front.y<420.) {
-		float t=clamp((-p.y-1004.)/330.,0.,1.);
-		float road=abs(p.x+2498.-203.*smoothstep(0.,1.,t)+22.*sin(t*6.283185));
-		float yard=1.-smoothstep(25.,31.,max(front.x,front.y*.48));
-		float approach=(1.-smoothstep(2.45,3.1,road))*step(-1336.,p.y)*step(p.y,-1004.);
-		vec3 gravel=mix(vec3(.26,.235,.185),vec3(.69,.64,.52),texture(gravel_tile,p*.43).r);
-		cover=mix(cover,gravel,max(yard,approach)*.91);
+	float myouren_yard = 0.0;
+	vec2 front = abs(p - vec2(-2295., -1410.));
+	if (front.x < 265. && front.y < 420.) {
+		float t = clamp((-p.y - 1004.) / 330., 0., 1.);
+		float road = abs(p.x + 2498. - 203. * smoothstep(0., 1., t) + 22. * sin(t * 6.283185));
+		float yard = 1. - smoothstep(28., 38., max(front.x, front.y * .48));
+		myouren_yard = yard;
+		float approach = (1. - smoothstep(2.45, 3.1, road)) * step(-1336., p.y) * step(p.y, -1004.);
+		// Override stale pre-clearing forest canopy probe inside the open temple precinct.
+		rt_shadow = mix(rt_shadow, max(rt_shadow, 0.80), yard);
+		rt_ao = mix(rt_ao, max(rt_ao, 0.78), yard);
+		rt_foliage *= (1.0 - yard * 0.88);
+		ao_weight = mix(.50, 1., rt_ao);
+
+		vec3 gr_s = texture(gravel_tile, p * .46).rgb;
+		float gr_v = dot(gr_s, vec3(.28, .55, .17));
+		// Kyoto Buddhist temple courtyard: pale raked granite gravel with soft mossy garden borders
+		// under the cherry trees & around stone bases.
+		vec3 fine_gravel = mix(vec3(.34, .325, .295), vec3(.62, .595, .545), smoothstep(.18, .82, gr_v));
+		fine_gravel *= mix(vec3(.92, .94, .98), vec3(1.06, 1.03, .97), patch);
+		float rake = 0.96 + 0.04 * sin(p.x * 16.0 + wash.g * 1.4);
+		fine_gravel *= mix(1.0, rake, yard * nearby);
+		float side_garden = smoothstep(3.2, 6.2, front.x) * (1.0 - smoothstep(22.0, 29.0, front.x))
+			* smoothstep(6.0, 11.0, p.y + 1410.0) * (1.0 - smoothstep(30.0, 36.0, p.y + 1410.0));
+		float moss_cov = smoothstep(0.32, 0.70, wash.g * 0.62 + gr_v * 0.38) * side_garden;
+		vec3 temple_moss = mix(vec3(.135, .215, .118), vec3(.245, .315, .165), smoothstep(.22, .78, wash.b)) * (0.76 + 0.48 * gr_v);
+		vec3 court_col = mix(fine_gravel, temple_moss, moss_cov * 0.72);
+		cover = mix(cover, court_col, max(yard, approach) * .93);
+		trail_weight = max(trail_weight, max(yard * (1.0 - moss_cov * 0.65), approach));
+		if (genso_daylight < 0.87 && yard > 0.01) {
+			vec2 mp = p - vec2(-2295., -1410.);
+			float walk_lamps = (1.0 - smoothstep(2.2, 11.5, abs(abs(mp.x) - 5.2))) * smoothstep(-4.0, 5.0, mp.y) * (1.0 - smoothstep(28.0, 38.0, mp.y));
+			float hall_apron = (1.0 - smoothstep(4.0, 17.0, length(mp - vec2(0.0, 5.5))));
+			lamp_floor = max(lamp_floor, clamp((walk_lamps * 0.58 + hall_apron * 0.72) * yard, 0.0, 0.95));
+		}
 	}
-	if(p.y>500. && p.x> -1510. && p.x<900.) {
-		vec2 q=moon_local(p);
-		float depth=length((q-vec2(35.,350.))/vec2(525.,745.));
-		float shade=1.-smoothstep(.87,1.03,depth);
-		cover=mix(cover,cover*vec3(.54,.74,.46)+vec3(.035,.065,.032),shade);
-		if(q.y>116. && q.y<1802. && abs(q.x)<420.) {
-			float road=abs(q.x-bamboo_path(q.y));
-			cover=mix(cover,vec3(.54,.432,.275)*(.52+.81*texture(earth_tile,p*.38).r),1.-smoothstep(1.37,2.27,road));
+	if (p.y > 500. && p.x > -1510. && p.x < 900.) {
+		vec2 q = moon_local(p);
+		float depth = length((q - vec2(35., 350.)) / vec2(525., 745.));
+		float shade = 1. - smoothstep(.87, 1.03, depth);
+		// Realistic bamboo grove floor: damp mossy dark humus + scattered golden-tan fallen bamboo leaves.
+		float loam_v = texture(earth_tile, p * .42).r;
+		float litter_n = smoothstep(.36, .74, wash.b * .55 + brush.r * .45);
+		vec3 dark_moss = mix(vec3(.115, .175, .092), vec3(.215, .265, .135), smoothstep(.20, .80, wash.g)) * (.68 + .64 * loam_v);
+		vec3 bamboo_straw = vec3(.44, .37, .22) * (.72 + .52 * loam_v);
+		vec3 grove_floor = mix(dark_moss, bamboo_straw, litter_n * .48);
+		cover = mix(cover, grove_floor, shade * .88);
+		if (q.y > 116. && q.y < 1802. && abs(q.x) < 420.) {
+			float road = abs(q.x - bamboo_path(q.y));
+			float road_m = 1. - smoothstep(1.30, 2.25, road);
+			vec3 trail_earth = mix(vec3(.34, .275, .195), vec3(.56, .475, .345), loam_v) * mix(.90, 1.08, patch);
+			cover = mix(cover, trail_earth, road_m);
+			trail_weight = max(trail_weight, road_m * 0.85);
 		}
 	}
 	ALBEDO = max(vec3(.001), cover * (.946 + .102 * regions.r));
 	ALBEDO *= 1. - rider_contact(wp);
-	ALBEDO = sky_shade(ALBEDO, cloud_penumbra) * ridge_tint(terrain_shadow);
+	// Soften ridge shadow crushing inside cleared temple courtyard so dusk never turns pitch-black.
+	vec2 eff_ridge = vec2(terrain_shadow.x * (1.0 - myouren_yard * 0.58), terrain_shadow.y * (1.0 - myouren_yard * 0.50));
+	ALBEDO = sky_shade(ALBEDO, cloud_penumbra) * ridge_tint(eff_ridge);
 	vec3 chloro_gi = vec3(0.055, 0.135, 0.048) * rt_foliage * sun_live * (1.0 - biome.z);
-	EMISSION = bounce_tint * ALBEDO * (.76 + .24 * underleaf + .36 * terrain_shadow.x) * ao_weight
+	EMISSION = bounce_tint * ALBEDO * (.76 + .24 * underleaf + .36 * eff_ridge.x) * ao_weight
 		+ (chloro_gi * 1.21 + side_light) * ALBEDO
 		+ vec3(.12, .28, .24) * pool_light;
 	EMISSION += vec3(1.16, .53, .14) * (ALBEDO + .12) * lamp_floor * (1. - smoothstep(.12, .87, genso_daylight));
 
-	// Keep cobbles and gravel legible under roof shadows at twilight.
-	EMISSION+=vec3(.046,.058,.087)*ALBEDO*(1.-.52*genso_daylight);
-	float town_haze=1.-smoothstep(101.,135.,max(abs(vq_f.x),abs(vq_f.y)));
-	EMISSION+=vec3(.121,.146,.185)*town_haze*sqrt(ALBEDO)*(.56+.44*genso_daylight);
+	// Keep cobbles and gravel legible under roof shadows and temple dusk twilight.
+	EMISSION += vec3(.046, .058, .087) * ALBEDO * (1. - .52 * genso_daylight);
+	EMISSION += vec3(.095, .098, .125) * myouren_yard * ALBEDO * (1. - .45 * genso_daylight);
+	float town_haze = 1. - smoothstep(101., 135., max(abs(vq_f.x), abs(vq_f.y)));
+	EMISSION += vec3(.121, .146, .185) * town_haze * sqrt(ALBEDO) * (.56 + .44 * genso_daylight);
 	float tread_m = max(path, max(trail_weight, shrine_track.r));
 	float mineral_m = clamp(max(max(tread_m, biome.z), bare), 0.0, 1.0);
 	float dry_rough = mix(0.84, 0.62, mineral_m);
@@ -855,14 +894,14 @@ void light() {
 		float denom = ndh * ndh * (a2 - 1.0) + 1.0;
 		float d_ggx = a2 / max(0.001, PI * denom * denom);
 		float f0 = mix(0.036, 0.062, clamp(1.0 - ROUGHNESS, 0.0, 1.0));
-		float f_schlick = f0 + (1.0 - f0) * pow(1.0 - max(0.0, dot(half_angle, VIEW)), 5.0);
+		float f_schlick = f0 + (1.0 - f0) * pow(max(0.0001, 1.0 - clamp(dot(half_angle, VIEW), 0.0, 1.0)), 5.0);
 		float spec_gain = min(d_ggx * f_schlick * 0.24, 0.55) * cosine;
 		SPECULAR_LIGHT += (LIGHT_COLOR / PI) * eff_atten * spec_gain * (1.0 - ROUGHNESS * 0.65);
 	}
 	// Endfield Charlie/Velvet grazing grass forward-scatter sheen on sunlit meadows (1/PI normalized).
 	if (grass_sheen_mask > 0.02 && cosine > 0.01) {
-		float rim = pow(1.0 - ndv, 3.0);
-		float fwd = 0.30 + 0.70 * pow(max(0.0, dot(-VIEW, LIGHT)), 2.4);
+		float rim = pow(max(0.0001, 1.0 - ndv), 3.0);
+		float fwd = 0.30 + 0.70 * pow(max(0.0001, dot(-VIEW, LIGHT)), 2.4);
 		SPECULAR_LIGHT += (LIGHT_COLOR / PI) * eff_atten * vec3(1.05, 0.98, 0.65) * (rim * fwd * 0.055 * grass_sheen_mask);
 	}
 }

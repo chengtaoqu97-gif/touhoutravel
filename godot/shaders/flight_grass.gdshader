@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled, ambient_light_disabled;
+render_mode cull_disabled, ambient_light_disabled;
 #include "res://shaders/meadow_pigment.gdshaderinc"
 #include "res://shaders/combat/spark_field.gdshaderinc"
 #include "res://shaders/woodland_wind.gdshaderinc"
@@ -88,37 +88,49 @@ void vertex() {
 }
 
 void fragment() {
-	float blade=smoothstep(.08,.91,UV.y);
-	float sheath=smoothstep(.025,.32,UV.y);
-	vec3 new_growth=mix(vec3(.96,1.04,.88),vec3(1.16,1.08,.78),seed);
-	vec3 pigment=root_pigment*mix(vec3(.68,.82,.90),new_growth,sheath*.62+blade*.38);
-	if (genso_visual_quality>.42 && -VERTEX.z<21.) {
-		float edge=abs(UV.x-.5);
-		float wing=smoothstep(.22,.50,edge);
-		float midrib=1.-smoothstep(.025,.045+min(.25,fwidth(UV.x)),edge);
-		float falloff=1.-smoothstep(12.,21.,-VERTEX.z);
-		pigment*=1.-.08*wing*sheath*falloff;
-		pigment+=vec3(.078,.088,.034)*falloff*(.60*wing*blade+.31*midrib*sheath);
+	float blade = smoothstep(0.06, 0.94, UV.y);
+	float sheath = smoothstep(0.02, 0.34, UV.y);
+	float blade_var = (UV2.x < 0.45) ? fract(seed * 1.73 + UV2.y * 2.75) : seed;
+	// Natural botanical range: deep lush emerald-olive, sunlit meadow green, and subtle dry straw tips.
+	vec3 fresh = mix(vec3(0.78, 0.94, 0.68), vec3(1.08, 1.05, 0.68), blade_var);
+	vec3 dry_straw = vec3(1.18, 1.02, 0.62);
+	float dry_tip = smoothstep(0.76, 0.98, blade_var) * smoothstep(0.42, 0.96, UV.y);
+	vec3 top_tint = mix(fresh, dry_straw, dry_tip * 0.55);
+	vec3 pigment = root_pigment * mix(vec3(0.56, 0.68, 0.52), top_tint, sheath * 0.58 + blade * 0.42);
+	if (genso_visual_quality > 0.36 && -VERTEX.z < 24.0) {
+		float edge = abs(UV.x - 0.5);
+		float wing = smoothstep(0.18, 0.48, edge);
+		float midrib = 1.0 - smoothstep(0.02, 0.06 + min(0.22, fwidth(UV.x)), edge);
+		float falloff = 1.0 - smoothstep(13.0, 24.0, -VERTEX.z);
+		pigment *= 1.0 - 0.11 * wing * sheath * falloff;
+		pigment += vec3(0.055, 0.072, 0.026) * falloff * (0.48 * wing * blade + 0.36 * midrib * sheath);
 	}
-	vec3 petal=seed<.25?vec3(.94,.89,.77):seed<.5?vec3(.97,.78,.41):seed<.75?vec3(.70,.61,.86):vec3(.95,.67,.70);
-	petal*=mix(.79,1.08,smoothstep(.66,.98,UV2.y));
-	pigment = mix(pigment,petal,step(.45,UV2.x));
-	pigment = mix(pigment,vec3(.616,.543,.350),step(.9,UV2.x));
-	float root_ao = mix(.57,1.,grass_rt.y) * mix(0.76, 1.0, sheath);
-	ALBEDO = pigment * (1. + (wind_bank - .5) * .16 * blade) * root_ao;
+	vec3 petal = seed < 0.25 ? vec3(0.95, 0.93, 0.85) : seed < 0.5 ? vec3(0.96, 0.80, 0.36) : seed < 0.75 ? vec3(0.76, 0.68, 0.89) : vec3(0.94, 0.72, 0.76);
+	petal *= mix(0.80, 1.06, smoothstep(0.66, 0.98, UV2.y));
+	pigment = mix(pigment, petal, step(0.45, UV2.x));
+	pigment = mix(pigment, vec3(0.76, 0.58, 0.22), step(0.9, UV2.x));
+	float root_ao = mix(0.74, 1.0, grass_rt.y) * mix(0.76, 1.0, smoothstep(0.0, 0.42, UV.y));
+	ALBEDO = pigment * (1.0 + (wind_bank - 0.5) * 0.15 * blade) * root_ao;
 	ALBEDO = sky_shade(ALBEDO, cloud_penumbra);
-	vec3 sky_gi = meadow_fill*ALBEDO*.85;
-	vec3 chloro = vec3(0.05, 0.13, 0.045) * grass_rt.z * genso_daylight * ALBEDO;
-	EMISSION = (sky_gi + chloro) * mix(.57,1.,grass_rt.y) + vec3(.91, .68, .39) * (.45 + .55 * blade) * spell_glow;
-	ROUGHNESS = 0.64;
+	vec3 sky_gi = meadow_fill * ALBEDO * 1.18;
+	vec3 chloro = vec3(0.055, 0.145, 0.045) * grass_rt.z * genso_daylight * ALBEDO;
+	EMISSION = (sky_gi + chloro) * mix(0.74, 1.0, grass_rt.y) + vec3(0.91, 0.68, 0.39) * (0.45 + 0.55 * blade) * spell_glow;
+	ROUGHNESS = mix(0.72, 0.42, blade);
 }
 
 void light() {
 	float bilateral = abs(dot(NORMAL, LIGHT));
-	float tone = .24 + .40 * smoothstep(.08, .55, bilateral) + .28 * smoothstep(.42, .88, bilateral);
-	float back = smoothstep(-.15, .85, dot(-LIGHT, VIEW));
-	vec3 glow = vec3(1.24, 1.12, 0.42) * (.26 * smoothstep(.44, .92, UV.y) * (.28 + .72 * back));
-	float tip_spec = pow(max(0.0, dot(normalize(VIEW + LIGHT), NORMAL)), 14.0) * smoothstep(0.55, 0.96, UV.y) * 0.28;
+	// Smooth organic botanical wrap diffuse (no flat toon banding).
+	float wrap_diff = 0.22 + 0.78 * (0.45 * bilateral + 0.55 * smoothstep(0.0, 0.92, bilateral));
+	float back = smoothstep(-0.12, 0.88, dot(-LIGHT, VIEW));
+	float sss_h = smoothstep(0.32, 0.94, UV.y);
+	vec3 sss = vec3(1.12, 1.18, 0.36) * (0.34 * sss_h * (0.24 + 0.76 * back));
 	float eff = min(ATTENUATION, grass_rt.x);
-	DIFFUSE_LIGHT += LIGHT_COLOR * eff * (vec3(tone) + glow + vec3(tip_spec)) * .31831;
+	DIFFUSE_LIGHT += LIGHT_COLOR * eff * (vec3(wrap_diff) + sss) * 0.31831;
+	// Subtle waxy cuticle sheen along curved sunlit grass blades.
+	vec3 h = normalize(VIEW + LIGHT);
+	float ndh = max(0.0, dot(NORMAL, h));
+	float fres = 0.04 + 0.26 * pow(max(0.0001, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0)), 3.0);
+	float spec = pow(max(0.0001, ndh), 24.0) * (0.30 + 0.70 * sss_h) * fres * 1.15;
+	SPECULAR_LIGHT += LIGHT_COLOR * eff * vec3(1.0, 0.97, 0.84) * spec;
 }

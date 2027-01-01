@@ -127,7 +127,7 @@ func set_perf_tier(tier: int) -> void:
 	# Avoid full-screen hint_screen_texture backbuffer copy + RGBA16F HDR glow mipmap chain
 	# on mobile GLES3 GPUs where switching to High can OOM or crash the shader driver.
 	frame.visible = _perf_tier < 2 and not mobile_gpu
-	film.set_shader_parameter("edge_filter", _perf_tier == 1 and not mobile_gpu)
+	film.set_shader_parameter("edge_filter", _perf_tier < 2 and not mobile_gpu)
 	atmosphere.glow_enabled = _perf_tier == 0 and not mobile_gpu
 	rim.visible = _perf_tier == 0 and not mobile_gpu
 	# On Android GLES3, keep shadow atlas size (project.godot 1024) and HARD filter
