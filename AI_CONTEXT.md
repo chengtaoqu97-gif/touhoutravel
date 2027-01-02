@@ -1,5 +1,11 @@
 # AI_CONTEXT
 
+## v0.56.1 · 花影流光
+
+- 从 main 1c73a05、gh-pages 2fe1965 接续。[实景与下载](docs/release-v0.56.1.md) · [花田资源重建](tools/sun/README.md)。Web app/boot/resources v56.1，Android versionCode 561。延续 R2 的签名、16 KB 对齐和清单前置流程。保留原包名、存档键与路线。
+- 太阳花田以 54、18、8 三角面的新花株承接原始近景。中远景共享花瓣、花盘与叶片图集，分区仍为 8 米。远坡使用有 mipmap 的花簇覆盖图。sun_trace.gdshaderinc 由 sun_meadow 与 marisa_surface 共用，在高度场上做日照遮挡采样，配合 16 向天空遮蔽与局部反光。单层高度场不能区分同一位置上下重叠的物体。
+- 魔理莎使用单套半球光照和高光压缩，保留表情和描边。对照坐标 X −1559、Z 3724，白昼、月夜都需检查。tests/sun_garden.gd 增加屋顶和魔法阵遮蔽、图集与网格预算检查。另跑 moon_sites、v551_clarity、visual_budget、light_transport、scarlet_android_hud（原生参数 -- --native-ui）。真机帧率与 vivo 安装待验证。
+
 ## v0.56.0 R2 · Android 安装兼容
 
 - 仅重封装现有 Android 并行版，版本号 560、原签名证书、游戏资源不变。发布页优先 R2，旧版下载保留。网页版与 Windows 不变。

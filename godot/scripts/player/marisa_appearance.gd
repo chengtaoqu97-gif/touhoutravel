@@ -90,6 +90,8 @@ static func paint_model(model: Node) -> void:
 			if not painted.has(key):
 				var material := ShaderMaterial.new()
 				material.shader = PORTRAIT
+				material.set_shader_parameter("sun_probes", preload("res://architecture/sun/horizon.res"))
+				material.set_shader_parameter("sun_paths", preload("res://sun_paths.png"))
 				material.set_shader_parameter("has_paint", has_tex)
 				material.set_shader_parameter("has_baked_ao", has_ao)
 				material.set_shader_parameter("tint", source.albedo_color)

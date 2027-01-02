@@ -4,8 +4,10 @@ extends "res://scripts/env/moon_precinct.gd"
 const SUN_ROOT:="res://architecture/sun/"
 const ORIGIN:=Vector3(Site.SUN.x,Site.SUN_Y,Site.SUN.y)
 const TILE:=8
+var reach:float
 var meadow:ShaderMaterial
 var soil:ShaderMaterial
+var petals:ShaderMaterial
 var tier_by_tile:Dictionary={}
 
 class StageBounds extends Bounds:
@@ -41,6 +43,7 @@ class StageBounds extends Bounds:
 func place_sun(camera:Camera3D,lite:bool) -> void:
 	view=camera
 	low=lite
+	reach=44. if low else 64.
 	position=ORIGIN
 	bounds=StageBounds.new()
 	bounds.build()
@@ -49,7 +52,16 @@ func place_sun(camera:Camera3D,lite:bool) -> void:
 	meadow=ShaderMaterial.new()
 	meadow.shader=preload("res://shaders/sun_meadow.gdshader")
 	meadow.set_shader_parameter("brush",preload("res://atlas_brush.png"))
+	meadow.set_shader_parameter("sun_probes",preload("res://architecture/sun/horizon.res"))
+	meadow.set_shader_parameter("sun_paths",preload("res://sun_paths.png"))
+	petals=meadow.duplicate()
+	petals.set_shader_parameter("textured",true)
+	petals.set_shader_parameter("reach",reach)
+	petals.set_shader_parameter("floret",preload("res://architecture/sun/floret.res"))
 	soil=meadow.duplicate()
+	soil.set_shader_parameter("sward",preload("res://terrain_grass.webp"))
+	soil.set_shader_parameter("trail",preload("res://terrain_trail.webp"))
+	soil.set_shader_parameter("clusters",preload("res://architecture/sun/clusters.res"))
 	soil.set_shader_parameter("ground",true)
 	refresh(to_local(view.global_position),true)
 
@@ -114,7 +126,6 @@ func refresh(p:Vector3,instant:=false) -> void:
 			tier_by_tile.erase(key)
 
 func _flower_tiles(p:Vector3,keep:Dictionary) -> void:
-	var reach:=44. if low else 64.
 	var center:=Vector2(p.x,p.z)
 	var lo:=Vector2i(((center-Vector2.ONE*reach)/TILE).floor())
 	var hi:=Vector2i(((center+Vector2.ONE*reach)/TILE).ceil())
@@ -133,8 +144,8 @@ func _flower_tiles(p:Vector3,keep:Dictionary) -> void:
 			if not field:continue
 			var variant:=str(cells.flowers[key][0])
 			var tier:="distant"
-			if d<(9. if low else 13.):tier="mid"+variant
-			elif d<(24. if low else 36.):tier="bloom"
+			if d<(14. if low else 19.):tier="corolla"
+			elif d<(28. if low else 39.):tier="bloom"
 			# Each plant is drawn once. Preserve folded petals on just a few close stems.
 			var hero:=Vector3i(ix,iz,3)
 			var count:=mini(sample_buffer.size(),12*(4 if low else 9)) if d<6.5 else 0
@@ -148,7 +159,7 @@ func _flower_tiles(p:Vector3,keep:Dictionary) -> void:
 			if tier_by_tile.get(key,"")!=state:
 				if living.has(key):living[key].queue_free()
 				tier_by_tile[key]=state
-				_batch(key,tier,sample_buffer.slice(count) if count else sample_buffer,meadow,false)
+				_batch(key,tier,sample_buffer.slice(count) if count else sample_buffer,petals,false)
 				if tier=="distant":
 					living[key].multimesh.visible_instance_count=ceili(sample_buffer.size()/31.)
 

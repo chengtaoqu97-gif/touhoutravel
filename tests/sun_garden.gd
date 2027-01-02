@@ -30,11 +30,31 @@ func route(nodes:Array[Vector2]) -> void:
 		at=goal
 	print("Walked ",nodes[0]," to ",at," end height ",y)
 
+func check_sunlight() -> void:
+	var probes:Texture2D=garden.soil.get_shader_parameter("sun_probes")
+	check(probes.get_size()==Vector2(1024,844),"garden ray texture size")
+	check(probes==garden.petals.get_shader_parameter("sun_probes"),"different garden probes")
+	var cover:=probes.get_image()
+	var crown:=cover.get_pixel(482,442) # centre of the stage roof
+	check(crown.g>.37 and crown.b>.65,"missing roof in the visibility map")
+	var trail:=cover.get_pixel(512,723) # south trail rune
+	check(trail.g<.02 and trail.a<.1,"sunflower shadow over a cleared rune")
+	for tag in ["floret","clusters"]:
+		var mat:=garden.soil if tag=="clusters" else garden.petals
+		var atlas:Texture2D=mat.get_shader_parameter(tag)
+		check(atlas.get_image().has_mipmaps(),"missing mip chain "+tag)
+	var budget:={"corolla":54,"bloom":18,"distant":8}
+	for style in budget:
+		var mesh:ArrayMesh=load(Garden.SUN_ROOT+style+".res")
+		check(mesh.get_faces().size()/3<=budget[style],"flower budget "+style)
+		check(mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]!=null,"missing flower UV "+style)
+
 func verify() -> void:
 	var camera:=Camera3D.new()
 	root.add_child(camera)
 	root.add_child(garden)
 	garden.place_sun(camera,true)
+	check_sunlight()
 	for corner in [Vector2(-204,-180),Vector2(204,156),Vector2(0,-180),Vector2(204,0)]:
 		var p:Vector2=Center+corner
 		check(absf(geo.height(p)-geo.height(p.lerp(Center,.0005)))<.1,"terrain seam")

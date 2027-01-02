@@ -18,10 +18,18 @@ work=$(mktemp -d)
 python3 tools/sun/read.py /path/to/07-Garden-of-the-Sun.blend "$work/raw"
 python3 tools/sun/bake.py "$work/raw" "$work/bake"
 godot --headless --path godot --script ../tools/sun/pack.gd -- "$work/bake"
+godot --headless --path godot --script ../tools/sun/corolla.gd
+godot --headless --path godot --script ../tools/sun/lightmap.gd -- "$work"
+python3 tools/sun/field.py "$work"
+godot --headless --path godot --script ../tools/sun/lightmap.gd -- "$work" pack
 godot --headless --path godot --import
 godot --headless --path godot --script ../tests/sun_garden.gd
 ```
 
 - 一米对应一个游戏单位，Blender 的东、北、上转为 Godot 的 X、负 Z、Y。以[地理草案](https://github.com/Chaotic-Pendulum/Gensokyo-3D/blob/main/Generators/terrain/地理草案.json)中花田相对人里和竹林的方位为依据，按当前地图南界调整距离，中心为 (-1590, 250, 3680)。保留南向坡地、曲径和山门，未连接上游传送特效。
 - 主地形为 336 × 264 米，四周各补 36 米过渡坡。地面显示、脚下高度和魔法阵共享一米网格。修改边缘高度须同时更新 bake.py、moon_sites.gd、moon_sites.gdshaderinc。
-- 将 194,561 个原始花点中占用新魔法阵与桥面的点让开，保留 194,325 个。保留两个近景和两个中景品种，远处用简化花盘与坡面色块。花株以 8 米分区，树木以 64 米分区，在视野附近创建 MultiMesh。场景资源见 [architecture/sun](../../godot/architecture/sun)。
+- 将 194,561 个原始花点中占用新魔法阵与桥面的点让开，保留 194,325 个。近处保留原始花株，向外依次切换为带纹理的 54、18、8 三角面花株和远坡花簇。花株以 8 米分区，树木以 64 米分区，在视野附近创建 MultiMesh。场景资源见 [architecture/sun](../../godot/architecture/sun)。
+
+## 花田光照
+
+已有 slope、flowers 和 tree 资源时，从 corolla.gd 开始即可，无需再次导入 Blender。field.py 使用 NumPy 与 SciPy。horizon.res 的 RGBA 依次记录地面高度、遮挡物高度、16 个方向的天空遮蔽和花丛密度。坐标、范围与 sun_trace.gdshaderinc 成对维护。改动花田地形、种植位置、树冠或屋顶后需要重新烘焙。floret 和 clusters 由同一脚本生成，使用带 mipmap 的颜色和覆盖率数据。

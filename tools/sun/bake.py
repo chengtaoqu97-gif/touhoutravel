@@ -146,31 +146,4 @@ for name,step in [('land',1),('highland',4)]:
 # Centre of the authored winding trail, from north pass to southern footpath.
 print('path',[(int(np.argmax(road[i,188:220]))-16,i-180) for i in range(36,301,6)])
 
-# Opaque, silhouette-preserving stand-ins for windy slopes beyond the leaf-detail radius.
-def proxy(name, horizon):
-    vertices=[]
-    faces=[]
-    colors=[]
-    def fan(points, color):
-        start=len(vertices)
-        vertices.extend(points)
-        colors.extend([color]*len(points))
-        for i in range(2,len(points)):
-            faces.append([start,start+i-1,start+i])
-    if not horizon:
-        fan([(-.022,-.07,0),(.022,-.07,0),(.02,1.67,.12),(-.02,1.67,.12)],swatch('花梗'))
-        for theta,h in [(1.,.65),(3.7,.93),(-.6,1.2),(2.2,1.42)]:
-            s,c=np.sin(theta),np.cos(theta)
-            fan([(0,h,.08),(.19*c-.16*s,h+.15,.19*s+.16*c+.08),(.42*c,h-.02,.42*s+.08),
-                 (.19*c+.16*s,h+.12,.19*s-.16*c+.08)],swatch('叶肉'))
-    else:
-        fan([(-.31,.58,0),(.31,.58,0),(0,1.78,.14)],swatch('叶肉'))
-    def disk(rad,depth,n,color):
-        fan([(rad*np.cos(a),1.68+.91*rad*np.sin(a),.18+depth-.41*rad*np.sin(a))
-             for a in np.arange(n)*np.pi*2/n],swatch(color))
-    disk(.291 if horizon else .258,0,7 if horizon else 10,'蜜黄')
-    disk(.107 if horizon else .093,.019,5 if horizon else 7,'蜜盘')
-    v=np.array(vertices)
-    save(name,v,np.tile([0.,.41,.91],(len(v),1)),colors,faces)
-proxy('bloom',False)
-proxy('distant',True)
+# After pack.gd, run corolla.gd to generate the three textured distance tiers.

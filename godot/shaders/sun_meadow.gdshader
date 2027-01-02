@@ -1,37 +1,51 @@
 shader_type spatial;
-render_mode cull_disabled, ambient_light_disabled, diffuse_lambert_wrap, specular_disabled;
+render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/weather_light.gdshaderinc"
+#include "res://shaders/ridge_light.gdshaderinc"
+#include "res://shaders/sun_trace.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_dusk;
+global uniform vec3 genso_sun_direction;
+global uniform vec3 genso_rider_position;
 uniform sampler2D brush : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D trail : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D sward : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D floret : filter_linear_mipmap, repeat_disable;
+uniform sampler2D clusters : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool ground=false;
+uniform bool textured=false;
+uniform float reach=64.;
 varying vec3 pos;
 varying vec3 ambient;
 varying float flutter;
-varying float yellow;
-varying float seed;
-varying vec3 local;
 varying float variation;
+varying vec2 ridge;
+varying float direct;
+varying float head;
+varying float stalk_height;
+varying float leaf_shadow;
 
 void vertex() {
 	pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	stalk_height=smoothstep(.04,1.77,VERTEX.y);
 	vec3 origin=MODEL_MATRIX[3].xyz;
 	variation=fract(origin.x*17.754+origin.z*29.312);
 	float wave=sin(dot(pos.xz,vec2(.32,.22))-TIME*1.76);
 	flutter=wave+.4*sin(pos.z*.76-TIME*2.53+wave);
-	local=VERTEX;
-	yellow=0.;
-	seed=0.;
 	vec3 n=normalize(MODEL_NORMAL_MATRIX*NORMAL);
+	leaf_shadow=0.;
+	ridge=ridge_visibility(pos.xz);
 	if (!ground) {
 		float h=clamp(VERTEX.y*.56,0.,1.);
 		float lean=h*h*.104*flutter;
 		VERTEX.xz+=vec2(lean,.42*lean);
 		VERTEX.y-=lean*lean;
-		seed=1.-step(.012,abs(COLOR.a-.53125));
-		yellow=1.-step(.018,abs(COLOR.a-.5));
+		// Sink the last row into its matching canopy before the 8 m tile unloads.
+		if (textured) VERTEX.y*=1.-smoothstep(reach-15.,reach-3.,distance(origin,CAMERA_POSITION_WORLD));
 		n=normalize(mix(n,vec3(0,1,0),.39));
+		vec3 ray=pos-FIELD_MIN+.69*genso_sun_direction;
+		leaf_shadow=garden_hit(ray+vec3(0.,.14,0.),.39,.35);
 	}
 	ambient=hemisphere_fill(n,pos,genso_daylight,vec3(1.));
 	cloud_penumbra=sky_occlusion(pos);
@@ -42,56 +56,84 @@ void fragment() {
 	float interior=1.;
 	vec3 col=COLOR.rgb;
 	float day=genso_daylight;
+	vec3 shelter=vec3(1.,1.,0.);
+	head=0.;
 	if (ground) {
 		vec3 mottling=texture(brush,pos.xz*.071).rgb;
 		vec3 dust=texture(brush,pos.xz*.71).rgb;
-		float furrow=smoothstep(.23,.8,col.g+.34*(dust.r-.5));
-		vec3 earth=mix(vec3(.39,.26,.15),vec3(.86,.67,.4),.33*dust.g+.67*mottling.r);
-		vec3 bank=mix(vec3(.17,.29,.084),vec3(.58,.68,.29),.46*mottling.g+.36*dust.r+.18*col.b);
+		vec3 gravel=texture(trail,pos.xz*.34+.032*mottling.rg).rgb;
+		vec3 roots=texture(sward,pos.xz*.49+.04*dust.rg).rgb;
+		float furrow=smoothstep(.15,.76,col.g+.38*(dust.r-.5)+.33*(roots.g-.5));
+		vec3 earth=mix(vec3(.41,.30,.19),vec3(.84,.69,.47),.58*gravel.r+.42*mottling.r);
+		earth*=.67+.59*gravel.g;
+		vec3 bank=mix(vec3(.19,.30,.14),vec3(.60,.66,.34),.53*mottling.g+.31*dust.r+.16*col.b);
+		bank*=.47+1.08*roots.g;
 		float full=smoothstep(.11,.83,col.r);
-		vec3 gold=mix(vec3(.49,.43,.063),vec3(1.,.8,.12),.23*col.b+.59*mottling.r+.19*dust.g+.11*flutter);
-		// The canopy print follows the same gust as the plants. Average the
-		// amber rings and their darker hearts before they become subpixel.
-		vec2 lattice=pos.xz*vec2(1.86,2.07)+.15*flutter;
-		lattice.x+=.46*mod(floor(lattice.y),2.);
-		vec2 delta=fract(lattice)-.5;
-		delta+=(vec2(mottling.g,dust.r)-.5)*.46;
-		float radius=length(delta);
-		float aa=max(.024,max(fwidth(pos.x),fwidth(pos.z))*1.72);
-		float petals=1.-smoothstep(.42-aa,.42+aa,radius);
-		float disc=1.-smoothstep(.135-aa,.135+aa,radius);
-		vec3 head=mix(vec3(.14,.235,.069),gold,petals);
-		head=mix(head,vec3(.21,.087,.03),disc);
-		gold=mix(head,gold*vec3(.76,.74,.87),smoothstep(.11,.5,aa));
-		float canopy=smoothstep(6.,39.,d);
-		bank=mix(bank,bank*vec3(.62,.75,.43),full);
-		bank=mix(bank,gold,full*canopy);
+		vec3 gold=mix(vec3(.42,.34,.094),vec3(.96,.77,.235),.21*col.b+.54*mottling.r+.26*dust.g+.09*flutter);
+		// Blend into distant flower colour as individual heads become subpixel.
+		float canopy=smoothstep(18.,52.,d);
+		bank=mix(bank,bank*vec3(.71,.82,.64),full);
+		vec2 field_uv=pos.xz*.115+.027*(mottling.rg-.5)+.012*flutter;
+		vec3 tops=texture(clusters,field_uv).rgb;
+		vec3 leaf=mix(vec3(.12,.22,.084),vec3(.32,.45,.143),tops.b);
+		vec3 blooms=mix(leaf,gold,tops.r);
+		blooms=mix(blooms,vec3(.243,.125,.053),tops.g);
+		bank=mix(bank,blooms,full*canopy);
 		float rim=max(abs(pos.x+1590.)-204.,abs(pos.z-3668.)-168.);
 		interior=1.-smoothstep(-60.,-4.,rim);
-		col=mix(bank,earth,furrow)*mix(.64,.87,full);
+		col=mix(bank,earth,furrow);
 		col=mix(col,mix(vec3(.118,.171,.097),vec3(.221,.285,.163),mottling.g),smoothstep(-49.,-3.,rim+7.*dust.r));
-		vec2 stage=abs(pos.xz-vec2(-1602.,3676.));
-		col*=.52+.48*smoothstep(3.6,6.6,max(stage.x,stage.y));
-	} else {
-		col*=mix(vec3(.91,.85,.68),vec3(1.09,1.07,1.),variation);
-
-		col*=mix(vec3(.565,.561,.625),vec3(.686,.537,.265),yellow);
-		col*=1.+.055*flutter;
-		float close=1.-smoothstep(1.2,6.5,d);
-		if (close>.0 && yellow+seed>.0) {
-			vec3 p=local*vec3(340.,320.,240.);
-			float fleck=sin(p.x+p.z)*sin(p.y-p.z);
-			col+=vec3(.12,.064,.017)*seed*close*(1.+fleck);
-			col*=1.+yellow*close*.093*sin(p.x*.5+p.y*.3+p.z);
+		if (d<56.) {
+			shelter=mix(trace_garden(pos,genso_sun_direction),shelter,canopy);
+			vec3 foot=pos-genso_rider_position;
+			float contact=(1.-smoothstep(.0,.51,length(foot.xz)))*(1.-smoothstep(.04,.54,abs(foot.y)));
+			col*=1.-.42*contact;
 		}
-		NORMAL=normalize(NORMAL*(FRONT_FACING?1.:-1.)+(VIEW_MATRIX*vec4(0.,.32,0.,0.)).xyz);
-		BACKLIGHT=col*vec3(.21,.14,.08);
+	} else {
+		head=1.-step(.018,abs(COLOR.a-.5));
+		if (textured) {
+			if (COLOR.a>.39) {
+				vec4 pattern=texture(floret,UV);
+				if (pattern.a<.46) discard;
+				col=pattern.rgb*mix(vec3(1.03,.89,.84),vec3(1.,1.,1.),head);
+				col+=vec3(.025,.033,.06)*(1.-head);
+			} else {
+				col=vec3(.34,.47,.157);
+			}
+		} else {
+			float heart=1.-step(.012,abs(COLOR.a-.53125));
+			head+=heart;
+			vec3 green=mix(vec3(.182,.31,.126),vec3(.46,.62,.235),col.g);
+			col=mix(green,col,head);
+		}
+		col*=mix(.81,1.,stalk_height);
+		col*=mix(vec3(.86,.76,.68),vec3(1.04,1.035,1.),variation);
+		shelter.x=1.-.49*leaf_shadow;
+		shelter.y=1.-.19*leaf_shadow;
+		col*=1.+.032*flutter;
+		NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(0.,.24,0.,0.)).xyz);
 	}
-	float haze=(1.-exp(-.0029*max(0.,d-28.)))*interior;
+	float haze=(1.-exp(-.0037*max(0.,d-19.)))*interior;
 	vec3 mist=mix(vec3(.048,.105,.195),vec3(.42,.58,.62),day);
 	mist=mix(mist,vec3(.65,.52,.43),genso_dusk*.72);
-	vec3 fill=ambient+mix(vec3(.093,.126,.186),vec3(.23,.221,.19),day);
+	vec3 fill=ambient*.72+mix(vec3(.084,.104,.156),vec3(.129,.124,.094),day);
+	fill*=shelter.y*(1.-ridge.y*.31);
+	fill+=vec3(.077,.039,.006)*shelter.z*day;
+	direct=mix(1.,shelter.x,day)*(1.-.67*ridge.x);
 	ALBEDO=sky_shade(col,cloud_penumbra)*(1.-haze*.76);
-	EMISSION=mix(col*(fill+yellow*vec3(.205,.17,.064)*day),mist,haze*.8);
+	EMISSION=mix(col*fill,mist,haze*.8);
 	ROUGHNESS=.86;
+}
+
+void light() {
+	float ndl=dot(NORMAL,LIGHT);
+	float lit=max(0.,ndl);
+	if (ground) {
+		lit=.14+.73*lit;
+	} else {
+		// Transmit light through the back of a thin petal or leaf.
+		lit=mix(.16,.305,head)+.32*lit+.185*max(0.,-ndl);
+	}
+	vec3 irradiance=ATTENUATION*LIGHT_COLOR/PI;
+	DIFFUSE_LIGHT+=irradiance*lit*direct;
 }

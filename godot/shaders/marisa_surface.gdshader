@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 
 global uniform vec3 genso_sun_direction;
 global uniform vec3 genso_moon_direction;
@@ -43,9 +43,18 @@ varying float baked_ridge;
 
 #include "res://shaders/weather_light.gdshaderinc"
 
+#include "res://shaders/ridge_light.gdshaderinc"
+#include "res://shaders/sun_trace.gdshaderinc"
+varying vec3 shelter;
+varying vec2 ridge;
+varying float light_budget;
+varying vec3 indirect_light;
+
 void vertex() {
 	paint_world = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 	cloud_penumbra = sky_occlusion(paint_world);
+	shelter = trace_garden(paint_world,genso_sun_direction);
+	ridge = ridge_visibility(paint_world.xz)*(1.-genso_indoor)*(1.-smoothstep(360.,680.,paint_world.y));
 	strand_axis = vec3(0., -1., 0.);
 	strand_height = 0.;
 	baked_ao = has_baked_ao ? clamp(UV2.x, 0.25, 1.0) : 1.0;
@@ -269,38 +278,35 @@ void fragment() {
 	vec3 gold_rim = mix(vec3(1.0, .92, .76), vec3(1., .64, .40), max(genso_dusk, genso_dawn * .60));
 	vec3 rim = mix(vec3(.48, .64, .92) * lunar, gold_rim * solar, genso_daylight);
 
-	vec3 bounce = hemisphere_fill(n, paint_world, genso_daylight, color);
-	if (finish == SKIN) {
-		// Balanced porcelain ambient fill: keeps Marisa glowing under the brim while preserving rosy cheeks & smile in noon sun.
-		bounce += color * vec3(.245, .205, .200) * (.76 + .24 * genso_daylight);
-		if (under_brim) {
-			bounce += color * vec3(.135, .125, .122) * (.68 + .32 * genso_daylight);
-		}
-	} else if (finish == PAINT) {
-		// Bright, clear, lively anime golden irises & ruby lashes.
-		bounce += color * vec3(.46, .44, .42) * (.74 + .26 * genso_daylight);
-	} else if (finish == HAIR) {
-		// Subtle sky-reflected golden sheen + warm hair translucency bounce.
+	// Use a single sky integral. Avoid paying for both environment ambient
+	// and an unshadowed material fill on pale skin and fabric.
+	vec3 indirect = hemisphere_fill(n, paint_world, genso_daylight, vec3(1.));
+	float brim = (under_brim && (finish == SKIN || finish == PAINT)) ? 1. : 0.;
+	float sun_up = smoothstep(.12,.80,genso_sun_direction.y);
+	vec3 tint_sky = mix(vec3(.108,.111,.159),vec3(.115,.109,.102),genso_daylight);
+	indirect = indirect*.76+tint_sky;
+	indirect += vec3(.079,.043,.009)*shelter.z*genso_daylight*(.68-.32*n.y);
+	indirect *= shelter.y*(1.-.33*ridge.y)*(.76+.24*ao_soft);
+	indirect *= mix(vec3(1.),vec3(.72,.78,.89),cloud_penumbra);
+	indirect += vec3(.085,.073,.074)*mat_is_skin;
+	if (finish == PAINT) indirect += vec3(.103,.095,.091);
+	if (finish == HAIR) {
 		float arc = abs(dot(strand_axis, VIEW) - .15);
-		bounce += color * vec3(.28, .23, .165) * (.74 + .26 * genso_daylight)
-			+ vec3(.22, .170, .100) * (1. - smoothstep(.022, .135, arc)) * ao_soft * (.40 + .60 * genso_daylight);
-	} else if (finish == BRASS) {
-		bounce += color * vec3(.42, .34, .20);
-	} else if (finish == FIGURE) {
-		vec3 fill = mix(vec3(.27, .24, .28), vec3(.22, .21, .23), smoothstep(.20, .65, value));
-		fill = mix(fill, vec3(.26, .21, .205), mat_is_skin);
-		fill = mix(fill, vec3(.40, .32, .18), mat_is_gold);
-		bounce += color * fill * (.74 + .26 * genso_daylight);
-	} else if (finish == CLOTH || finish == SKIRT) {
-		vec3 fill = mix(vec3(.25, .23, .29), vec3(.21, .21, .24), smoothstep(.20, .62, value));
-		bounce += color * fill * (.75 + .25 * genso_daylight);
+		indirect += vec3(.078,.063,.036)*(1.-smoothstep(.022,.135,arc))*ao_soft*shelter.x;
 	}
-	EMISSION = bounce + rim * (rim_step * rim_strength * 1.12 * (1. - stitch));
+	indirect += vec3(.095,.095,.145)*(1.-genso_daylight)+vec3(.13,.10,.095)*genso_indoor;
+	float vis = mix(1.,shelter.x,genso_daylight)*(1.-ridge.x*.71);
+	light_budget = vis*(1.-brim*.26*sun_up);
+	float edge_light = rim_step*rim_strength*.61*(1.-stitch)*vis*(1.-cloud_penumbra*.68);
+	indirect_light = color*indirect + rim*edge_light;
+	EMISSION = indirect_light;
+
 }
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	vec3 incident = LIGHT_COLOR * ATTENUATION / PI;
+	if (LIGHT_IS_DIRECTIONAL) incident *= light_budget;
 	float key = max(LIGHT_COLOR.x, max(LIGHT_COLOR.y, LIGHT_COLOR.z)) / PI;
 	float ao_shadow = mix(0.80, 1.0, smoothstep(0.26, 0.86, baked_ao));
 
@@ -351,7 +357,14 @@ void light() {
 	} else if (finish == PAINT) {
 		shoulder *= 0.74;
 	}
-	DIFFUSE_LIGHT += incident * shade * shoulder;
+	// Compress the combined estimate with one scale for all RGB channels,
+	// preserving the hue of gold braid and warm skin as the sun moves.
+	vec3 lighting = incident * shade * shoulder;
+	vec3 total = indirect_light + ALBEDO * lighting;
+	float peak = max(total.r,max(total.g,total.b));
+	float hot = max(0.,peak-.70);
+	DIFFUSE_LIGHT += lighting * (1.-hot*hot/((hot+.28)*max(peak,.01)));
+	incident *= .58/(1.+hot*2.);
 
 	// Stylized anime speculars: silky angel-ring hair halo, metallic gold sparkle, satin sheen, leather gloss, eye glint.
 	vec3 h = VIEW + LIGHT;
