@@ -31,6 +31,6 @@ void fragment() {
 	float pattern = clamp(outer_ring + inner_ring * 0.85 + runes * 0.65 + star1 * 0.9 + star2 * 0.7 + spokes * 0.55 + halo, 0.0, 2.2);
 
 	vec3 col = mix(primary_color, accent_color, clamp(star1 + outer_ring * 0.55, 0.0, 1.0));
-	ALBEDO = col * (1.15 + 0.35 * sin(clock_time * 3.5)) * intensity;
+	ALBEDO = col * (1.58 + 0.42 * sin(clock_time * 3.5)) * intensity;
 	ALPHA = clamp(pattern * 0.68 * intensity, 0.0, 0.95);
 }

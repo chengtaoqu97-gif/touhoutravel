@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, ambient_light_disabled, specular_disabled;
+render_mode cull_disabled, ambient_light_disabled;
 
 global uniform vec3 genso_sun_direction;
 global uniform vec3 genso_moon_direction;
@@ -8,6 +8,7 @@ global uniform float genso_dawn;
 global uniform float genso_dusk;
 global uniform float genso_visual_quality;
 #include "res://shaders/hemisphere.gdshaderinc"
+#include "res://shaders/character_sss_npr.gdshaderinc"
 
 // Matches MarisaAppearance.Finish. All finishes use anisotropic mip-filtered look-ups.
 const int PAINT = 0;
@@ -33,6 +34,7 @@ uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic;
 
 varying vec3 paint_world;
 varying vec3 strand_axis;
+varying float frag_curv;
 varying float strand_height;
 varying float mat_is_skin;
 varying float mat_is_gold;
@@ -298,6 +300,7 @@ void fragment() {
 	float vis = mix(1.,shelter.x,genso_daylight)*(1.-ridge.x*.71);
 	light_budget = vis*(1.-brim*.26*sun_up);
 	float edge_light = rim_step*rim_strength*.61*(1.-stitch)*vis*(1.-cloud_penumbra*.68);
+	frag_curv = char_curvature(NORMAL, VERTEX);
 	indirect_light = color*indirect + rim*edge_light;
 	EMISSION = indirect_light;
 
@@ -311,14 +314,11 @@ void light() {
 	float ao_shadow = mix(0.80, 1.0, smoothstep(0.26, 0.86, baked_ao));
 
 	vec3 shade;
+	vec3 skin_spec = vec3(0.0);
 	if (mat_is_skin > 0.5) {
-		// Genshin / HSR style porcelain skin cel ramp: clean rosy-peach terminator, warm pastel shadow.
-		float bend = 0.12;
-		float lit = smoothstep(-0.22, 0.22, ndl + bend);
-		float terminator = 1.0 - smoothstep(0.02, 0.18, abs(ndl + bend + 0.02));
-		shade = mix(vec3(0.62, 0.48, 0.53), vec3(0.96, 0.92, 0.90), lit);
-		shade += vec3(0.21, 0.072, 0.058) * terminator;
-		shade *= ao_shadow;
+		// Pre-Integrated RGB Subsurface Scattering (SSS) for porcelain anime skin:
+		// curvature-scaled dermal scatter, rosy hemoglobin terminator, backlit translucency & soft living sheen.
+		char_skin_sss_brdf(NORMAL, VIEW, LIGHT, frag_curv, baked_ao, ROUGHNESS, shade, skin_spec);
 	} else if (finish == HAIR) {
 		// Silky blonde anime hair cel ramp: warm golden-apricot terminator, clean honey-caramel shadow.
 		float lit = smoothstep(-0.14, 0.18, ndl + 0.05);
@@ -365,6 +365,10 @@ void light() {
 	float hot = max(0.,peak-.70);
 	DIFFUSE_LIGHT += lighting * (1.-hot*hot/((hot+.28)*max(peak,.01)));
 	incident *= .58/(1.+hot*2.);
+
+	if (mat_is_skin > 0.5) {
+		SPECULAR_LIGHT += incident * skin_spec * shoulder;
+	}
 
 	// Stylized anime speculars: silky angel-ring hair halo, metallic gold sparkle, satin sheen, leather gloss, eye glint.
 	vec3 h = VIEW + LIGHT;

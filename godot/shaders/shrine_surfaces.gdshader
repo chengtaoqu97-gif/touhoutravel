@@ -4,9 +4,11 @@ render_mode cull_disabled, ambient_light_disabled;
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/hakurei_lamps.gdshaderinc"
 #include "res://shaders/rider_contact.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_visual_quality;
 global uniform float genso_night;
+global uniform vec3 genso_sun_direction;
 varying vec3 paint_world;
 global uniform float genso_dusk;
 uniform int surface = 0;
@@ -229,33 +231,33 @@ void fragment() {
 		NORMAL=normalize(NORMAL-slope*(1.23*detail_weight)/(1.+length(slope)*1.5));
 	}
 	if (surface==8) {
-		warmth+=vec3(1.15,.59,.22)*(.037+1.71*night);
+		// HDR linear radiance (> 1.15) triggers soft multi-mip Bloom post-processing cleanly.
+		warmth+=vec3(1.55,.82,.28)*(.08+2.15*night);
 	}
-	ROUGHNESS=rough;
+	float metal = (surface==6) ? 0.82 : 0.0;
+	METALLIC = metal;
+	ROUGHNESS = pbr_spec_aa(NORMAL, rough);
 	vec3 n=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+	vec3 wv=normalize(mat3(INV_VIEW_MATRIX)*VIEW);
 	ALBEDO*=1.-rider_contact(paint_world)*smoothstep(.5,.88,n.y);
+	// Analytical Sky/Ground PBR IBL reflections on glazed clay roof, lacquer, stone steps & bronze bell.
+	vec3 ibl = pbr_ibl_specular(n, wv, genso_sun_direction, ALBEDO, ROUGHNESS, metal, (surface==3 ? 0.055 : 0.04), daylight, genso_dusk, occlusion);
 	// The shaded underside still receives diffuse bounce from the court.
 	warmth+=vec3(.088,.105,.12)*ALBEDO*(.48+.52*daylight);
-	EMISSION=warmth+hemisphere_fill(n,paint_world,genso_daylight,ALBEDO);
+	EMISSION=warmth+hemisphere_fill(n,paint_world,genso_daylight,ALBEDO)*(1.-metal*.45)+ibl;
 
 }
 
 void light() {
-	float ndl=clamp(dot(NORMAL,LIGHT),0.,1.);
-	float painted=.70*smoothstep(.015,.52,ndl)+.28*smoothstep(.60,.94,ndl);
-	float diffuse=mix(ndl,painted,.30);
-	float fill=surface==2 ? .26 : .105;
-	DIFFUSE_LIGHT+=LIGHT_COLOR*mix(fill,1.,ATTENUATION)*(diffuse/PI);
+	float fill=surface==2 ? .24 : .10;
+	float eff_atten = mix(fill, 1.0, ATTENUATION);
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	float f0_d = (surface == 3) ? 0.056 : ((surface == 1) ? 0.052 : 0.04);
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, METALLIC, f0_d, diff_brdf, spec_brdf);
+	DIFFUSE_LIGHT += LIGHT_COLOR * eff_atten * diff_brdf;
 	if (LIGHT_IS_DIRECTIONAL && (1.0 - ATTENUATION) > 0.01) {
 		DIFFUSE_LIGHT += (1.0 - ATTENUATION) * vec3(0.075, 0.138, 0.258) * (0.45 + 0.55 * genso_daylight) * 0.34;
 	}
-	if(surface==1 || surface==2 || surface==3 || surface==6) {
-		float gloss=clamp(1.-ROUGHNESS,0.,1.);
-		vec3 hv=normalize(VIEW+LIGHT);
-		float h=max(dot(NORMAL,hv),0.);
-		float fresnel=0.04+0.96*pow(1.0-max(0.0,dot(hv,VIEW)),5.0);
-		float shine=pow(h,mix(12.,84.,gloss))*ndl*gloss*(0.62+1.45*fresnel);
-		vec3 glint=surface==6 ? vec3(1.,.78,.39)*.72 : (surface==1 ? vec3(1.0,.86,.74)*.48 : vec3(.40,.48,.56));
-		SPECULAR_LIGHT+=LIGHT_COLOR*ATTENUATION*shine*glint*(surface==2 ? .46 : 1.);
-	}
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf * (surface == 2 ? 0.72 : 1.0);
 }

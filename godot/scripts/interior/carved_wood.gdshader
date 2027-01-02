@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 #include "res://scripts/interior/scarlet_irradiance.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 uniform sampler2D pigment : repeat_enable, filter_linear_mipmap;
 varying vec2 grain_uv;
 varying vec3 normal_ws;
@@ -95,8 +96,18 @@ void fragment() {
 		paint*=.66+.34*smoothstep(.02,.57,above);
 	}
 	ALBEDO=max(vec3(.005),paint);
-	ROUGHNESS=clamp(rough+.24*(variation.g-.5),.24,.98);
+	ROUGHNESS=pbr_spec_aa(NORMAL, clamp(rough+.24*(variation.g-.5),.20,.98));
 	METALLIC=metal;
-	SPECULAR=.34;
-	EMISSION=paint*(.07+.26*flame*shoulder+.06*fresnel)+metal*fresnel*vec3(.17,.114,.067);
+	SPECULAR=.46;
+	vec3 wv_cw=normalize(mat3(INV_VIEW_MATRIX)*VIEW);
+	vec3 ibl_cw=pbr_indoor_ibl(normalize(normal_ws), wv_cw, ALBEDO, ROUGHNESS, metal, 0.044, 0.85);
+	EMISSION=paint*(.07+.26*flame*shoulder+.06*fresnel)+ibl_cw;
+}
+
+void light() {
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, METALLIC, 0.044, diff_brdf, spec_brdf);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * diff_brdf;
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf;
 }

@@ -3,8 +3,8 @@ render_mode cull_disabled, diffuse_lambert_wrap, ambient_light_disabled;
 
 #include "res://shaders/foliage_lighting.gdshaderinc"
 #include "res://shaders/woodland_wind.gdshaderinc"
-
 #include "res://shaders/hemisphere.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_visual_quality;
 varying vec3 bounce_tint;
@@ -138,8 +138,12 @@ void fragment() {
 	}
 	ALBEDO = pigment;
 	ALBEDO = sky_shade(ALBEDO,cloud_penumbra)*ridge_tint(terrain_shadow)*mix(1.,crown_light,.83*genso_daylight);
-	EMISSION = bounce_tint*pigment*(1.-.36*terrain_shadow.y)*mix(.54,.92,root_ao)*crown_ao;
-	ROUGHNESS = (surface_type > .75) ? .46 : .88;
+	ROUGHNESS = pbr_spec_aa(NORMAL, (surface_type > .75) ? .42 : .86);
+	METALLIC = 0.0;
+	vec3 wn_f = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+	vec3 wv_f = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+	vec3 ibl_f = (detail_level < 2) ? pbr_ibl_specular(wn_f, wv_f, genso_sun_direction, ALBEDO, ROUGHNESS, 0.0, 0.04, genso_daylight, 0.0, root_ao * crown_ao) * 0.72 : vec3(0.0);
+	EMISSION = bounce_tint*pigment*(1.-.36*terrain_shadow.y)*mix(.54,.92,root_ao)*crown_ao + ibl_f;
 }
 
 void light() {
@@ -157,12 +161,11 @@ void light() {
 		}
 	}
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (vec3(lit) + transmission) / 3.141593;
-	// Natural waxy leaf-cuticle specular highlight (GLES3-safe pow clamp).
-	if (leaves > .5 && detail_level < 2 && side > 0.02 && genso_visual_quality > 0.36) {
-		vec3 h = normalize(VIEW + LIGHT);
-		float ndh = max(0.0001, dot(NORMAL, h));
-		float spec = pow(ndh, 24.0) * side * 0.24;
-		float f = 0.04 + 0.26 * pow(max(0.0001, 1.0 - clamp(dot(h, VIEW), 0.0, 1.0)), 4.0);
-		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(1.0, 0.97, 0.84) * (spec * f * 2.4);
+	// Unified Cook-Torrance GGX waxy leaf-cuticle & damp bark microfacet specular.
+	if (detail_level < 2 && side > 0.02 && genso_visual_quality > 0.36) {
+		vec3 diff_unused;
+		vec3 spec_brdf;
+		pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, 0.0, mix(0.032, 0.048, leaves), diff_unused, spec_brdf);
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf * mix(0.38, 0.85, leaves);
 	}
 }

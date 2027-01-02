@@ -58,7 +58,8 @@ cat > "$WIN_STAGE/README-Windows.txt" <<EOF
 1. 请将压缩包内全部文件完整解压至同一文件夹（保持 TouhouTravel.exe 与 TouhouTravel.pck 同目录）。
 2. 双击 TouhouTravel.exe 即可直接启动，无需安装额外运行库。
 3. 推荐环境：Windows 10 / 11 (64位)，支持 OpenGL 3.3+ 显卡。
-4. 画质与抗锯齿：桌面端「精致」画质默认开启 8x MSAA + FXAA 3.11 + 16x 各向异性过滤，
+4. 画质与抗锯齿：桌面端「精致」画质默认开启全场景 PBR、全角色皮肤预积分 SSS + 非皮肤 NPR、
+   线性颜色空间 + AgX Tonemapping + 多级 HDR Bloom、飞行径向模糊后处理，以及 8x MSAA + TAA + FXAA 3.11 + 16x 各向异性过滤，
    「均衡」画质开启 4x MSAA，可在游戏内设置面板自由调节画质档位与镜头视距。
 5. 常用键位：
    - WASD 移动 / Shift 奔跑或冲刺 / Space 跳跃或上浮 / C 下降

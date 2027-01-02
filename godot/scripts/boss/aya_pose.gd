@@ -148,15 +148,11 @@ func _attach_crow_wings() -> void:
 	wing_mount.bone_name = spine_name
 	rig.add_child(wing_mount)
 
-	var wmat := StandardMaterial3D.new()
-	wmat.albedo_color = Color("#181920")
-	wmat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	wmat.specular_mode = BaseMaterial3D.SPECULAR_TOON
-	wmat.roughness = 0.65
-	wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	wmat.rim_enabled = true
-	wmat.rim = 0.42
-	wmat.rim_tint = 0.35
+	var wmat_src := StandardMaterial3D.new()
+	wmat_src.albedo_color = Color("#181920")
+	wmat_src.roughness = 0.56
+	var wmat := CastMotion.make_cast_material(wmat_src, 2, 0.72, false)
+	wmat.set_shader_parameter(&"rim_scale", 0.72)
 
 	wing_left = _build_wing_node(1.0, wmat)
 	wing_left.position = Vector3(-0.07, 0.14, -0.10)

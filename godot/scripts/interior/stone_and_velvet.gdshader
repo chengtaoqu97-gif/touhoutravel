@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 #include "res://scripts/interior/scarlet_irradiance.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 
 uniform sampler2D pigment : repeat_enable, filter_linear_mipmap_anisotropic;
 varying float vertical;
@@ -144,7 +145,25 @@ void fragment() {
 		bounce=paint*(.06+.24*lamp(radiance));
 	}
 	ALBEDO=max(vec3(.005),paint);
-	EMISSION=bounce;
-	ROUGHNESS=clamp(polish,.23,.98);
-	SPECULAR=walks ? .38 : .19;
+	float metal = (role==2 && walks) ? 0.14 : 0.0;
+	METALLIC=metal;
+	ROUGHNESS=pbr_spec_aa(NORMAL, clamp(polish,.18,.98));
+	SPECULAR=walks ? .50 : .32;
+	vec3 wn_sv=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+	vec3 wv_sv=normalize(mat3(INV_VIEW_MATRIX)*VIEW);
+	vec3 ibl_sv=pbr_indoor_ibl(wn_sv, wv_sv, ALBEDO, ROUGHNESS, metal, (role==3 ? 0.025 : 0.05), 0.85);
+	EMISSION=bounce+ibl_sv;
+}
+
+void light() {
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, METALLIC, (role==3 ? 0.025 : 0.048), diff_brdf, spec_brdf);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * diff_brdf;
+	if (role == 3) {
+		float velvet_sheen = pbr_charlie_sheen(NORMAL, VIEW, LIGHT, 0.58);
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * (spec_brdf * 0.35 + vec3(0.95, 0.45, 0.48) * velvet_sheen * 0.45);
+	} else {
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf;
+	}
 }

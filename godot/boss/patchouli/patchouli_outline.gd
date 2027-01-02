@@ -2,12 +2,21 @@ extends RefCounted
 ## Keep the eyes, chair and reading props free of silhouette passes.
 ## Call Outline.enable(imported_character) and Outline.disable(imported_character).
 const OUTLINE_SHADER: Shader = preload("res://shaders/marisa_ink.gdshader")
+const CastMotion = preload("res://scripts/boss/cast_motion.gd")
 const SNAPSHOT_KEY: StringName = &"_patchouli_outline_overrides"
 const WIDTH_BY_PART := {
 	&"Face": .58,
 	&"Silk": .78,
 	&"Satin": .74,
 	&"Hair": .70,
+}
+const KIND_BY_PART := {
+	&"Face": 0,  # SKIN_SSS
+	&"Hair": 1,  # HAIR_NPR
+	&"Silk": 2,  # CLOTH_NPR
+	&"Satin": 2, # CLOTH_NPR
+	&"Gold": 3,  # METAL_NPR
+	&"Eyes": 4,  # DETAILS_NPR (no outline)
 }
 
 static func enable(root: Node, strength: float = 1.0, ink: Color = Color(.048, .038, .068)) -> int:
@@ -24,29 +33,19 @@ static func enable(root: Node, strength: float = 1.0, ink: Color = Color(.048, .
 		if part.has_meta(SNAPSHOT_KEY):
 			continue
 		var part_name := StringName(part.name.get_slice(".", 0))
-		if not WIDTH_BY_PART.has(part_name):
+		if not KIND_BY_PART.has(part_name):
 			continue
 		var ledger: Array[Dictionary] = []
+		var kind: int = int(KIND_BY_PART[part_name])
+		var width: float = float(WIDTH_BY_PART.get(part_name, 0.0)) * clampf(strength, 0.0, 2.0)
 		for surface in range(part.mesh.get_surface_count()):
 			var current := part.get_active_material(surface)
 			if current == null or not current is BaseMaterial3D or current.next_pass != null:
 				continue
 			var restore := part.get_surface_override_material(surface)
-			var base_copy := current.duplicate() as BaseMaterial3D
-			var pass_material := ShaderMaterial.new()
-			pass_material.shader = OUTLINE_SHADER
-			pass_material.set_shader_parameter(&"weight", float(WIDTH_BY_PART[part_name]) * clampf(strength, 0.0, 2.0))
-			pass_material.set_shader_parameter(&"fine_strands", part_name == &"Hair")
-			pass_material.set_shader_parameter(&"ink", ink)
-			var has_tex := base_copy.albedo_texture != null
-			pass_material.set_shader_parameter(&"has_paint", has_tex)
-			pass_material.set_shader_parameter(&"tint", base_copy.albedo_color)
-			if has_tex:
-				pass_material.set_shader_parameter(&"paint", base_copy.albedo_texture)
-			pass_material.set_shader_parameter(&"tint_mix", 0.84 if has_tex else 0.76)
-			base_copy.next_pass = pass_material
-			part.set_surface_override_material(surface, base_copy)
-			ledger.append({"surface": surface, "previous": restore, "outline_copy": base_copy})
+			var upgraded := CastMotion.make_cast_material(current as BaseMaterial3D, kind, width, part_name == &"Hair", false, ink)
+			part.set_surface_override_material(surface, upgraded)
+			ledger.append({"surface": surface, "previous": restore, "outline_copy": upgraded})
 			applied += 1
 		if not ledger.is_empty():
 			part.set_meta(SNAPSHOT_KEY, ledger)

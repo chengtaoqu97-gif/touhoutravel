@@ -3,6 +3,7 @@ extends SkeletonModifier3D
 ## after skinning, so these offsets never feed back into hitboxes or sockets.
 const Spring = preload("res://scripts/player/marisa_dynamics.gd").Spring
 const Ink = preload("res://shaders/marisa_ink.gdshader")
+const CastShader = preload("res://shaders/cast_npr_sss.gdshader")
 enum Role { CIRNO, RUMIA, AYA, MEILING, PATCHOULI }
 const TRUNK := ["上半身2", "上半身2", "ribs", "Chest", "Chest"]
 const SHOULDERS := [["左肩","右肩"], ["左肩","右肩"], ["shoulder.L","shoulder.R"],
@@ -34,7 +35,7 @@ var _response := PackedVector3Array()
 var _inverse: Array[Basis] = []
 var _reader: AnimationPlayer
 
-static func line(weight: float, fine: bool = false, src: StandardMaterial3D = null) -> ShaderMaterial:
+static func line(weight: float, fine: bool = false, src: BaseMaterial3D = null) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = Ink
 	mat.set_shader_parameter("weight", weight)
@@ -48,26 +49,79 @@ static func line(weight: float, fine: bool = false, src: StandardMaterial3D = nu
 		mat.set_shader_parameter("tint_mix", 0.84 if has_tex else 0.76)
 	return mat
 
+## Build unified Character SSS (part_kind 0 / 5) + Anime NPR (part_kind 1..4) ShaderMaterial
+## preserving source albedo texture, tint, alpha scissor, emission, and optional ink outline next_pass.
+static func make_cast_material(
+	src: BaseMaterial3D, part_kind: int, outline_weight: float = 0.0,
+	fine_strands: bool = false, force_scissor: bool = false, ink: Color = Color(0.045, 0.036, 0.056)
+) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = CastShader
+	mat.set_shader_parameter(&"part_kind", part_kind)
+	if src != null:
+		mat.set_shader_parameter(&"albedo_tint", src.albedo_color)
+		if src.albedo_texture != null:
+			mat.set_shader_parameter(&"has_albedo_tex", true)
+			mat.set_shader_parameter(&"albedo_tex", src.albedo_texture)
+		if src.vertex_color_use_as_albedo:
+			mat.set_shader_parameter(&"use_vertex_color", true)
+		var use_cut := force_scissor or src.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR or src.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		mat.set_shader_parameter(&"use_alpha_scissor", use_cut)
+		if use_cut:
+			mat.set_shader_parameter(&"alpha_scissor", clampf(src.alpha_scissor_threshold if src.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else 0.36, 0.15, 0.75))
+		mat.set_shader_parameter(&"base_roughness", clampf(src.roughness, 0.22, 0.94))
+		if src.emission_enabled and src.emission_energy_multiplier > 0.001:
+			mat.set_shader_parameter(&"emission_tint", src.emission)
+			mat.set_shader_parameter(&"emission_strength", src.emission_energy_multiplier)
+	if outline_weight > 0.001:
+		var pass_mat := line(outline_weight, fine_strands, src)
+		pass_mat.set_shader_parameter(&"ink", ink)
+		mat.next_pass = pass_mat
+	return mat
+
+static func _classify_part(nameplate: String) -> int:
+	if "eye" in nameplate or "iris" in nameplate or "brow" in nameplate or "mouth" in nameplate or "lash" in nameplate or "sclera" in nameplate or "teeth" in nameplate or "blush" in nameplate or "highlight" in nameplate:
+		return 4 # DETAILS_NPR
+	if "hair" in nameplate or "braid" in nameplate or "bang" in nameplate or "ponytail" in nameplate:
+		return 1 # HAIR_NPR
+	if "face" in nameplate or "skin" in nameplate or "natural" in nameplate or "head" in nameplate:
+		return 0 # SKIN_SSS
+	if "body" in nameplate or "arm" in nameplate or "leg" in nameplate or "hand" in nameplate:
+		return 5 # BODY_AUTO (skin pixels -> SSS, outfit pixels -> NPR)
+	if "metal" in nameplate or "matel" in nameplate or "gold" in nameplate or "brass" in nameplate or "buckle" in nameplate or "star" in nameplate or "button" in nameplate or "bell" in nameplate or "pin" in nameplate:
+		return 3 # METAL_NPR
+	return 2 # CLOTH_NPR
+
 func _outline(model: Node3D) -> void:
 	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		if not mesh.skin or mesh.material_override: continue
 		for i in mesh.mesh.get_surface_count():
-			var src := mesh.get_active_material(i) as StandardMaterial3D
+			var src := mesh.get_active_material(i) as BaseMaterial3D
 			if not src or src.next_pass: continue
 			# Duplicated authored materials sometimes lose resource_name.
 			var source := mesh.mesh.surface_get_material(i)
 			var label := source.resource_name if source else src.resource_name
 			var nameplate := (str(mesh.name)+" "+label).to_lower()
-			if DETAILS.any(func(word): return word in nameplate): continue
-			if src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and role != Role.AYA: continue
-			var copy := src.duplicate() as StandardMaterial3D
-			if "hair" in nameplate:
-				copy.next_pass = line(.70, true, src)
-			elif "face" in nameplate or "skin" in nameplate or "natural" in nameplate:
-				copy.next_pass = line(.58, false, src)
-			else:
-				copy.next_pass = line(.78, false, src)
-			mesh.set_surface_override_material(i,copy)
+			if "outline" in nameplate: continue
+			var is_detail := DETAILS.any(func(word): return word in nameplate)
+			# Preserve soft alpha-blended overlays (e.g. Rumia's Blush/Highlights decals) without opaque clipping.
+			if src.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and role != Role.AYA:
+				if is_detail:
+					continue
+			var kind := _classify_part(nameplate)
+			var outline_w := 0.0
+			var fine := false
+			if not is_detail and (src.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED or role == Role.AYA):
+				if kind == 1:
+					outline_w = 0.70
+					fine = true
+				elif kind == 0:
+					outline_w = 0.58
+				else:
+					outline_w = 0.78
+			var use_scissor := (role == Role.AYA and src.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA) or src.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			var upgraded := make_cast_material(src, kind, outline_w, fine, use_scissor)
+			mesh.set_surface_override_material(i, upgraded)
 
 func bind(model: Node3D, rig: Skeleton3D, who: Role, player: AnimationPlayer = null) -> void:
 	role = who

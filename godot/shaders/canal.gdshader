@@ -1,6 +1,7 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap, ambient_light_disabled;
+render_mode cull_disabled, ambient_light_disabled;
 #include "res://shaders/hemisphere.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_night;
 global uniform float genso_dusk;
@@ -170,12 +171,14 @@ void fragment(){
 		float cloud=.86+.14*sin(uv.x*1.9+g.r);
 		float interior=.68+.32*smoothstep(.24,.72,g.r*.42+.29+.2*cos(uv.x*1.33));
 		wash*=mix(.186,.665,pane)*cloud*interior;
-		light_color=vec3(1.,.567,.266)*(.175+lamp*.86)*pane*cloud*interior;
+		// Linear HDR glowing shoji windows at dusk/night for Bloom.
+		light_color=vec3(1.18,.64,.28)*(.175+lamp*1.28)*pane*cloud*interior;
 	}else if(k==7){
 		float rib=1.-filtered_joint(y*24.,.08);
 		wash*=.74;
 		float paper=.73+.19*mix(.66,rib,fade)+.09*g.x;
-		light_color=COLOR.rgb*mix(vec3(.43,.335,.21),vec3(1.43,1.026,.596),lamp)*paper;
+		// Paper lanterns radiate clean HDR warm amber (>1.2) at dusk/night for Bloom.
+		light_color=COLOR.rgb*mix(vec3(.43,.335,.21),vec3(1.78,1.22,.66),lamp)*paper;
 	}else if(k==9){
 		wash=mix(wash,vec3(.20,.37,.201),.19);
 	}else if(k==10){
@@ -199,13 +202,13 @@ void fragment(){
 		vec3 eye_col=mix(clear_eye,cloud_eye,smoothstep(.25,.75,genso_cloud_cover));
 		eye_col=mix(eye_col,dusk_eye,clamp(genso_dusk*.85+genso_night*.45,0.,1.));
 		wash=eye_col*.45;
-		light_color=eye_col*(.78+.48*lamp+.12*sin(TIME*1.8));
+		light_color=eye_col*(.92+.72*lamp+.14*sin(TIME*1.8));
 		polish=.18;spec=.90;
 	}else if(k==23){
-		// Stone lantern firebox (石灯籠) flickering warm amber at dusk and night
+		// Stone lantern firebox (石灯籠) flickering warm amber at dusk and night (HDR Bloom-ready)
 		float flicker=.93+.07*sin(TIME*4.3+town.x*1.7+town.z*2.1);
 		wash=mix(vec3(.48,.46,.42),vec3(.95,.72,.38),lamp);
-		light_color=vec3(1.38,.78,.32)*lamp*flicker;
+		light_color=vec3(1.85,1.02,.38)*lamp*flicker;
 		polish=.72;
 	}
 	// Warm local fill beneath awnings and at street level, even without real-time shadows.
@@ -228,12 +231,18 @@ void fragment(){
 	}
 	light_color+=wash*(fill*1.18+vec3(.196,.189,.176)*day+.085);
 	light_color+=wash*vec3(.96,.50,.23)*local_light*(1.-smoothstep(1.8,5.2,y));
+	float metal = (k==5 || k==19) ? 0.82 : (k==12 ? 0.25 : 0.0);
+	float rough_pbr = pbr_spec_aa(NORMAL, clamp(polish, 0.14, 0.96));
 	if(k==8){
 		light_color=canal_water(normalize(eye),lamp,town.xz);
-		wash=vec3(.0);spec=.0;
+		wash=vec3(.0);spec=.0;metal=0.0;
 	}else if(k==21){
 		light_color=garden_pond(normalize(eye),lamp,town.xz);
-		wash=vec3(.0);spec=.0;
+		wash=vec3(.0);spec=.0;metal=0.0;
+	}else{
+		vec3 wn_c=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+		vec3 wv_c=normalize(mat3(INV_VIEW_MATRIX)*VIEW);
+		light_color+=pbr_ibl_specular(wn_c, wv_c, genso_sun_direction, wash, rough_pbr, metal, 0.04, day, genso_dusk, ao);
 	}
 	vec3 face=FRONT_FACING ? norm : -norm;
 	float sun=roof_transmission(town,face,length(eye));
@@ -241,6 +250,15 @@ void fragment(){
 	light_color+=wash*indirect*day*(1.-sun);
 	ALBEDO=sky_shade(wash,cloud_penumbra)*sun;
 	EMISSION=light_color;
-	ROUGHNESS=polish;
+	METALLIC=metal;
+	ROUGHNESS=rough_pbr;
 	SPECULAR=spec;
+}
+
+void light(){
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, METALLIC, 0.04, diff_brdf, spec_brdf);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * diff_brdf;
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf;
 }

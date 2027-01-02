@@ -93,6 +93,8 @@ var resume_room := "mansion"
 var world_day := 0
 var _parked_children := {}
 var _parked_viewports := {}
+var _flight_blur := 0.0
+var _flight_blur_center := Vector2(0.5, 0.47)
 var rng := RandomNumberGenerator.new()
 var drops_rng := RandomNumberGenerator.new()
 var items: Array[Dictionary] = []
@@ -1660,6 +1662,7 @@ func _enter_mansion() -> void:
 	visit.left.connect(_leave_mansion)
 	visit.room_changed.connect(_on_mansion_room)
 	_park_outside()
+	lighting.taa.disable(cam)
 	lighting.frame.hide()
 	_sync_root_viewport()
 	_reset_motion_input()
@@ -1719,6 +1722,7 @@ func _leave_mansion(save := true) -> void:
 		api.camera(pilot.first_person)
 	_sync_music()
 	_update_pilot_camera()
+	lighting.reset_taa()
 	if save: _sync_journal()
 
 # The boot overlay and an indoor visit both veto the outdoor renderer.
@@ -2168,6 +2172,24 @@ func _process(dt:float) -> void:
 		base_fov = 68. if pilot.swim.submerged else 65.
 	cam.fov = lerpf(cam.fov, base_fov + combat.fov_kick, 1.0 - exp(-dt * 4.6))
 	var airborne := powered_flight and not _water_contact
+	# Velocity-driven flight radial motion blur (zero when walking/idle/swimming, crisp protected center).
+	var target_blur := 0.0
+	var target_center := Vector2(0.5, 0.47)
+	if airborne and not tour_running:
+		var spd := pilot.velocity.length()
+		var speed_factor := smoothstep(9.0, 44.0, spd)
+		var dive_bonus := smoothstep(6.0, 26.0, -pilot.velocity.y) * 0.28
+		var raw_blur := clampf(speed_factor * 0.34 + pilot.boost_weight * 0.48 + pilot.thrust * 0.14 + dive_bonus, 0.0, 0.88)
+		target_blur = raw_blur * (1.0 - pilot.combat_aim_weight * 0.72)
+		target_center = Vector2(
+			clampf(0.5 - pilot.bank * 0.08, 0.42, 0.58),
+			clampf(0.47 - clampf(pilot.lift_pitch, -0.35, 0.35) * 0.10, 0.40, 0.55)
+		)
+	_flight_blur = lerpf(_flight_blur, target_blur, 1.0 - exp(-dt * (6.5 if target_blur > _flight_blur else 9.0)))
+	_flight_blur_center = _flight_blur_center.lerp(target_center, 1.0 - exp(-dt * 8.0))
+	lighting.set_flight_blur(_flight_blur, _flight_blur_center, clampf(0.30 + pilot.boost_weight * 0.42, 0.0, 0.85))
+	var allow_taa := not overview and not tour_running and cinematic <= 0.0 and not lighting.portable and not OS.has_feature("android")
+	lighting.update_taa(cam, allow_taa)
 	var contact := FlightAtmosphere.update(geo, pilot.global_position, pilot.velocity,
 		airborne, pilot.launch_origin, pilot.launch_impact, pilot.launch_age, dt)
 	flight_spray.update_spray(dt, pilot.global_position, pilot.velocity, contact)

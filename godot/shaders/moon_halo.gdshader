@@ -12,6 +12,6 @@ void vertex(){
 void fragment(){
 	float r=length(UV*2.-1.);
 	float core=max(0.,1.-r);
-	ALBEDO=vec3(1.,.407,.116);
-	ALPHA=strength*(.24*core*core*core+.12*exp(-r*13.));
+	ALBEDO=vec3(1.62,.76,.26);
+	ALPHA=strength*(.26*core*core*core+.14*exp(-r*12.));
 }

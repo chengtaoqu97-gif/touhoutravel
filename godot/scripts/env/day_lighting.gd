@@ -3,6 +3,7 @@ extends Node3D
 const Places := preload("res://scripts/env/landscape.gd")
 const QUALITY := preload("res://scripts/env/visual_budget.gd")
 const Clock = preload("res://scripts/env/day_cycle.gd")
+const TAAController := preload("res://scripts/env/taa_controller.gd")
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
 const CLOUD_NOISE := preload("res://summer_cloud_noise.png")
 const SOLAR_DAY:= Color("#fff1da")
@@ -23,6 +24,7 @@ const DUSK_HAZE := Color("#c6a4b3")
 
 var film := ShaderMaterial.new()
 var frame := ColorRect.new()
+var taa := TAAController.new()
 var cycle := Clock.new()
 var sun := DirectionalLight3D.new()
 var moon := DirectionalLight3D.new()
@@ -54,20 +56,29 @@ func _ready() -> void:
 	atmosphere.sky.radiance_size=Sky.RADIANCE_SIZE_32
 	atmosphere.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	atmosphere.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
-	# GLES3 performs ACES and grading after its downsampled glow chain.
-	atmosphere.tonemap_mode = Environment.TONE_MAPPER_ACES
-	atmosphere.tonemap_exposure = 1.05
-	atmosphere.tonemap_white = 5.2
+	# True linear-light HDR pipeline with AgX filmic tonemapping & multi-level HDR Bloom.
+	# AgX preserves warm peach SSS skin, golden sunflowers, and scarlet velvet without hue skew.
+	atmosphere.tonemap_mode = Environment.TONE_MAPPER_AGX
+	atmosphere.tonemap_exposure = 1.06
+	atmosphere.tonemap_white = 6.0
 	atmosphere.adjustment_enabled = true
-	atmosphere.adjustment_saturation = 1.068
-	atmosphere.adjustment_contrast = 1.088
+	atmosphere.adjustment_saturation = 1.095
+	atmosphere.adjustment_contrast = 1.072
 	atmosphere.adjustment_color_correction = preload("res://shaders/paint_curve.tres")
 	atmosphere.glow_enabled = true
-	atmosphere.glow_bloom = 0.024
-	atmosphere.glow_intensity = 0.58
-	atmosphere.glow_hdr_threshold = 1.15
-	atmosphere.glow_hdr_scale = 0.88
-	atmosphere.glow_hdr_luminance_cap = 5.2
+	atmosphere.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	atmosphere.set_glow_level(0, 0.0)
+	atmosphere.set_glow_level(1, 0.36)
+	atmosphere.set_glow_level(2, 0.72)
+	atmosphere.set_glow_level(3, 0.88)
+	atmosphere.set_glow_level(4, 0.54)
+	atmosphere.set_glow_level(5, 0.24)
+	atmosphere.glow_bloom = 0.048
+	atmosphere.glow_intensity = 0.66
+	atmosphere.glow_strength = 0.90
+	atmosphere.glow_hdr_threshold = 1.04
+	atmosphere.glow_hdr_scale = 1.32
+	atmosphere.glow_hdr_luminance_cap = 7.5
 	atmosphere.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	atmosphere.fog_height = 27.0
 	atmosphere.fog_enabled=true
@@ -80,7 +91,7 @@ func _ready() -> void:
 	rim.name="SkyRimFill"
 	rim.shadow_enabled=false
 	add_child(rim)
-	# Only the main viewport gets this final display-space pass.
+	# Only the main viewport gets this final linear post-processing pass.
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	canvas.add_child(frame)
@@ -88,6 +99,8 @@ func _ready() -> void:
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	film.shader = preload("res://shaders/film_finish.gdshader")
 	frame.material = film
+	add_child(taa)
+	taa.setup(get_viewport(), film)
 	canvas.add_child(water_rays)
 	water_rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	water_rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -95,6 +108,19 @@ func _ready() -> void:
 	water_rays.material = shafts
 	water_rays.hide()
 	set_perf_tier(2 if OS.has_feature("android") else 1)
+
+func update_taa(cam: Camera3D, allow: bool) -> void:
+	var mobile_gpu := portable or OS.has_feature("android")
+	var enable := allow and frame.visible and _perf_tier == 0 and not mobile_gpu
+	taa.step(cam, enable)
+
+func reset_taa() -> void:
+	taa.reset_history()
+
+func set_flight_blur(strength: float, center: Vector2 = Vector2(0.5, 0.47), chroma: float = 0.42) -> void:
+	film.set_shader_parameter(&"radial_blur", clampf(strength, 0.0, 1.0))
+	film.set_shader_parameter(&"radial_center", center)
+	film.set_shader_parameter(&"radial_chroma", clampf(chroma, 0.0, 1.0))
 
 func _attach_light(light:DirectionalLight3D, label:String) -> void:
 	light.name=label
@@ -128,6 +154,9 @@ func set_perf_tier(tier: int) -> void:
 	# on mobile GLES3 GPUs where switching to High can OOM or crash the shader driver.
 	frame.visible = _perf_tier < 2 and not mobile_gpu
 	film.set_shader_parameter("edge_filter", _perf_tier < 2 and not mobile_gpu)
+	film.set_shader_parameter("bloom_boost", 0.36 if (_perf_tier == 0 and not mobile_gpu) else (0.24 if (_perf_tier == 1 and not mobile_gpu) else 0.0))
+	if _perf_tier > 0 or mobile_gpu:
+		taa.disable()
 	atmosphere.glow_enabled = _perf_tier == 0 and not mobile_gpu
 	rim.visible = _perf_tier == 0 and not mobile_gpu
 	# On Android GLES3, keep shadow atlas size (project.godot 1024) and HARD filter
@@ -276,7 +305,7 @@ func advance(world_time:float, preview:int, dt:float, forest_cover:float, cleara
 	atmosphere.fog_density = lerpf(valley_haze, .00172, canopy) * (1. + .34*dawn + .19*dusk)
 	atmosphere.fog_height_density = .00176 + .0028*dawn + .0014*dusk
 	atmosphere.fog_sun_scatter = .13 + daylight*(.29+.34*raking) + .16*(dawn+dusk)
-	atmosphere.tonemap_exposure = lerpf(1.01, 0.82, daylight) + 0.024 * dawn + 0.046 * twilight - 0.11 * dusk_arena
+	atmosphere.tonemap_exposure = lerpf(1.04, 0.90, daylight) + 0.024 * dawn + 0.048 * twilight - 0.11 * dusk_arena
 	# Water absorbs red first. Reuse the existing depth fog instead of a
 	# screen copy or a second viewport on mobile. Reset explicitly on exit.
 	atmosphere.fog_sky_affect = .23

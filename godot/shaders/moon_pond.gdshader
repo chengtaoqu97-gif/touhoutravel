@@ -57,7 +57,7 @@ void fragment() {
 	vec3 palace_refl = reflection.rgb * (0.40 + 0.68 * day);
 	// Warm blurred lantern reflections at twilight/night strictly on non-sky emissive pixels.
 	float lantern_w = smoothstep(0.38, 0.84, reflection.a) * (1.0 - smoothstep(0.88, 0.97, reflection.a));
-	palace_refl += vec3(1.05, 0.48, 0.16) * lantern_w * (1.0 - day) * 0.88;
+	palace_refl += vec3(1.32, 0.62, 0.22) * lantern_w * (1.0 - day) * 0.92;
 	vec3 mir = mix(palace_refl, sky, sky_mask);
 
 	// Shallow mossy pond shore edge vs clear deep jade-emerald water body.
@@ -76,13 +76,13 @@ void fragment() {
 	float refl_mix = clamp(0.16 + 0.78 * fresnel, 0.0, 0.94);
 	vec3 col = mix(water_body, mir, refl_mix);
 
-	// Crisp sun / twilight glinting wave highlights.
+	// Crisp sun / twilight glinting wave highlights (HDR >1.0 for subtle Bloom sparkle).
 	vec3 sun_l = normalize(vec3(genso_sun_direction.x, max(0.18, genso_sun_direction.y), genso_sun_direction.z));
 	vec3 h_vec = normalize(v + sun_l);
-	float glint = pow(max(0.0001, dot(n, h_vec)), 96.0);
-	vec3 glint_col = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.93, 0.78), day);
-	glint_col = mix(glint_col, vec3(1.0, 0.62, 0.32), genso_dusk * 0.70);
-	col += glint_col * glint * (0.28 + 0.58 * day);
+	float glint = pow(max(0.0001, dot(n, h_vec)), 108.0);
+	vec3 glint_col = mix(vec3(0.85, 0.96, 1.24), vec3(1.38, 1.24, 0.98), day);
+	glint_col = mix(glint_col, vec3(1.42, 0.78, 0.36), genso_dusk * 0.70);
+	col += glint_col * glint * (0.34 + 0.68 * day);
 
 	ALBEDO = col;
 }

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 #include "res://scripts/interior/scarlet_irradiance.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 uniform sampler2D pigment : source_color, repeat_disable, filter_linear_mipmap;
 
 varying vec3 local;
@@ -62,8 +63,19 @@ void fragment() {
 	vec3 spill=vec3(1.,.72,.43)*pool.g*n;
 	vec3 light=vec3(.71,.72,.80)+.76*spill+.18*daylight;
 	ALBEDO=paint*tone*bark*light*(.65+.35*taper);
-	ROUGHNESS=.77-.37*brassy+.18*(varnish.g-.5);
-	METALLIC=.21*brassy;
-	SPECULAR=.39;
-	EMISSION=paint*(.079+.30*spill+.14*brassy);
+	ROUGHNESS=pbr_spec_aa(NORMAL, clamp(.75-.42*brassy+.18*(varnish.g-.5),.20,.96));
+	METALLIC=clamp(.68*brassy,0.0,0.85);
+	SPECULAR=.46;
+	vec3 wn_rr=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+	vec3 wv_rr=normalize(mat3(INV_VIEW_MATRIX)*VIEW);
+	vec3 ibl_rr=pbr_indoor_ibl(wn_rr, wv_rr, ALBEDO, ROUGHNESS, METALLIC, 0.044, 0.82);
+	EMISSION=paint*(.079+.30*spill)+ibl_rr;
+}
+
+void light() {
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, METALLIC, 0.044, diff_brdf, spec_brdf);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * diff_brdf;
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf;
 }

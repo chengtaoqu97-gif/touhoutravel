@@ -4,11 +4,15 @@ Godot 4.6.3 制作的《东方Project》同人网页 Demo。玩家可以步行�
 
 ## 立即游玩与下载
 
+**v0.57.0 · 曜影流岚**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=570) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.57.0/TouhouTravel-v0.57.0-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.57.0/TouhouTravel-v0.57.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.57.0/TouhouTravel-v0.57.0-ARM64.apk) · [更新详情](docs/release-v0.57.0.md)
+
+全线 7 大画质管线升级：全幻想乡室外与红魔馆室内统一 **PBR 物理材质**、全角色皮肤升级**预积分 SSS 次表面散射**、非皮肤部分全面升级**二次元 NPR（Kajiya-Kay 天使光环与色彩融合描边）**、全管线迁移至**线性颜色空间 + AgX Tonemapping + 颜色校正**、新增高速骑帚**速度驱动径向模糊后处理**、灯笼/花窗/符卡全面转为**多级线性 HDR Bloom**，并在桌面高画质启用 **MSAA 8× + 真实 TAA 时域抗锯齿 + FXAA 3.11**。同步直传 Windows 电脑版、Web 网页版与 Android 双 APK。
+
+## 往期版本
+
 **v0.56.1 · 花影流光**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=561) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.1/TouhouTravel-v0.56.1-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.1/TouhouTravel-v0.56.1-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.1/TouhouTravel-v0.56.1-ARM64.apk) · [更新详情](docs/release-v0.56.1.md)
 
 [花田实景与角色近照](docs/release-v0.56.1.md)　向日葵长出层叠的花瓣和叶脉。日光穿过花丛，帽檐下的眼睛和发辫也保留了细节。安卓沿用 R2 的兼容封装，可直接覆盖原并行版，请保留应用数据。
-
-## 往期版本
 
 **v0.56.0 · 日轮花野**　[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=560) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-Windows-x64.zip) · [安卓 R2 通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-R2-Parallel.apk) · [安卓 R2 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-R2-ARM64.apk) · [更新详情](docs/release-v0.56.0.md)
 

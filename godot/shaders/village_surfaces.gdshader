@@ -5,6 +5,7 @@ render_mode cull_back, ambient_light_disabled;
 #include "res://shaders/rider_contact.gdshaderinc"
 #include "res://shaders/weather_light.gdshaderinc"
 #include "res://shaders/canopy_raytrace.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 
 global uniform float genso_daylight;
 global uniform float genso_dusk;
@@ -231,7 +232,7 @@ void fragment() {
 	base *= 1.0 - rider_contact(wp) * smoothstep(0.45, 0.88, wn.y);
 
 	ALBEDO = base;
-	ROUGHNESS = rough;
+	ROUGHNESS = pbr_spec_aa(NORMAL, rough);
 	METALLIC = metal;
 
 	vec3 gi = hemisphere_fill(wn, wp, genso_daylight, base + vec3(0.032)) * mix(0.46, 1.0, rt_ao);
@@ -247,7 +248,10 @@ void fragment() {
 	vec3 reflected=mix(vec3(.095,.112,.178),vec3(.203,.239,.286),genso_daylight);
 	float clearance=.51+.49*smoothstep(.05,1.63,y_local);
 	gi+=reflected*clearance*(.74+.26*rt_ao)*(sqrt(base)+vec3(.081));
-	EMISSION = gi + emission_extra;
+	vec3 wv = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+	float f0_v = (finish == 0) ? 0.056 : ((finish == 4) ? 0.052 : 0.04);
+	vec3 ibl = pbr_ibl_specular(wn, wv, genso_sun_direction, base, ROUGHNESS, metal, f0_v, genso_daylight, genso_dusk, rt_ao);
+	EMISSION = gi * (1.0 - metal * 0.45) + ibl + emission_extra * (finish == 7 ? 1.45 : 1.0);
 
 	// Pass ray-traced shadow, RTAO & specular class safely via BACKLIGHT (#version 300 es compliant!)
 	BACKLIGHT = vec3(rt_shadow, rt_ao, spec_kind);
@@ -259,29 +263,17 @@ void light() {
 	float spec_kind = BACKLIGHT.z;
 
 	float atten = ATTENUATION * rt_shadow;
-	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
-	float toon = 0.72 * smoothstep(0.02, 0.48, ndl) + 0.28 * smoothstep(0.56, 0.92, ndl);
-	float diff = mix(ndl, toon, 0.26);
+	float f0_d = (spec_kind > 0.72) ? 0.056 : 0.04;
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, METALLIC, f0_d, diff_brdf, spec_brdf);
 
-	DIFFUSE_LIGHT += (LIGHT_COLOR / PI) * atten * diff;
+	DIFFUSE_LIGHT += LIGHT_COLOR * atten * diff_brdf;
 
 	// Cool skylight shadow fill in cast shadows so carved details stay legible without bleaching
 	if (LIGHT_IS_DIRECTIONAL && (1.0 - atten) > 0.01) {
 		DIFFUSE_LIGHT += (1.0 - atten) * rt_ao * vec3(0.052, 0.098, 0.185) * (0.38 + 0.62 * genso_daylight) * 0.36;
 	}
 
-	// Energy-normalized GGX-style specular (LIGHT_COLOR / PI)
-	if (ndl > 0.001 && spec_kind > 0.18) {
-		float gloss = clamp(1.0 - ROUGHNESS, 0.04, 0.96);
-		vec3 hv = normalize(VIEW + LIGHT);
-		float ndh = max(dot(NORMAL, hv), 0.0);
-		float vdh = max(dot(hv, VIEW), 0.0);
-		float fresnel = 0.04 + 0.96 * pow(1.0 - vdh, 5.0);
-		float power = mix(10.0, 120.0, gloss * gloss);
-		float spec = pow(ndh, power) * (power * 0.035 + 0.18) * ndl * gloss;
-		vec3 spec_tint = (spec_kind > 0.92)
-			? mix(vec3(1.0, 0.80, 0.44), ALBEDO * 1.6, 0.45) * 1.35
-			: mix(vec3(0.55, 0.62, 0.72), vec3(1.0, 0.97, 0.92), fresnel) * (0.32 + 0.68 * fresnel);
-		SPECULAR_LIGHT += (LIGHT_COLOR / PI) * atten * spec * spec_tint;
-	}
+	SPECULAR_LIGHT += LIGHT_COLOR * atten * spec_brdf;
 }

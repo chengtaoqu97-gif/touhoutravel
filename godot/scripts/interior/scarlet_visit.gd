@@ -34,6 +34,8 @@ const RIDER_LAYER := 8
 const BODY_LAYER := 1
 const HEAD_PARTS := ["头", "脸", "hair", "帽", "head", "hat", "star", "braid", "long_"]
 const PAINT_CURVE := preload("res://shaders/paint_curve.tres")
+const FILM_SHADER := preload("res://shaders/film_finish.gdshader")
+const TAAController := preload("res://scripts/env/taa_controller.gd")
 const GoldTrail = preload("res://scripts/player/broom_gold_trail.gd")
 const Props = preload("res://scripts/env/flight_props.gd")
 const Appearance = preload("res://scripts/player/marisa_appearance.gd")
@@ -41,6 +43,10 @@ const Appearance = preload("res://scripts/player/marisa_appearance.gd")
 # surface paint, authored gaits, trail, and layer setup.
 const RiderScene = preload("res://rider/marisa_rider.tscn")
 const Face = preload("res://scripts/player/marisa_face.gd")
+var _film := ShaderMaterial.new()
+var _film_rect := ColorRect.new()
+var _taa := TAAController.new()
+var _indoor_blur := 0.0
 const PIVOT := Vector3(0, 1.38, 0)
 const FLIGHT_PIVOT := Vector3(0, 1.53, 0)
 const DEFAULT_BOOM := 4.35
@@ -333,6 +339,17 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(canvas)
+	_film.shader = FILM_SHADER
+	_film.set_shader_parameter(&"edge_filter", true)
+	_film.set_shader_parameter(&"compact", false)
+	_film.set_shader_parameter(&"bloom_boost", 0.34)
+	_film_rect.material = _film
+	_film_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_film_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_film_rect.visible = _allow_post(-1)
+	add_child(_film_rect)
+	add_child(_taa)
+	_taa.setup(viewport, _film)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.offset_top = -92
@@ -356,20 +373,28 @@ func build(scene: PackedScene, world: Node = null) -> bool:
 	env.ambient_light_color = Color("#c8c2d8")
 	env.ambient_light_energy = 0.44
 	env.ambient_light_sky_contribution = 0.0
-	# Match outdoor ACES + paint_curve + color grading so Marisa looks identical indoors.
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.96
-	env.tonemap_white = 4.2
+	# Match outdoor AgX + paint_curve + multi-level HDR Bloom so Marisa & halls look cohesive.
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.04
+	env.tonemap_white = 5.6
 	env.adjustment_enabled = true
 	env.adjustment_color_correction = PAINT_CURVE
-	env.adjustment_saturation = 1.04
-	env.adjustment_contrast = 1.045
+	env.adjustment_saturation = 1.075
+	env.adjustment_contrast = 1.055
 	env.glow_enabled = _allow_glow(-1)
-	env.glow_intensity = 0.24
-	env.glow_strength = 0.72
-	env.glow_bloom = 0.08
-	env.glow_hdr_threshold = 1.12
-	env.glow_hdr_scale = 1.5
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.set_glow_level(0, 0.0)
+	env.set_glow_level(1, 0.36)
+	env.set_glow_level(2, 0.70)
+	env.set_glow_level(3, 0.86)
+	env.set_glow_level(4, 0.52)
+	env.set_glow_level(5, 0.22)
+	env.glow_intensity = 0.56
+	env.glow_strength = 0.88
+	env.glow_bloom = 0.062
+	env.glow_hdr_threshold = 1.02
+	env.glow_hdr_scale = 1.42
+	env.glow_hdr_luminance_cap = 7.5
 	world_env.environment = env
 	environment = env
 	viewport.add_child(world_env)
@@ -601,6 +626,7 @@ func _animate_rider(dt: float, motion: Vector3, sprint: bool, axes: Vector2 = Ve
 			face.trigger_shout(0.45)
 		face.tick(dt, speed, bank, clampf(lift_pitch / 0.16, -1.0, 1.0), true, boost_weight, 0.0)
 		camera.fov = lerpf(camera.fov, 69.5 + 6.5 * boost_weight, 1.0 - exp(-dt * 4.6))
+		_update_indoor_post(dt, flown, true)
 		return
 	if is_instance_valid(broom_visual):
 		broom_visual.visible = false
@@ -624,9 +650,34 @@ func _animate_rider(dt: float, motion: Vector3, sprint: bool, axes: Vector2 = Ve
 	face.tick(dt, speed, 0., 0., false)
 	var target_fov := 68.5 if (sprint and speed > 1.8) else 64.0
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-dt * 4.6))
+	_update_indoor_post(dt, 0.0, false)
+
+func _update_indoor_post(dt: float, flown: float, is_flying: bool) -> void:
+	var target := 0.0
+	if is_flying and not is_summoning():
+		target = clampf(smoothstep(5.5, 22.0, flown) * 0.36 + boost_weight * 0.44, 0.0, 0.78)
+	_indoor_blur = lerpf(_indoor_blur, target, 1.0 - exp(-dt * (6.5 if target > _indoor_blur else 9.0)))
+	if _film_rect.visible:
+		_film.set_shader_parameter(&"radial_blur", _indoor_blur)
+		_film.set_shader_parameter(&"radial_center", Vector2(clampf(0.5 - bank * 0.07, 0.43, 0.57), 0.47))
+		_film.set_shader_parameter(&"radial_chroma", clampf(0.28 + boost_weight * 0.40, 0.0, 0.80))
+		_film.set_shader_parameter(&"source_scale", viewport.scaling_3d_scale)
+	_taa.step(camera, _film_rect.visible and _allow_glow(-1) and not _frozen())
 
 func raster_load() -> int:
 	return int(encounter.raster_load()) if is_instance_valid(encounter) and encounter.has_method("raster_load") else 0
+
+func _allow_post(tier: int) -> bool:
+	if OS.has_feature("android"): return false
+	if stage != null:
+		if stage.get("low") == true or stage.get("mobile") == true or stage.get("_native_ui") == true:
+			return false
+		if tier < 0:
+			var t: Variant = stage.get("_perf_tier")
+			tier = 0 if t == null else int(t)
+	elif tier < 0:
+		tier = 0
+	return tier < 2
 
 func _allow_glow(tier: int) -> bool:
 	if OS.has_feature("android"): return false
@@ -641,8 +692,15 @@ func _allow_glow(tier: int) -> bool:
 	return tier == 0
 
 func apply_quality(tier: int) -> void:
+	var glow_ok := _allow_glow(tier)
+	var post_ok := _allow_post(tier)
 	if environment != null:
-		environment.glow_enabled = _allow_glow(tier)
+		environment.glow_enabled = glow_ok
+	_film_rect.visible = post_ok
+	_film.set_shader_parameter(&"edge_filter", post_ok)
+	_film.set_shader_parameter(&"bloom_boost", 0.34 if glow_ok else (0.22 if post_ok else 0.0))
+	if not glow_ok:
+		_taa.disable(camera)
 	adjust_size()
 
 func adjust_size() -> void:
@@ -843,6 +901,7 @@ func enter_annex(id: String) -> bool:
 	look_yaw = 0.
 	_last_yaw = 0.
 	_reset_chase()
+	_taa.reset_history()
 	environment.fog_enabled = true
 	environment.fog_light_color = Color("#555172" if id=="library" else "#704451")
 	environment.fog_mode = Environment.FOG_MODE_DEPTH if id=="library" else Environment.FOG_MODE_EXPONENTIAL
@@ -884,6 +943,7 @@ func leave_annex() -> void:
 	look_yaw = PI
 	_last_yaw = PI
 	_reset_chase()
+	_taa.reset_history()
 	environment.fog_enabled = false
 	environment.ambient_light_color = Color("#c8c2d8")
 	environment.ambient_light_energy = 0.44

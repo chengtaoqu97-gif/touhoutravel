@@ -167,10 +167,10 @@ func _ready() -> void:
 		prism.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(prism)
 		orbit_shards.append(prism)
-	var bow_mat := StandardMaterial3D.new()
-	bow_mat.next_pass = CastMotion.line(.87)
-	bow_mat.albedo_color = Color("#326fa8")
-	bow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bow_src := StandardMaterial3D.new()
+	bow_src.albedo_color = Color("#326fa8")
+	bow_src.roughness = 0.55
+	var bow_mat := CastMotion.make_cast_material(bow_src, 2, 0.80, false)
 	head_socket.add_child(bow)
 	bow.position = Vector3(0,.94,-.09)
 	var fabric := ribbon_loop()

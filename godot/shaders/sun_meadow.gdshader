@@ -1,9 +1,10 @@
 shader_type spatial;
-render_mode cull_disabled, ambient_light_disabled, specular_disabled;
+render_mode cull_disabled, ambient_light_disabled;
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/weather_light.gdshaderinc"
 #include "res://shaders/ridge_light.gdshaderinc"
 #include "res://shaders/sun_trace.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_dusk;
 global uniform vec3 genso_sun_direction;
@@ -58,6 +59,7 @@ void fragment() {
 	float day=genso_daylight;
 	vec3 shelter=vec3(1.,1.,0.);
 	head=0.;
+	float rough=.78;
 	if (ground) {
 		vec3 mottling=texture(brush,pos.xz*.071).rgb;
 		vec3 dust=texture(brush,pos.xz*.71).rgb;
@@ -83,6 +85,7 @@ void fragment() {
 		interior=1.-smoothstep(-60.,-4.,rim);
 		col=mix(bank,earth,furrow);
 		col=mix(col,mix(vec3(.118,.171,.097),vec3(.221,.285,.163),mottling.g),smoothstep(-49.,-3.,rim+7.*dust.r));
+		rough=mix(.84,.62+.18*gravel.r,furrow);
 		if (d<56.) {
 			shelter=mix(trace_garden(pos,genso_sun_direction),shelter,canopy);
 			vec3 foot=pos-genso_rider_position;
@@ -112,6 +115,8 @@ void fragment() {
 		shelter.y=1.-.19*leaf_shadow;
 		col*=1.+.032*flutter;
 		NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(0.,.24,0.,0.)).xyz);
+		// Waxy botanical sunflower leaves vs soft velvety sunlit petals.
+		rough=mix(.48,.60,clamp(head,0.,1.));
 	}
 	float haze=(1.-exp(-.0037*max(0.,d-19.)))*interior;
 	vec3 mist=mix(vec3(.048,.105,.195),vec3(.42,.58,.62),day);
@@ -121,19 +126,30 @@ void fragment() {
 	fill+=vec3(.077,.039,.006)*shelter.z*day;
 	direct=mix(1.,shelter.x,day)*(1.-.67*ridge.x);
 	ALBEDO=sky_shade(col,cloud_penumbra)*(1.-haze*.76);
-	EMISSION=mix(col*fill,mist,haze*.8);
-	ROUGHNESS=.86;
+	ROUGHNESS=pbr_spec_aa(NORMAL,rough);
+	METALLIC=0.0;
+	vec3 wn=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+	vec3 wv=normalize(mat3(INV_VIEW_MATRIX)*VIEW);
+	vec3 ibl=pbr_ibl_specular(wn,wv,genso_sun_direction,ALBEDO,ROUGHNESS,0.0,0.04,day,genso_dusk,shelter.y)*(1.-haze*.85);
+	EMISSION=mix(col*fill+ibl,mist,haze*.8);
 }
 
 void light() {
 	float ndl=dot(NORMAL,LIGHT);
-	float lit=max(0.,ndl);
+	vec3 irradiance=ATTENUATION*LIGHT_COLOR*direct;
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL,VIEW,LIGHT,ALBEDO,ROUGHNESS,0.0,0.04,diff_brdf,spec_brdf);
 	if (ground) {
-		lit=.14+.73*lit;
+		float wrap=.14+.73*max(0.,ndl);
+		DIFFUSE_LIGHT+=(irradiance/PI)*mix(wrap,diff_brdf.r*PI,.55);
+		SPECULAR_LIGHT+=irradiance*spec_brdf*.72;
 	} else {
-		// Transmit light through the back of a thin petal or leaf.
-		lit=mix(.16,.305,head)+.32*lit+.185*max(0.,-ndl);
+		// Botanical PBR: translucent golden petal backlighting + waxy leaf GGX + velvety Charlie sheen.
+		float lit=mix(.16,.305,head)+.32*max(0.,ndl)+.185*max(0.,-ndl);
+		DIFFUSE_LIGHT+=(irradiance/PI)*lit;
+		float sheen=pbr_charlie_sheen(NORMAL,VIEW,LIGHT,ROUGHNESS);
+		vec3 petal_tint=mix(vec3(.96,1.,.84),vec3(1.06,.94,.54),clamp(head,0.,1.));
+		SPECULAR_LIGHT+=irradiance*(spec_brdf*.55+petal_tint*sheen*.42);
 	}
-	vec3 irradiance=ATTENUATION*LIGHT_COLOR/PI;
-	DIFFUSE_LIGHT+=irradiance*lit*direct;
 }

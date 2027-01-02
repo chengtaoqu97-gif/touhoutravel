@@ -6,7 +6,9 @@ render_mode cull_back, ambient_light_disabled;
 #include "res://shaders/rider_contact.gdshaderinc"
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/hakurei_lamps.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 global uniform float genso_daylight;
+global uniform float genso_dusk;
 global uniform vec3 genso_sun_direction;
 global uniform float genso_visual_quality;
 uniform sampler2D height_atlas : filter_nearest, repeat_disable;
@@ -865,7 +867,12 @@ void fragment() {
 	float dry_rough = mix(0.84, 0.62, mineral_m);
 	dry_rough = mix(dry_rough, 0.72, clamp(tread_m, 0.0, 1.0));
 	dry_rough = mix(dry_rough, 0.54 + 0.12 * wash.b, clamp(bare, 0.0, 1.0) * (1.0 - biome.z));
-	ROUGHNESS = mix(dry_rough, .22 + .14 * wash.b, wet * (1. - off_atlas));
+	ROUGHNESS = pbr_spec_aa(NORMAL, mix(dry_rough, .20 + .14 * wash.b, wet * (1. - off_atlas)));
+	METALLIC = 0.0;
+	vec3 wn_g = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+	vec3 wv_g = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+	float f0_g = mix(0.036, 0.052, clamp(max(wet, mineral_m * 0.5), 0.0, 1.0));
+	EMISSION += pbr_ibl_specular(wn_g, wv_g, genso_sun_direction, ALBEDO, ROUGHNESS, 0.0, f0_g, genso_daylight, genso_dusk, ao_weight);
 	float grass_sheen_mask = (1.0 - clamp(max(mineral_m, beach), 0.0, 1.0)) * (1.0 - off_atlas) * (1.0 - clamp(wet, 0.0, 1.0));
 	// Feather the planted apron into the surrounding hillside in world space.
 	vec2 edge_sun=abs(p-vec2(-1590.,3668.))-vec2(204.,168.);
@@ -886,33 +893,23 @@ void light() {
 	float rt_ao = BACKLIGHT.y;
 	float grass_sheen_mask = BACKLIGHT.z;
 	float cosine = max(dot(NORMAL, LIGHT), 0.);
-	float tones = .42 * smoothstep(.03, .29, cosine) + .54 * smoothstep(.30, .82, cosine);
 	float eff_atten = LIGHT_IS_DIRECTIONAL ? min(ATTENUATION, rt_shadow) : ATTENUATION;
-	DIFFUSE_LIGHT += LIGHT_COLOR * eff_atten * (mix(cosine, tones, .24) / PI);
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, 0.0, mix(0.036, 0.056, clamp(1.0 - ROUGHNESS, 0.0, 1.0)), diff_brdf, spec_brdf);
+	DIFFUSE_LIGHT += LIGHT_COLOR * eff_atten * diff_brdf;
 	// Subtle cool cobalt-emerald sky scatter inside cast shadows (~4:1 Endfield contrast).
 	if (LIGHT_IS_DIRECTIONAL) {
 		float shade = (1. - eff_atten) * (.52 + .48 * cosine);
 		vec3 return_light = mix(vec3(.078, .165, .285), vec3(.215, .175, .155), genso_key_path.w);
 		DIFFUSE_LIGHT += shade * return_light * (.54 + .46 * genso_daylight) * 0.39 * mix(0.45, 1.0, rt_ao);
 	}
-	// GGX microfacet specular across dirt trails, pebbles, rocks, shrine pavers & wet shore.
-	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	vec3 half_angle = normalize(VIEW + LIGHT);
-	float ndh = max(0.0, dot(NORMAL, half_angle));
-	if (ROUGHNESS < .82 && cosine > 0.001) {
-		float a2 = max(0.004, ROUGHNESS * ROUGHNESS);
-		a2 = a2 * a2;
-		float denom = ndh * ndh * (a2 - 1.0) + 1.0;
-		float d_ggx = a2 / max(0.001, PI * denom * denom);
-		float f0 = mix(0.036, 0.062, clamp(1.0 - ROUGHNESS, 0.0, 1.0));
-		float f_schlick = f0 + (1.0 - f0) * pow(max(0.0001, 1.0 - clamp(dot(half_angle, VIEW), 0.0, 1.0)), 5.0);
-		float spec_gain = min(d_ggx * f_schlick * 0.24, 0.55) * cosine;
-		SPECULAR_LIGHT += (LIGHT_COLOR / PI) * eff_atten * spec_gain * (1.0 - ROUGHNESS * 0.65);
-	}
-	// Endfield Charlie/Velvet grazing grass forward-scatter sheen on sunlit meadows (1/PI normalized).
+	// Unified Cook-Torrance GGX specular across dirt trails, pebbles, rocks, shrine pavers & wet shore.
+	SPECULAR_LIGHT += LIGHT_COLOR * eff_atten * spec_brdf * (1.0 - ROUGHNESS * 0.48);
+	// Physically-normalized Charlie velvet grazing grass sheen on sunlit meadows.
 	if (grass_sheen_mask > 0.02 && cosine > 0.01) {
-		float rim = pow(max(0.0001, 1.0 - ndv), 3.0);
-		float fwd = 0.30 + 0.70 * pow(max(0.0001, dot(-VIEW, LIGHT)), 2.4);
-		SPECULAR_LIGHT += (LIGHT_COLOR / PI) * eff_atten * vec3(1.05, 0.98, 0.65) * (rim * fwd * 0.055 * grass_sheen_mask);
+		float sheen = pbr_charlie_sheen(NORMAL, VIEW, LIGHT, 0.62);
+		float fwd = 0.35 + 0.65 * pow(max(0.0001, dot(-VIEW, LIGHT)), 2.2);
+		SPECULAR_LIGHT += (LIGHT_COLOR / PI) * eff_atten * vec3(1.05, 0.98, 0.66) * (sheen * fwd * 0.32 * grass_sheen_mask);
 	}
 }

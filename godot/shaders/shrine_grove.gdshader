@@ -2,8 +2,10 @@ shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled;
 
 #include "res://shaders/foliage_lighting.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_visual_quality;
+global uniform vec3 genso_sun_direction;
 uniform sampler2D sprigs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D needles : repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -74,8 +76,12 @@ void fragment() {
 	}
 	paint*=mix(vec3(.84,.93,1.),vec3(1.04,1.01,.86),wash);
 	ALBEDO=paint;
-	ROUGHNESS=.92;
-	EMISSION=paint*(.121+.175*facing)*mix(vec3(.48,.61,.86),vec3(.73,.89,1.),genso_daylight);
+	float base_r = (kind>.5 && kind<2.5) ? .46 : ((kind>3.5 && kind<4.5) ? .68 : .86);
+	ROUGHNESS=pbr_spec_aa(NORMAL, base_r);
+	METALLIC=0.0;
+	vec3 wv_sg = normalize(mat3(INV_VIEW_MATRIX)*VIEW);
+	vec3 ibl_sg = pbr_ibl_specular(normal, wv_sg, genso_sun_direction, ALBEDO, ROUGHNESS, 0.0, 0.04, genso_daylight, 0.0, .82) * .65;
+	EMISSION=paint*(.121+.175*facing)*mix(vec3(.48,.61,.86),vec3(.73,.89,1.),genso_daylight)+ibl_sg;
 }
 
 void light() {
@@ -85,11 +91,12 @@ void light() {
 	vec3 diffuse=vec3(amount);
 	if(kind>.5 && kind<2.5) {
 		diffuse+=woodland_transmission(facing,dot(-LIGHT,VIEW),1.-abs(dot(NORMAL,VIEW)))*.52;
-		if (facing > 0.02 && genso_visual_quality > 0.42) {
-			vec3 h = normalize(VIEW + LIGHT);
-			float spec = pow(max(0.0, dot(NORMAL, h)), 20.0) * facing * 0.20;
-			SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(1.0, 0.96, 0.80) * spec;
-		}
 	}
 	DIFFUSE_LIGHT+=LIGHT_COLOR*mix(.21,1.,ATTENUATION)*(diffuse/PI);
+	if (facing > 0.02 && genso_visual_quality > 0.36) {
+		vec3 diff_unused;
+		vec3 spec_brdf;
+		pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, 0.0, 0.042, diff_unused, spec_brdf);
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf * ((kind>.5 && kind<2.5) ? .82 : .55);
+	}
 }

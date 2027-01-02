@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, ambient_light_disabled;
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/weather_light.gdshaderinc"
 #include "res://shaders/moon_sites.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 global uniform float genso_daylight;
 global uniform float genso_dusk;
 global uniform vec3 genso_sun_direction;
@@ -368,40 +369,30 @@ void fragment() {
 	col *= 1.0 - mist * 0.80;
 
 	ALBEDO = sky_shade(col, cloud_penumbra);
-	EMISSION = glow + light * col * (1.0 - metal * 0.45);
-	ROUGHNESS = rough;
+	ROUGHNESS = pbr_spec_aa(NORMAL, rough);
 	METALLIC = metal;
 	SPECULAR = spec;
+	vec3 wn_m = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+	vec3 wv_m = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+	vec3 ibl_m = pbr_ibl_specular(wn_m, wv_m, genso_sun_direction, ALBEDO, ROUGHNESS, metal, mix(0.035, 0.06, clamp(spec, 0.0, 1.0)), day, genso_dusk, 1.0 - mist * 0.45) * (1.0 - mist * 0.82);
+	// Amplify warm shoji & lantern radiance cleanly into HDR (>1.15) for multi-mip Bloom post-processing.
+	vec3 hdr_glow = (k == 7) ? glow * 1.55 : ((k == 6) ? glow * 1.28 : glow);
+	EMISSION = hdr_glow + light * col * (1.0 - metal * 0.50) + ibl_m;
 	BACKLIGHT = sss_col * sss_amt;
 }
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	float wrap = (BACKLIGHT.r + BACKLIGHT.g + BACKLIGHT.b > 0.05) ? 0.30 : 0.10;
-	float diff = clamp((ndl + wrap) / (1.0 + wrap), 0.0, 1.0);
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, METALLIC, mix(0.034, 0.060, clamp(1.0 - ROUGHNESS, 0.0, 1.0)), diff_brdf, spec_brdf);
 	// Subsurface transmission for foliage, shoji paper & linen ship sail.
 	vec3 sss = vec3(0.0);
 	if (BACKLIGHT.r + BACKLIGHT.g + BACKLIGHT.b > 0.05) {
 		float through = smoothstep(-0.10, 0.78, -ndl);
 		float back_v = smoothstep(-0.20, 0.82, dot(-LIGHT, VIEW));
-		sss = BACKLIGHT * through * (0.35 + 0.65 * back_v) * 0.75;
+		sss = BACKLIGHT * through * (0.35 + 0.65 * back_v) * 0.78 / PI;
 	}
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (vec3(diff) + sss) / PI;
-
-	// Physically-grounded GGX microfacet specular (tiles, lacquer, bronze, wet stone, waxy bamboo & leaves).
-	if (ndl > 0.005) {
-		vec3 h = normalize(VIEW + LIGHT);
-		float ndh = max(0.0001, dot(NORMAL, h));
-		float ndv = max(0.0001, dot(NORMAL, VIEW));
-		float vdh = clamp(dot(h, VIEW), 0.0, 1.0);
-		float r = clamp(ROUGHNESS, 0.18, 0.96);
-		float a2 = r * r;
-		a2 = a2 * a2;
-		float denom = ndh * ndh * (a2 - 1.0) + 1.0;
-		float d_ggx = a2 / max(0.0008, PI * denom * denom);
-		vec3 f0 = mix(vec3(mix(0.062, 0.030, r)), ALBEDO, METALLIC);
-		vec3 fres = f0 + (vec3(1.0) - f0) * pow(max(0.0001, 1.0 - vdh), 5.0);
-		float vis = 0.25 / max(0.12, ndl * ndv + 0.18);
-		SPECULAR_LIGHT += (LIGHT_COLOR / PI) * ATTENUATION * fres * min(d_ggx * vis, 2.2) * ndl;
-	}
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (diff_brdf + sss);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf;
 }

@@ -37,10 +37,12 @@ func _material(key: String) -> Material:
 	var spec_mode:= "" if use_spec else ", specular_disabled"
 	var code:= """
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap, ambient_light_disabled""" + spec_mode + """;
+render_mode cull_disabled, ambient_light_disabled""" + spec_mode + """;
 #include "res://shaders/hemisphere.gdshaderinc"
 #include "res://shaders/canopy_raytrace.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 global uniform float genso_daylight;
+global uniform float genso_dusk;
 global uniform float genso_visual_quality;
 varying vec3 wp;
 varying vec3 local_pos;
@@ -111,14 +113,18 @@ void fragment() {
 	@BRUSH@
 	ALBEDO=pigment*mix(.19+crown_light*.81,1.,1.-genso_daylight);
 	float crown_occ=@CROWN_OCC@;
-	EMISSION+=bounce_tint*pigment*mix(.57,.94,root_ao)*crown_occ;
-	ROUGHNESS=@ROUGH@;
+	ROUGHNESS=pbr_spec_aa(NORMAL, @ROUGH@);
+	METALLIC=0.0;
+	vec3 wn_nat=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+	vec3 wv_nat=normalize(mat3(INV_VIEW_MATRIX)*VIEW);
+	vec3 ibl_nat=pbr_ibl_specular(wn_nat, wv_nat, genso_sun_direction, ALBEDO, ROUGHNESS, 0.0, 0.04, genso_daylight, genso_dusk, root_ao*crown_occ);
+	EMISSION+=bounce_tint*pigment*mix(.57,.94,root_ao)*crown_occ + ibl_nat * 0.72;
 }
 """
 	var lens := "*leaf_visibility(wp,CAMERA_POSITION_WORLD)" if key in ["sprig","willow","plant"] else ""
 	code = code.replace("@LENS@", lens)
 	code = code.replace("@CROWN_OCC@", "mix(0.44, 1.0, smoothstep(0.15, 0.85, local_pos.y))" if key in ["sprig", "willow"] else "1.0")
-	code = code.replace("@ROUGH@", "0.46" if key in ["sprig", "willow", "plant"] else ("0.68" if key == "stone" else "0.88"))
+	code = code.replace("@ROUGH@", "0.46" if key in ["sprig", "willow", "plant"] else ("0.68" if key == "stone" else "0.86"))
 	var movement := ""
 	var brush := ""
 	match key:
@@ -197,7 +203,7 @@ void fragment() {
 	if key=="enchanted":
 		code=code.replace("varying vec3 wp;","global uniform float genso_night;\nvarying vec3 wp;")
 		brush="""float rim=smoothstep(.141,.185,local_pos.y);
-		EMISSION=genso_night*rim*mix(pigment,vec3(.32,.65,.98),.18)*(.48+.22*(1.0-smoothstep(.0,.043,abs(local_pos.y-.18))));"""
+		EMISSION=genso_night*rim*mix(pigment,vec3(.42,.84,1.38),.26)*(1.18+.42*(1.0-smoothstep(.0,.043,abs(local_pos.y-.18))));"""
 	if key in ["sprig","willow","plant","wood"]:
 		code=code.replace("varying vec3 wp;", '#include "res://shaders/woodland_wind.gdshaderinc"\nvarying vec3 wp;')
 	if key in ["sprig", "willow"]:
@@ -232,25 +238,23 @@ void light(){
 	vec3 glow=woodland_transmission(side,dot(-LIGHT,VIEW),rim);
 	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*(vec3(woodland_diffuse(side))+glow)/3.14159;
 	if (side > 0.02 && genso_visual_quality > 0.25) {
-		vec3 h = normalize(VIEW + LIGHT);
-		float ndh = max(0.0001, dot(NORMAL, h));
-		float spec = pow(ndh, 24.0) * side * 0.24;
-		float f = 0.04 + 0.26 * pow(max(0.0001, 1.0 - clamp(dot(h, VIEW), 0.0, 1.0)), 4.0);
-		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(1.0, 0.97, 0.84) * (spec * f * 2.5);
+		vec3 diff_brdf;
+		vec3 spec_brdf;
+		pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, 0.0, 0.04, diff_brdf, spec_brdf);
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf * 0.72;
 	}
 }"""
 		else:
 			code += """void light(){
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, 0.0, 0.04, diff_brdf, spec_brdf);
 	float sun=dot(NORMAL,LIGHT);
 	float wrap=clamp((sun+0.14)/1.14,0.0,1.0);
 	float diff=0.08+0.92*(0.52*wrap+0.48*wrap*wrap);
-	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*diff/3.14159;
+	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*mix(vec3(diff/3.14159), diff_brdf, 0.65);
 	if (sun > 0.02 && genso_visual_quality > 0.25) {
-		vec3 h = normalize(VIEW + LIGHT);
-		float ndh = max(0.0001, dot(NORMAL, h));
-		float p = ROUGHNESS < 0.75 ? 28.0 : 14.0;
-		float g = ROUGHNESS < 0.75 ? 0.22 : 0.08;
-		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * vec3(0.96, 0.95, 0.90) * (pow(ndh, p) * sun * g);
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf * (ROUGHNESS < 0.75 ? 0.90 : 0.62);
 	}
 }"""
 	var crown_transfer := ""

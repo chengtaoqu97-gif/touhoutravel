@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back, ambient_light_disabled;
 #include "res://shaders/rider_contact.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 
 // Existing, consolidated courtyard and facade surfaces only. No new geometry
 // layer, screen copy, shadow caster or per-window light. Distances in metres.
@@ -178,35 +179,31 @@ void fragment() {
 		vec3 to_lamp=vec3(abs(q.x)-7.9,y-4.81,q.y-22.46);
 		float pool=max(0.,1.-dot(to_lamp,to_lamp)*.017);
 		float dusk=max(1.-sun,genso_dusk*.78);
-		EMISSION+=vec3(1.,.50,.155)*(.26+paint)*pool*pool*.97*dusk;
+		EMISSION+=vec3(1.25,.64,.20)*(.26+paint)*pool*pool*1.12*dusk;
+	}
+	if (finish==5) {
+		// HDR linear radiance on illuminated Gothic stained glass windows drives soft Bloom glow at dusk/night.
+		EMISSION *= 1.0 + 0.42 * (1.0 - sun + 0.35 * genso_dusk);
 	}
 	ALBEDO=max(paint,vec3(.002));
 	ALBEDO=sky_shade(ALBEDO,cloud_penumbra);
-	ROUGHNESS=rough;
+	ROUGHNESS=pbr_spec_aa(NORMAL,rough);
+	vec3 wv_s = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+	float f0_s = (finish == 5) ? 0.08 : ((finish == 1) ? 0.056 : 0.042);
+	EMISSION += pbr_ibl_specular(face, wv_s, genso_sun_direction, ALBEDO, ROUGHNESS, METALLIC, f0_s, sun, genso_dusk, 0.85);
 }
 
 void light() {
-	float ndl = max(dot(NORMAL, LIGHT), 0.0);
-	float painted = 0.68 * smoothstep(0.02, 0.52, ndl) + 0.30 * smoothstep(0.58, 0.94, ndl);
-	float diff = mix(ndl, painted, 0.28);
 	// Crisp cool cobalt-indigo sky bounce inside shadowed eaves and arches (3.5:1 contrast).
-	float fill = (finish == 5) ? 0.24 : (finish == 1 ? 0.14 : 0.11);
-	DIFFUSE_LIGHT += LIGHT_COLOR * mix(fill, 1.0, ATTENUATION) * (diff / PI);
+	float fill = (finish == 5) ? 0.22 : (finish == 1 ? 0.13 : 0.10);
+	float eff_atten = mix(fill, 1.0, ATTENUATION);
+	float f0_s = (finish == 5) ? 0.08 : ((finish == 1) ? 0.056 : 0.042);
+	vec3 diff_brdf;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, METALLIC, f0_s, diff_brdf, spec_brdf);
+	DIFFUSE_LIGHT += LIGHT_COLOR * eff_atten * diff_brdf;
 	if (LIGHT_IS_DIRECTIONAL && (1.0 - ATTENUATION) > 0.01) {
 		DIFFUSE_LIGHT += (1.0 - ATTENUATION) * vec3(0.085, 0.148, 0.275) * (0.45 + 0.55 * genso_daylight) * 0.46;
 	}
-	// GGX microfacet specular & Schlick Fresnel on slate roof tiles, stained glass, ashlar & courtyard pavers.
-	if (ndl > 0.002 && (finish == 1 || finish == 2 || finish == 4 || finish == 5 || finish == 8)) {
-		vec3 h = normalize(VIEW + LIGHT);
-		float ndh = max(0.0, dot(NORMAL, h));
-		float r = clamp(ROUGHNESS, 0.18, 0.90);
-		float a2 = r * r;
-		a2 = a2 * a2;
-		float denom = ndh * ndh * (a2 - 1.0) + 1.0;
-		float d_ggx = a2 / max(0.001, PI * denom * denom);
-		float f0 = (finish == 5) ? 0.09 : (finish == 1 ? 0.06 : 0.042);
-		float f = f0 + (1.0 - f0) * pow(1.0 - max(0.0, dot(h, VIEW)), 5.0);
-		vec3 tint = (finish == 5) ? vec3(1.18, 0.86, 0.72) : (finish == 1 ? vec3(0.76, 0.90, 1.12) : vec3(0.98, 0.95, 0.90));
-		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * tint * min(d_ggx * f * 0.65, 1.25) * ndl;
-	}
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec_brdf;
 }

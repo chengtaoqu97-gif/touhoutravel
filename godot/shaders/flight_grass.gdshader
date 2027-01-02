@@ -5,6 +5,7 @@ render_mode cull_disabled, ambient_light_disabled;
 #include "res://shaders/woodland_wind.gdshaderinc"
 #include "res://shaders/meadow_state.gdshaderinc"
 #include "res://shaders/hemisphere.gdshaderinc"
+#include "res://shaders/pbr_common.gdshaderinc"
 global uniform vec3 meadow_impact;
 global uniform float genso_visual_quality;
 global uniform float genso_daylight;
@@ -114,8 +115,9 @@ void fragment() {
 	ALBEDO = sky_shade(ALBEDO, cloud_penumbra);
 	vec3 sky_gi = meadow_fill * ALBEDO * 1.18;
 	vec3 chloro = vec3(0.055, 0.145, 0.045) * grass_rt.z * genso_daylight * ALBEDO;
-	EMISSION = (sky_gi + chloro) * mix(0.74, 1.0, grass_rt.y) + vec3(0.91, 0.68, 0.39) * (0.45 + 0.55 * blade) * spell_glow;
-	ROUGHNESS = mix(0.72, 0.42, blade);
+	EMISSION = (sky_gi + chloro) * mix(0.74, 1.0, grass_rt.y) + vec3(1.25, 0.92, 0.48) * (0.45 + 0.55 * blade) * spell_glow;
+	ROUGHNESS = pbr_spec_aa(NORMAL, mix(0.70, 0.38, blade));
+	METALLIC = 0.0;
 }
 
 void light() {
@@ -127,10 +129,10 @@ void light() {
 	vec3 sss = vec3(1.12, 1.18, 0.36) * (0.34 * sss_h * (0.24 + 0.76 * back));
 	float eff = min(ATTENUATION, grass_rt.x);
 	DIFFUSE_LIGHT += LIGHT_COLOR * eff * (vec3(wrap_diff) + sss) * 0.31831;
-	// Subtle waxy cuticle sheen along curved sunlit grass blades.
-	vec3 h = normalize(VIEW + LIGHT);
-	float ndh = max(0.0, dot(NORMAL, h));
-	float fres = 0.04 + 0.26 * pow(max(0.0001, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0)), 3.0);
-	float spec = pow(max(0.0001, ndh), 24.0) * (0.30 + 0.70 * sss_h) * fres * 1.15;
-	SPECULAR_LIGHT += LIGHT_COLOR * eff * vec3(1.0, 0.97, 0.84) * spec;
+	// Unified Cook-Torrance GGX waxy blade cuticle + Charlie grazing meadow sheen.
+	vec3 diff_unused;
+	vec3 spec_brdf;
+	pbr_direct_brdf(NORMAL, VIEW, LIGHT, ALBEDO, ROUGHNESS, 0.0, 0.042, diff_unused, spec_brdf);
+	float sheen = pbr_charlie_sheen(NORMAL, VIEW, LIGHT, ROUGHNESS);
+	SPECULAR_LIGHT += LIGHT_COLOR * eff * (spec_brdf * (0.32 + 0.68 * sss_h) * 0.72 + vec3(1.0, 0.97, 0.80) * sheen * sss_h * 0.35);
 }
