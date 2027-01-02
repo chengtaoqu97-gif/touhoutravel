@@ -1,6 +1,10 @@
 # v0.56.0 · 日轮花野
 
-[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=560) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-Windows-x64.zip) · [安卓通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-Parallel.apk) · [安卓 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-ARM64.apk)
+[网页游玩](https://chengtaoqu97-gif.github.io/touhoutravel/?v=560) · [Windows 电脑版 (.exe)](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-Windows-x64.zip) · [安卓 R2 通用包 APK](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-R2-Parallel.apk) · [安卓 R2 ARM64 小包](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-R2-ARM64.apk)
+
+**安卓安装兼容更新 R2**　遇到“软件包似乎无效”或“缺乏开发者证书”时，请重新下载上方带 R2 的 APK，保留原并行版直接覆盖安装。不要卸载或清除应用数据。已正常运行的玩家无需重装。
+
+R2 沿用原证书、包名和版本号 560。签名清单与证书放在包头，支持顺序读取。Android 14 模拟器已验证原通用包覆盖升级、启动和两种 R2 包的全新安装，尚未在 vivo 真机验证。[R2 校验清单](https://github.com/chengtaoqu97-gif/touhoutravel/releases/download/v0.56.0/TouhouTravel-v0.56.0-R2-SHA256SUMS.txt)
 
 ## 太阳花田与山野
 

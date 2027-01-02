@@ -1,5 +1,11 @@
 # AI_CONTEXT
 
+## v0.56.0 R2 · Android 安装兼容
+
+- 仅重封装现有 Android 并行版，版本号 560、原签名证书、游戏资源不变。发布页优先 R2，旧版下载保留。网页版与 Windows 不变。
+- 旧包通过官方验签，但 JarInputStream 读不到位于尾部的清单。vivo 报错的具体原因还需真机确认。后续并行版使用 [兼容封装](android/README.md)，检查 CERT 文件、16 KB 对齐、v1/v2、原证书和顺序读取。务必保留原 release.p12，不要上传密钥或密码到仓库。
+- [Android 14 检查](https://github.com/chengtaoqu97-gif/touhoutravel/actions/runs/53183302364) 已通过原版通用包覆盖安装、启动及 R2 通用包和 ARM64 包全新安装。
+
 ## v0.56.0 · 日轮花野
 
 - 由 main e0fb346、gh-pages 8f26a36 接续。[实景与路线](docs/release-v0.56.0.md) · [07 号原工程出处、许可边界、坐标和重建命令](tools/sun/README.md)。按开源项目编号补上 06 和 08 之间的太阳花田与山野。地图北朝上，中心 (-1590, 250, 3680)，从迷途竹林往西南。地理草案只作为相对方位参考。
